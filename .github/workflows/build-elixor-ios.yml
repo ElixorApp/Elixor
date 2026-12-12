@@ -136,7 +136,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: Elixor-libtorrent-ios-xcframework
-          path: libtorrent-artifact
+          # upload-artifact stores the XCFramework's contents at the artifact root.
+          # Download directly into the expected bundle directory to restore its wrapper.
+          path: libtorrent-artifact/libtorrent-rasterbar.xcframework
           run-id: ${{ steps.libtorrent-run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
