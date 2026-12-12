@@ -97,13 +97,13 @@ External provider responses, manifests, URLs, and identifiers are untrusted inpu
 
 The project uses XcodeGen and a workflow-managed native media stack. A local build requires macOS, a compatible Xcode installation, the iOS SDK, XcodeGen, Git, and any build artifacts or secrets required by the selected branch.
 
-\`\`\`sh
+```sh
 git clone https://github.com/ElixorApp/Elixor.git
 cd Elixor
 xcodegen generate
-\`\`\`
+```
 
-Open the generated \`Elixor.xcodeproj\` in Xcode, or build the Elixor scheme with \`xcodebuild\`.
+Open the generated `Elixor.xcodeproj` in Xcode, or build the Elixor scheme with `xcodebuild`.
 
 Build configuration and unsigned IPA packaging details are documented in [Building Elixor](Documentation/BUILDING.md). Always check the workflow files on the branch you intend to build; app and native-framework workflows are separate.
 
