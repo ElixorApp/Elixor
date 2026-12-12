@@ -57,6 +57,10 @@ xcodebuild \
 
 A successful local compile is not a substitute for testing on a physical iPhone. Hardware decoding, audio output, network behavior, and torrent streaming require device validation.
 
+## Codemagic status
+
+The checked-in `codemagic.yaml` currently generates the Xcode project and packages an unsigned IPA, but it does not download or stage the custom MPVKit/FFmpeg and libtorrent framework artifacts used by the GitHub Actions pipeline. Treat it as a legacy/manual build recipe until dependency staging is added and the workflow is validated end to end.
+
 ## Troubleshooting
 
 - **Missing MPVKit package or frameworks:** run the MPVKit workflow and verify its artifact completed successfully.
