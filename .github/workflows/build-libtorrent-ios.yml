@@ -12,63 +12,82 @@ on:
 permissions:
   contents: read
 
+# Never cancel a native framework build merely because another push arrived.
+concurrency:
+  group: libtorrent-ios-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-libtorrent:
     runs-on: macos-14
+    timeout-minutes: 90
     steps:
       - name: Check out Elixor
         uses: actions/checkout@v4
+
       - name: Install build dependencies
         run: brew install cmake ninja boost
+
       - name: Fetch pinned upstream libtorrent
         run: |
           set -euo pipefail
+          mkdir -p BuildSupport/libtorrent
           git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream
           test -f BuildSupport/libtorrent/upstream/CMakeLists.txt
+
       - name: Build iOS device and simulator static libraries
         run: |
           set -euo pipefail
           SOURCE="$PWD/BuildSupport/libtorrent/upstream"
-          BOOST_ROOT="$(brew --prefix boost)"
+          BOOST_PREFIX="$(brew --prefix boost)"
+
           build_slice() {
             NAME="$1"
             SDK="$2"
             ARCHS="$3"
             BUILD="$PWD/build-libtorrent-$NAME"
             INSTALL="$PWD/install-libtorrent-$NAME"
-            cmake -S "$SOURCE" -B "$BUILD" -G Ninja \\
-              -DCMAKE_SYSTEM_NAME=iOS \\
-              -DCMAKE_OSX_SYSROOT="$SDK" \\
-              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \\
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \\
-              -DCMAKE_INSTALL_PREFIX="$INSTALL" \\
-              -DCMAKE_BUILD_TYPE=Release \\
-              -DBoost_ROOT="$BOOST_ROOT" \\
-              -DBoost_NO_BOOST_CMAKE=ON \\
-              -DTORRENT_BUILD_TESTING=OFF \\
-              -DTORRENT_BUILD_TOOLS=OFF \\
-              -DTORRENT_ENABLE_SSL=OFF \\
-              -DTORRENT_USE_OPENSSL=OFF \\
-              -DBUILD_SHARED_LIBS=OFF \\
-              -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-            cmake --build "$BUILD" --config Release --parallel
+
+            # libtorrent 2.0's CMake build uses these option names. Keep Boost
+            # discovery pinned to the Homebrew installation on the runner.
+            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+              -DCMAKE_SYSTEM_NAME=iOS \
+              -DCMAKE_OSX_SYSROOT="$SDK" \
+              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+              -DCMAKE_CXX_STANDARD=17 \
+              -DCMAKE_INSTALL_PREFIX="$INSTALL" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBoost_ROOT="$BOOST_PREFIX" \
+              -DBUILD_SHARED_LIBS=OFF \
+              -Dbuild_tests=OFF \
+              -Dbuild_examples=OFF \
+              -Dbuild_tools=OFF \
+              -Dencryption=OFF
+
+            cmake --build "$BUILD" --config Release --parallel 3
             cmake --install "$BUILD" --config Release
             test -f "$INSTALL/lib/libtorrent-rasterbar.a"
             test -d "$INSTALL/include/libtorrent"
           }
+
           build_slice device iphoneos arm64
           build_slice simulator iphonesimulator arm64
-      - name: Package libtorrent XCFramework
+
+      - name: Package and validate libtorrent XCFramework
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          xcodebuild -create-xcframework \\
-            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \\
-            -headers install-libtorrent-device/include \\
-            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \\
-            -headers install-libtorrent-simulator/include \\
+          xcodebuild -create-xcframework \
+            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-device/include \
+            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-simulator/include \
             -output artifacts/libtorrent-rasterbar.xcframework
-          test -s artifacts/libtorrent-rasterbar.xcframework/Info.plist
+          plutil -lint artifacts/libtorrent-rasterbar.xcframework/Info.plist
+          xcrun lipo -info artifacts/libtorrent-rasterbar.xcframework/ios-arm64/libtorrent-rasterbar.a
+          xcrun lipo -info artifacts/libtorrent-rasterbar.xcframework/ios-arm64_x86_64-simulator/libtorrent-rasterbar.a || true
+
       - name: Upload native framework
         uses: actions/upload-artifact@v4
         with:
