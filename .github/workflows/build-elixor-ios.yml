@@ -1,12 +1,4 @@
-# Ensure the build includes the complete restored subtitle probe source set.
-# Trigger a fresh app build against the latest successful custom MPVKit artifact.
 name: Build Elixor for iOS
-
-# Rebuild Elixor 2.0 against the latest successful custom MPVKit artifact
-# THEATER RESTART: single centered landscape theater/now-playing animation; retain cinematic title-details branch as build source
-# THEATER HANDOFF FIX: re-check initial readiness and dismiss only after the full camera push..
-# Rebuild with repository-level TMDB token secret injection enabled
-# Includes active-profile settings refresh
 
 on:
   workflow_dispatch:
@@ -30,6 +22,11 @@ permissions:
   contents: read
   actions: read
 
+# A newer commit supersedes an older app build on the same branch.
+concurrency:
+  group: elixor-ios-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
@@ -37,12 +34,12 @@ jobs:
     runs-on: macos-26-intel
 
     steps:
-      - name: Check out the complete cinematic Elixor app project
+      - name: Check out Elixor sources
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
-      - name: Overlay only the shared subtitle-probe sources; preserve branch-specific Discovery and download UI
+      - name: Sync shared subtitle-probe sources from main
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin main
@@ -180,11 +177,13 @@ jobs:
           print("PASS: installed and validated the device and simulator libtorrent XCFramework.")
           PY
 
-      - name: Prepare pinned MPVKit source, custom frameworks, and subtitle probe
+      - name: Prepare MPVKit source, custom frameworks, and subtitle probe
         run: |
           set -euo pipefail
           mkdir -p Vendor
-          git clone --depth 1 --branch Nuvio https://github.com/NuvioMedia/MPVKit.git Vendor/MPVKit
+          git clone https://github.com/NuvioMedia/MPVKit.git Vendor/MPVKit
+          git -C Vendor/MPVKit checkout --detach 635f0d7096c4c35993bbcb0a0aaa3050e61fb54b
+          echo "Using MPVKit revision 635f0d7096c4c35993bbcb0a0aaa3050e61fb54b"
 
           python3 - <<'PY'
           from pathlib import Path

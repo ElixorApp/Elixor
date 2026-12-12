@@ -1,0 +1,32 @@
+# Xcode and SwiftPM
+.DS_Store
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.xcarchive/
+*.dSYM
+*.dSYM.zip
+
+# Generated project and build output
+Elixor.xcodeproj/
+build/
+Build/
+Payload/
+*.app/
+
+# Locally assembled third-party frameworks
+Vendor/
+mpvkit-artifact/
+libtorrent-artifact/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+*.swp
+*.tmp
