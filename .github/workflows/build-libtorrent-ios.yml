@@ -57,19 +57,19 @@ jobs:
             BUILD="$PWD/build-libtorrent-$NAME"
             INSTALL="$PWD/install-libtorrent-$NAME"
 
-            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \\
-              -DCMAKE_SYSTEM_NAME=iOS \\
-              -DCMAKE_OSX_SYSROOT="$SDK" \\
-              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \\
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \\
-              -DCMAKE_CXX_STANDARD=17 \\
-              -DCMAKE_INSTALL_PREFIX="$INSTALL" \\
-              -DCMAKE_BUILD_TYPE=Release \\
-              -DBoost_ROOT="$BOOST_PREFIX" \\
-              -DBUILD_SHARED_LIBS=OFF \\
-              -Dbuild_tests=OFF \\
-              -Dbuild_examples=OFF \\
-              -Dbuild_tools=OFF \\
+            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+              -DCMAKE_SYSTEM_NAME=iOS \
+              -DCMAKE_OSX_SYSROOT="$SDK" \
+              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+              -DCMAKE_CXX_STANDARD=17 \
+              -DCMAKE_INSTALL_PREFIX="$INSTALL" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBoost_ROOT="$BOOST_PREFIX" \
+              -DBUILD_SHARED_LIBS=OFF \
+              -Dbuild_tests=OFF \
+              -Dbuild_examples=OFF \
+              -Dbuild_tools=OFF \
               -Dencryption=OFF
 
             cmake --build "$BUILD" --config Release --parallel 3
@@ -85,11 +85,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          xcodebuild -create-xcframework \\
-            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \\
-            -headers install-libtorrent-device/include \\
-            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \\
-            -headers install-libtorrent-simulator/include \\
+          xcodebuild -create-xcframework \
+            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-device/include \
+            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-simulator/include \
             -output artifacts/libtorrent-rasterbar.xcframework
           plutil -lint artifacts/libtorrent-rasterbar.xcframework/Info.plist
           python3 - <<'PY'
