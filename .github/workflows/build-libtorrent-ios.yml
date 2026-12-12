@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build-libtorrent:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Check out Elixor
@@ -44,7 +44,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p BuildSupport/libtorrent
-          git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream
+          # GitHub-hosted runners can occasionally lose DNS/network access to github.com.
+          # Retry the pinned upstream checkout instead of failing the entire framework build.
+          for attempt in 1 2 3 4 5; do
+            if git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream; then
+              break
+            fi
+            rm -rf BuildSupport/libtorrent/upstream
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Unable to fetch libtorrent v2.0.11 after 5 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 15))
+            echo "Upstream fetch failed; retrying in ${delay}s (attempt $((attempt + 1))/5)."
+            sleep "$delay"
+          done
           test -f BuildSupport/libtorrent/upstream/CMakeLists.txt
 
       - name: Build iOS device and simulator static libraries
