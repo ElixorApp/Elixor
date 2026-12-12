@@ -12,9 +12,9 @@ on:
 permissions:
   contents: read
 
-# Never cancel a native framework build merely because another push arrived.
+# Isolate this pipeline from other workflows so app builds cannot cancel it.
 concurrency:
-  group: libtorrent-ios-${{ github.ref }}
+  group: libtorrent-framework-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +27,15 @@ jobs:
 
       - name: Install build dependencies
         run: brew install cmake ninja boost
+
+      - name: Report runner and toolchain
+        run: |
+          set -euo pipefail
+          echo "Runner: $(sw_vers -productVersion)"
+          xcodebuild -version
+          cmake --version
+          ninja --version
+          brew --prefix boost
 
       - name: Fetch pinned upstream libtorrent
         run: |
@@ -48,21 +57,19 @@ jobs:
             BUILD="$PWD/build-libtorrent-$NAME"
             INSTALL="$PWD/install-libtorrent-$NAME"
 
-            # libtorrent 2.0's CMake build uses these option names. Keep Boost
-            # discovery pinned to the Homebrew installation on the runner.
-            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
-              -DCMAKE_SYSTEM_NAME=iOS \
-              -DCMAKE_OSX_SYSROOT="$SDK" \
-              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
-              -DCMAKE_CXX_STANDARD=17 \
-              -DCMAKE_INSTALL_PREFIX="$INSTALL" \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DBoost_ROOT="$BOOST_PREFIX" \
-              -DBUILD_SHARED_LIBS=OFF \
-              -Dbuild_tests=OFF \
-              -Dbuild_examples=OFF \
-              -Dbuild_tools=OFF \
+            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \\
+              -DCMAKE_SYSTEM_NAME=iOS \\
+              -DCMAKE_OSX_SYSROOT="$SDK" \\
+              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \\
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \\
+              -DCMAKE_CXX_STANDARD=17 \\
+              -DCMAKE_INSTALL_PREFIX="$INSTALL" \\
+              -DCMAKE_BUILD_TYPE=Release \\
+              -DBoost_ROOT="$BOOST_PREFIX" \\
+              -DBUILD_SHARED_LIBS=OFF \\
+              -Dbuild_tests=OFF \\
+              -Dbuild_examples=OFF \\
+              -Dbuild_tools=OFF \\
               -Dencryption=OFF
 
             cmake --build "$BUILD" --config Release --parallel 3
@@ -78,15 +85,41 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          xcodebuild -create-xcframework \
-            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \
-            -headers install-libtorrent-device/include \
-            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \
-            -headers install-libtorrent-simulator/include \
+          xcodebuild -create-xcframework \\
+            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \\
+            -headers install-libtorrent-device/include \\
+            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \\
+            -headers install-libtorrent-simulator/include \\
             -output artifacts/libtorrent-rasterbar.xcframework
           plutil -lint artifacts/libtorrent-rasterbar.xcframework/Info.plist
-          xcrun lipo -info artifacts/libtorrent-rasterbar.xcframework/ios-arm64/libtorrent-rasterbar.a
-          xcrun lipo -info artifacts/libtorrent-rasterbar.xcframework/ios-arm64_x86_64-simulator/libtorrent-rasterbar.a || true
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("artifacts/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+
+          libraries = info.get("AvailableLibraries", [])
+          assert libraries, "XCFramework contains no libraries"
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          found = set()
+
+          for item in libraries:
+              identifier = item["LibraryIdentifier"]
+              library = root / identifier / item["LibraryPath"]
+              assert library.is_file(), f"Missing library: {library}"
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              print(f"{identifier}: {output.strip()}")
+              assert "arm64" in output, f"arm64 missing from {identifier}"
+              if identifier in required:
+                  found.add(identifier)
+
+          missing = required - found
+          assert not missing, f"Missing required platform slices: {sorted(missing)}"
+          print("Validated iOS device arm64 and iOS simulator arm64 slices.")
+          PY
 
       - name: Upload native framework
         uses: actions/upload-artifact@v4
