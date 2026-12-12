@@ -47,19 +47,22 @@ jobs:
           # GitHub-hosted runners can occasionally lose DNS/network access to github.com.
           # Retry the pinned upstream checkout instead of failing the entire framework build.
           for attempt in 1 2 3 4 5; do
-            if git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream; then
+            rm -rf BuildSupport/libtorrent/upstream
+            if git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream &&
+              git -C BuildSupport/libtorrent/upstream submodule update --init --depth 1 deps/try_signal; then
               break
             fi
             rm -rf BuildSupport/libtorrent/upstream
             if [ "$attempt" -eq 5 ]; then
-              echo "::error::Unable to fetch libtorrent v2.0.11 after 5 attempts."
+              echo "::error::Unable to fetch libtorrent v2.0.11 and its required try_signal submodule after 5 attempts."
               exit 1
             fi
             delay=$((attempt * 15))
-            echo "Upstream fetch failed; retrying in ${delay}s (attempt $((attempt + 1))/5)."
+            echo "Upstream or required submodule fetch failed; retrying in ${delay}s (attempt $((attempt + 1))/5)."
             sleep "$delay"
           done
           test -f BuildSupport/libtorrent/upstream/CMakeLists.txt
+          test -f BuildSupport/libtorrent/upstream/deps/try_signal/try_signal.cpp
 
       - name: Build iOS device and simulator static libraries
         run: |
