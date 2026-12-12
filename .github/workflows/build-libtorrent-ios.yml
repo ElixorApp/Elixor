@@ -35,7 +35,10 @@ jobs:
           xcodebuild -version
           cmake --version
           ninja --version
-          brew --prefix boost
+          BOOST_PREFIX="$(brew --prefix boost)"
+          echo "Boost prefix: $BOOST_PREFIX"
+          test -d "$BOOST_PREFIX/include/boost"
+          echo "Boost headers: $BOOST_PREFIX/include/boost"
 
       - name: Fetch pinned upstream libtorrent
         run: |
@@ -49,6 +52,10 @@ jobs:
           set -euo pipefail
           SOURCE="$PWD/BuildSupport/libtorrent/upstream"
           BOOST_PREFIX="$(brew --prefix boost)"
+          BOOST_INCLUDE="$BOOST_PREFIX/include"
+          BOOST_LIB="$BOOST_PREFIX/lib"
+
+          test -d "$BOOST_INCLUDE/boost"
 
           build_slice() {
             NAME="$1"
@@ -57,7 +64,7 @@ jobs:
             BUILD="$PWD/build-libtorrent-$NAME"
             INSTALL="$PWD/install-libtorrent-$NAME"
 
-            BOOST_ROOT="$BOOST_PREFIX" cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+            cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
               -DCMAKE_SYSTEM_NAME=iOS \
               -DCMAKE_OSX_SYSROOT="$SDK" \
               -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
@@ -66,6 +73,10 @@ jobs:
               -DCMAKE_INSTALL_PREFIX="$INSTALL" \
               -DCMAKE_BUILD_TYPE=Release \
               -DBoost_ROOT="$BOOST_PREFIX" \
+              -DBoost_INCLUDE_DIR="$BOOST_INCLUDE" \
+              -DBoost_INCLUDE_DIRS="$BOOST_INCLUDE" \
+              -DBoost_LIBRARY_DIR_RELEASE="$BOOST_LIB" \
+              -DBoost_NO_BOOST_CMAKE=ON \
               -DBUILD_SHARED_LIBS=OFF \
               -Dbuild_tests=OFF \
               -Dbuild_examples=OFF \
