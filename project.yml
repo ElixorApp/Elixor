@@ -12,7 +12,16 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    TARGETED_DEVICE_FAMILY: "1,2"
+    SWIFT_OBJC_BRIDGING_HEADER: "Elixor/ElixorP2P/Elixor-Bridging-Header.h"
+    CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+    CLANG_CXX_LIBRARY: "libc++"
+    HEADER_SEARCH_PATHS:
+      - "$(inherited)"
+      - "$(SRCROOT)/Vendor/Libtorrent/libtorrent-rasterbar.xcframework/ios-arm64/Headers"
+      - "$(SRCROOT)/Vendor/Libtorrent/libtorrent-rasterbar.xcframework/ios-arm64-simulator/Headers"
+    OTHER_LDFLAGS:
+      - "$(inherited)"
+      - "-lc++"
 
 targets:
   Elixor:
@@ -41,6 +50,7 @@ targets:
         product: MPVKit
       - package: MPVKit
         product: ElixorSubtitleProbe
+      - framework: Vendor/Libtorrent/libtorrent-rasterbar.xcframework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elixor.ios
