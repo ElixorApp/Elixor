@@ -118,6 +118,68 @@ jobs:
           run-id: ${{ steps.mpvkit-run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Find latest successful libtorrent framework build
+        id: libtorrent-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful libtorrent XCFramework build exists for $GITHUB_REF_NAME."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using libtorrent XCFramework from workflow run $RUN_ID"
+
+      - name: Download native libtorrent XCFramework
+        uses: actions/download-artifact@v4
+        with:
+          name: Elixor-libtorrent-ios-xcframework
+          path: libtorrent-artifact
+          run-id: ${{ steps.libtorrent-run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and validate libtorrent XCFramework
+        run: |
+          set -euo pipefail
+          SOURCE=$(find libtorrent-artifact -type d -name 'libtorrent-rasterbar.xcframework' -print -quit)
+          if [ -z "$SOURCE" ]; then
+            echo "::error::Downloaded artifact does not contain libtorrent-rasterbar.xcframework."
+            exit 1
+          fi
+          mkdir -p Vendor/Libtorrent
+          ditto "$SOURCE" Vendor/Libtorrent/libtorrent-rasterbar.xcframework
+          FRAMEWORK="Vendor/Libtorrent/libtorrent-rasterbar.xcframework"
+          plutil -lint "$FRAMEWORK/Info.plist"
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("Vendor/Libtorrent/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          entries = {item["LibraryIdentifier"]: item for item in info["AvailableLibraries"]}
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          missing = required - entries.keys()
+          if missing:
+              raise SystemExit(f"Missing libtorrent XCFramework slices: {sorted(missing)}")
+          for identifier in sorted(required):
+              item = entries[identifier]
+              library = root / identifier / item["LibraryPath"]
+              headers = root / identifier / item["HeadersPath"]
+              if not library.is_file() or not headers.is_dir():
+                  raise SystemExit(f"Incomplete libtorrent slice: {identifier}")
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              if "arm64" not in output:
+                  raise SystemExit(f"arm64 architecture missing from {identifier}: {output}")
+              if not (headers / "libtorrent/session.hpp").is_file():
+                  raise SystemExit(f"libtorrent headers missing from {identifier}")
+              print(f"PASS: {identifier}: {output.strip()}")
+          print("PASS: installed and validated the device and simulator libtorrent XCFramework.")
+          PY
+
       - name: Prepare pinned MPVKit source, custom frameworks, and subtitle probe
         run: |
           set -euo pipefail
