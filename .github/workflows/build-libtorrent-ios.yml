@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build-libtorrent:
-    runs-on: macos-14
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Check out Elixor
