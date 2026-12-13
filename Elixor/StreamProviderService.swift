@@ -211,7 +211,7 @@ final class StreamProviderService {
 
     // MARK: Saved Providers
 
-    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v2"
+    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v3"
 
     /// A small curated starter set. These are public Stremio manifests that
     /// return stream metadata/hashes; Elixor still resolves torrent hashes
