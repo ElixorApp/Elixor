@@ -117,11 +117,7 @@ final class ElixorP2PPlaybackSession {
     private(set) var activeURL: URL?
 
     private init() {
-        #if canImport(ElixorLibtorrent)
         engine = NativeLibtorrentEngine()
-        #else
-        engine = UnavailableLibtorrentEngine()
-        #endif
     }
 
     func start(infoHash: String, displayName: String, fileIndex: Int?) async throws -> URL {
