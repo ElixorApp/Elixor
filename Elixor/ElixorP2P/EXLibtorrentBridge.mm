@@ -79,6 +79,7 @@ bool isVideoFile(const std::string &path) {
     params.storage_mode = lt::storage_mode_t::storage_mode_sparse;
     params.flags |= lt::torrent_flags::default_flags;
     params.flags |= lt::torrent_flags::sequential_download;
+    NSLog(@"[ElixorP2P] MAGNET_ACCEPTING");
     state->handle = state->session->add_torrent(std::move(params), ec);
     if (ec) {
         if (error) *error = engineError(3, ec.message());
@@ -106,6 +107,8 @@ bool isVideoFile(const std::string &path) {
 
         auto metadata = state->handle.torrent_file();
         if (metadata) {
+            static bool metadataLogged = false;
+            if (!metadataLogged) { NSLog(@"[ElixorP2P] METADATA_RECEIVED"); metadataLogged = true; }
             const auto &files = metadata->files();
             const int count = files.num_files();
             if (count <= 0) {
@@ -134,6 +137,7 @@ bool isVideoFile(const std::string &path) {
                 priorities[static_cast<size_t>(selectedIndex)] = lt::download_priority_t{7};
                 state->handle.prioritize_files(priorities);
                 selectedRelativePath = files.file_path(lt::file_index_t(selectedIndex));
+                NSLog(@"[ElixorP2P] FILE_SELECTED index=%d name=%s bytes=%lld", selectedIndex, selectedRelativePath.c_str(), (long long)files.file_size(lt::file_index_t(selectedIndex)));
             }
 
             // MP4/MOV containers may keep their moov atom at the end of the file.
@@ -158,15 +162,17 @@ bool isVideoFile(const std::string &path) {
             const bool headReady = state->handle.have_piece(lt::piece_index_t(firstPiece));
             const bool tailReady = state->handle.have_piece(lt::piece_index_t(lastPiece));
             if (headReady && tailReady) {
+                NSLog(@"[ElixorP2P] BOUNDARY_PIECES_READY first=%d last=%d", firstPiece, lastPiece);
                 state->handle.set_sequential_download(true);
                 std::string fullPath = destination + "/" + selectedRelativePath;
                 NSString *result = [NSString stringWithUTF8String:fullPath.c_str()];
-                if (result) return result;
+                if (result) { NSLog(@"[ElixorP2P] LOCAL_FILE_READY path=%s", fullPath.c_str()); return result; }
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
+    NSLog(@"[ElixorP2P] START_TIMEOUT metadata=%d", state->handle.torrent_file() ? 1 : 0);
     if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the first playable piece.");
     return nil;
 }
