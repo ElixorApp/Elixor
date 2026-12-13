@@ -3,6 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface EXLibtorrentBridge : NSObject
+@property (nonatomic, copy, nullable) void (^diagnosticHandler)(NSString *message);
 - (nullable NSString *)startMagnet:(NSString *)magnetURI
                           savePath:(NSString *)savePath
                          fileIndex:(NSInteger)fileIndex
