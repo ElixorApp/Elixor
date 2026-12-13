@@ -151,9 +151,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto received = ::recv(client, request + used, sizeof(request) - 1 - used, 0);
                     if (received <= 0) break;
                     used += static_cast<size_t>(received);
-                    request[used] = '\\0';
+                    request[used] = '\0';
                     headers.assign(request, used);
-                    if (headers.find("\\r\\n\\r\\n") != std::string::npos) break;
+                    if (headers.find("\r\n\r\n") != std::string::npos) break;
                 }
                 if (used == 0) { ::close(client); return; }
                 headers.assign(request, used);
@@ -428,26 +428,27 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     break;
                 }
             }
+            const auto readinessNow = std::chrono::steady_clock::now();
             const auto startupElapsed = metadataReceivedAt.time_since_epoch().count() == 0
                 ? std::chrono::seconds(0)
                 : std::chrono::duration_cast<std::chrono::seconds>(
                     readinessNow - metadataReceivedAt);
+            const auto currentStatus = state->handle.status();
             const int adaptiveMinimum = std::min(4, startupWindowPieces);
             const bool adaptiveStart = !requiresTailMetadata &&
                 contiguousReady >= adaptiveMinimum &&
                 startupElapsed >= std::chrono::seconds(20) &&
-                finalStatus.download_rate > 0;
+                currentStatus.download_rate > 0;
             if (adaptiveStart && !adaptiveStartupLogged) {
                 adaptiveStartupLogged = true;
                 emitDiagnostic([NSString stringWithFormat:
                     @"P2P_ADAPTIVE_STARTUP contiguous=%d minimum=%d elapsed=%lld downloadRate=%d",
                     contiguousReady, adaptiveMinimum, (long long)startupElapsed.count(),
-                    finalStatus.download_rate]);
+                    currentStatus.download_rate]);
             }
             const bool headReady = contiguousReady == startupWindowPieces || adaptiveStart;
             const bool tailReady = !requiresTailMetadata ||
                 state->handle.have_piece(lt::piece_index_t(lastPiece));
-            const auto readinessNow = std::chrono::steady_clock::now();
             if (contiguousReady != lastLoggedContiguousReady ||
                 readinessNow - lastReadinessLog >= std::chrono::seconds(5)) {
                 emitDiagnostic([NSString stringWithFormat:
@@ -484,7 +485,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         @"P2P_START_TIMEOUT metadata=%d state=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%@",
         state->handle.torrent_file() ? 1 : 0, static_cast<int>(finalStatus.state),
         finalStatus.num_peers, finalStatus.num_seeds, finalStatus.progress,
-        finalStatus.download_rate, (long long)finalStatus.total_wanted_done,
+        currentStatus.download_rate, (long long)finalStatus.total_wanted_done,
         [NSString stringWithUTF8String:finalStatus.errc.message().c_str()] ?: @"none"];
     emitDiagnostic(timeoutLog);
     NSLog(@"[ElixorP2P] %@", timeoutLog);
