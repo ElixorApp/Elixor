@@ -128,7 +128,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
                 char request[8192]{};
                 const auto received = ::recv(client, request, sizeof(request) - 1, 0);
-                if (received <= 0) { ::close(client); continue; }
+                if (received <= 0) { ::close(client); return; }
                 std::string headers(request, static_cast<size_t>(received));
                 const bool headOnly = headers.rfind("HEAD ", 0) == 0;
                 std::int64_t start = 0, end = fileSize - 1;
@@ -148,7 +148,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 if (start < 0 || end < start || start >= fileSize) {
                     const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
-                    sendAll(client, bad, std::strlen(bad)); ::close(client); continue;
+                    sendAll(client, bad, std::strlen(bad)); ::close(client); return;
                 }
                 end = std::min(end, fileSize - 1);
                 const auto length = end - start + 1;
@@ -161,11 +161,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 response << "Connection: close\r\n\r\n";
                 const auto responseText = response.str();
                 if (!sendAll(client, responseText.data(), responseText.size()) || headOnly) {
-                    ::close(client); continue;
+                    ::close(client); return;
                 }
     
                 int fileFD = ::open(filePath.c_str(), O_RDONLY);
-                if (fileFD < 0) { ::close(client); continue; }
+                if (fileFD < 0) { ::close(client); return; }
                 bool ok = true;
                 std::vector<char> buffer(256 * 1024);
                 std::int64_t cursor = start;
