@@ -232,6 +232,16 @@ final class StreamProviderService {
             id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1003")!,
             name: "Torrentio",
             manifestURL: "https://torrentio.strem.fun/manifest.json"
+        ),
+        StreamAddon(
+            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1004")!,
+            name: "Comet",
+            manifestURL: "https://comet.elfhosted.com/manifest.json"
+        ),
+        StreamAddon(
+            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1005")!,
+            name: "Jackettio",
+            manifestURL: "https://jackettio.elfhosted.com/manifest.json"
         )
     ]
 
