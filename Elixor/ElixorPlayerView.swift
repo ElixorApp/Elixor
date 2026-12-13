@@ -388,6 +388,7 @@ struct ElixorPlayerView: View {
                 )
             }
             controller.stop()
+            ElixorP2PPlaybackSession.shared.stop()
         }
     }
 
