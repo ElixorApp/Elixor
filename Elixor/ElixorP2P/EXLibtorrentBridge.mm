@@ -168,10 +168,10 @@ bool isVideoFile(const std::string &path) {
                 NSLog(@"[ElixorP2P] %@", selectionLog);
             }
 
-            // MP4/MOV containers may keep their moov atom at the end of the file.
-            // Fetch both boundary pieces before handing the sparse file to MPV.
-            // Sequential mode is enabled only after the tail metadata is present,
-            // otherwise it can prevent the final piece from arriving promptly.
+            // Prioritize a small opening window instead of requiring the final
+            // piece of every video before MPV can even open the file. MKV/WebM/AVI
+            // headers are at the beginning; MP4-family files may need the tail
+            // piece because their moov atom can be stored at the end.
             const int pieceLength = metadata->piece_length();
             const auto fileOffset = files.file_offset(lt::file_index_t(selectedIndex));
             const auto fileSize = files.file_size(lt::file_index_t(selectedIndex));
@@ -181,18 +181,49 @@ bool isVideoFile(const std::string &path) {
             }
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
+            const int availablePieces = lastPiece - firstPiece + 1;
+            const int startupWindowPieces = std::min(4, availablePieces);
+            const std::string lowerPath = [&selectedRelativePath]() {
+                std::string value = selectedRelativePath;
+                std::transform(value.begin(), value.end(), value.begin(),
+                    [](unsigned char c) { return char(std::tolower(c)); });
+                return value;
+            }();
+            const bool requiresTailMetadata =
+                lowerPath.size() >= 4 &&
+                (lowerPath.rfind(".mp4") == lowerPath.size() - 4 ||
+                 lowerPath.rfind(".m4v") == lowerPath.size() - 4 ||
+                 lowerPath.rfind(".mov") == lowerPath.size() - 4);
+
             state->handle.set_sequential_download(false);
-            state->handle.piece_priority(lt::piece_index_t(firstPiece), lt::download_priority_t{7});
-            if (lastPiece != firstPiece) {
-                state->handle.piece_priority(lt::piece_index_t(lastPiece), lt::download_priority_t{7});
+            for (int offset = 0; offset < std::min(8, availablePieces); ++offset) {
+                state->handle.piece_priority(
+                    lt::piece_index_t(firstPiece + offset), lt::download_priority_t{7});
+            }
+            if (requiresTailMetadata && lastPiece > firstPiece + 7) {
+                state->handle.piece_priority(
+                    lt::piece_index_t(lastPiece), lt::download_priority_t{7});
             }
 
-            const bool headReady = state->handle.have_piece(lt::piece_index_t(firstPiece));
-            const bool tailReady = state->handle.have_piece(lt::piece_index_t(lastPiece));
-            emitDiagnostic([NSString stringWithFormat:@"P2P_PIECE_READINESS first=%d firstReady=%d last=%d lastReady=%d", firstPiece, headReady ? 1 : 0, lastPiece, tailReady ? 1 : 0]);
+            int contiguousReady = 0;
+            for (int offset = 0; offset < startupWindowPieces; ++offset) {
+                if (state->handle.have_piece(lt::piece_index_t(firstPiece + offset))) {
+                    ++contiguousReady;
+                } else {
+                    break;
+                }
+            }
+            const bool headReady = contiguousReady == startupWindowPieces;
+            const bool tailReady = !requiresTailMetadata ||
+                state->handle.have_piece(lt::piece_index_t(lastPiece));
+            emitDiagnostic([NSString stringWithFormat:
+                @"P2P_PIECE_READINESS first=%d contiguous=%d required=%d headReady=%d tailRequired=%d tailReady=%d last=%d",
+                firstPiece, contiguousReady, startupWindowPieces, headReady ? 1 : 0,
+                requiresTailMetadata ? 1 : 0, tailReady ? 1 : 0, lastPiece]);
             if (headReady && tailReady) {
-                emitDiagnostic(@"P2P_BOUNDARY_PIECES_READY");
-                NSLog(@"[ElixorP2P] BOUNDARY_PIECES_READY first=%d last=%d", firstPiece, lastPiece);
+                emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
+                NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
+                      firstPiece, startupWindowPieces, requiresTailMetadata ? 1 : 0);
                 state->handle.set_sequential_download(true);
                 std::string fullPath = destination + "/" + selectedRelativePath;
                 NSString *result = [NSString stringWithUTF8String:fullPath.c_str()];
@@ -215,7 +246,7 @@ bool isVideoFile(const std::string &path) {
         [NSString stringWithUTF8String:finalStatus.errc.message().c_str()] ?: @"none"];
     emitDiagnostic(timeoutLog);
     NSLog(@"[ElixorP2P] %@", timeoutLog);
-    if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the first playable piece.");
+    if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the selected file's startup window.");
     return nil;
 }
 
