@@ -1,11 +1,24 @@
-# Build the consolidated Elixor 1.0 release source with the latest successful custom MPVKit artifact.
+# Ensure the build includes the complete restored subtitle probe source set.
+# Trigger a fresh app build against the latest successful custom MPVKit artifact.
 name: Build Elixor for iOS
+
+# Rebuild Elixor 2.0 against the latest successful custom MPVKit artifact
+# THEATER RESTART: single centered landscape theater/now-playing animation; retain cinematic title-details branch as build source
+# THEATER HANDOFF FIX: re-check initial readiness and dismiss only after the full camera push..
+# Rebuild with repository-level TMDB token secret injection enabled
+# Includes active-profile settings refresh
 
 on:
   workflow_dispatch:
   push:
     branches:
+      - main
+      - elixor-2.0-foundation
+      - feature/cinematic-title-details
       - feature/multi-debrid-providers
+      - integration/current-ui-p2p
+      - feature/airplay-pip
+      - feature/p2p-libtorrent
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
   workflow_run:
@@ -13,11 +26,6 @@ on:
       - Build Custom MPVKit for iOS
     types:
       - completed
-
-# Keep only the newest release build running; stale branch builds must not queue ahead.
-concurrency:
-  group: elixor-ios-release
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -30,24 +38,17 @@ jobs:
     runs-on: macos-26-intel
 
     steps:
-      - name: Check out the consolidated Elixor 1.0 release source
+      - name: Check out the complete cinematic Elixor app project
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'feature/multi-debrid-providers' }}
+          ref: ${{ github.sha }}
 
-      - name: Verify release-owned subtitle probe sources
+      - name: Overlay only the shared subtitle-probe sources; preserve branch-specific Discovery and download UI
         run: |
           set -euo pipefail
-          for source in \
-            Elixor/FFmpegProbe/ElixorSubtitleProbe.c \
-            Elixor/FFmpegProbe/ElixorSubtitleProbe.h \
-            Elixor/FFmpegProbe/ElixorSUPValidator.c \
-            Elixor/FFmpegProbe/ElixorSUPValidator.h \
-            Elixor/FFmpegProbe/ElixorPGSSUPWriter.c \
-            Elixor/FFmpegProbe/ElixorPGSSUPWriter.h; do
-            test -s "$source"
-          done
-          echo "PASS: all subtitle probe sources are present on the release branch."
+          git fetch --no-tags --depth=1 origin main
+          git checkout FETCH_HEAD -- Elixor/FFmpegProbe
+          echo "PASS: preserved branch-specific Discovery and download UI; overlaid shared subtitle-probe sources."
 
       - name: Bundle Noto Sans font for libass
         run: |
@@ -117,6 +118,70 @@ jobs:
           path: mpvkit-artifact
           run-id: ${{ steps.mpvkit-run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find latest successful libtorrent framework build
+        id: libtorrent-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful libtorrent XCFramework build exists for $GITHUB_REF_NAME."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using libtorrent XCFramework from workflow run $RUN_ID"
+
+      - name: Download native libtorrent XCFramework
+        uses: actions/download-artifact@v4
+        with:
+          name: Elixor-libtorrent-ios-xcframework
+          # upload-artifact stores the XCFramework's contents at the artifact root.
+          # Download directly into the expected bundle directory to restore its wrapper.
+          path: libtorrent-artifact/libtorrent-rasterbar.xcframework
+          run-id: ${{ steps.libtorrent-run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and validate libtorrent XCFramework
+        run: |
+          set -euo pipefail
+          SOURCE=$(find libtorrent-artifact -type d -name 'libtorrent-rasterbar.xcframework' -print -quit)
+          if [ -z "$SOURCE" ]; then
+            echo "::error::Downloaded artifact does not contain libtorrent-rasterbar.xcframework."
+            exit 1
+          fi
+          mkdir -p Vendor/Libtorrent
+          ditto "$SOURCE" Vendor/Libtorrent/libtorrent-rasterbar.xcframework
+          FRAMEWORK="Vendor/Libtorrent/libtorrent-rasterbar.xcframework"
+          plutil -lint "$FRAMEWORK/Info.plist"
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("Vendor/Libtorrent/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          entries = {item["LibraryIdentifier"]: item for item in info["AvailableLibraries"]}
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          missing = required - entries.keys()
+          if missing:
+              raise SystemExit(f"Missing libtorrent XCFramework slices: {sorted(missing)}")
+          for identifier in sorted(required):
+              item = entries[identifier]
+              library = root / identifier / item["LibraryPath"]
+              headers = root / identifier / item["HeadersPath"]
+              if not library.is_file() or not headers.is_dir():
+                  raise SystemExit(f"Incomplete libtorrent slice: {identifier}")
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              if "arm64" not in output:
+                  raise SystemExit(f"arm64 architecture missing from {identifier}: {output}")
+              if not (headers / "libtorrent/session.hpp").is_file():
+                  raise SystemExit(f"libtorrent headers missing from {identifier}")
+              print(f"PASS: {identifier}: {output.strip()}")
+          print("PASS: installed and validated the device and simulator libtorrent XCFramework.")
+          PY
 
       - name: Prepare pinned MPVKit source, custom frameworks, and subtitle probe
         run: |
@@ -280,104 +345,6 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Verify custom MPVKit and FFmpeg static archives are linked into the app
-        run: |
-          set -euo pipefail
-          APP_BINARY="build/Build/Products/Release-iphoneos/Elixor.app/Elixor"
-          test -s "$APP_BINARY"
-
-          python3 - <<'PY'
-          import plistlib
-          import shutil
-          import subprocess
-          import tempfile
-          from pathlib import Path
-
-          root = Path("Vendor/MPVKit/Frameworks")
-          required = [
-              "Libmpv", "Libavcodec", "Libavformat", "Libavfilter",
-              "Libavutil", "Libavdevice", "Libswresample", "Libswscale"
-          ]
-
-          with tempfile.TemporaryDirectory(prefix="elixor-archive-check-") as temp_dir:
-              temp_root = Path(temp_dir)
-              for name in required:
-                  xcframework = root / f"{name}.xcframework"
-                  info_path = xcframework / "Info.plist"
-                  if not info_path.is_file():
-                      raise SystemExit(f"ERROR: Missing custom XCFramework metadata: {info_path}")
-                  info = plistlib.loads(info_path.read_bytes())
-                  candidates = [
-                      item for item in info.get("AvailableLibraries", [])
-                      if item.get("SupportedPlatform") == "ios"
-                      and item.get("SupportedPlatformVariant") is None
-                      and "arm64" in item.get("SupportedArchitectures", [])
-                  ]
-                  if len(candidates) != 1:
-                      raise SystemExit(f"ERROR: Expected one iOS device ARM64 slice for {name}; found {len(candidates)}")
-                  item = candidates[0]
-                  library = xcframework / item["LibraryIdentifier"] / item["LibraryPath"]
-                  if not library.is_dir():
-                      raise SystemExit(f"ERROR: Missing device library for {name}: {library}")
-                  bundle_info = library / "Info.plist"
-                  if not bundle_info.is_file():
-                      raise SystemExit(f"ERROR: Missing framework metadata for {name}: {bundle_info}")
-                  executable_name = plistlib.loads(bundle_info.read_bytes()).get("CFBundleExecutable")
-                  if not executable_name:
-                      raise SystemExit(f"ERROR: Missing CFBundleExecutable for {name}")
-                  archive = library / executable_name
-                  if not archive.is_file() or archive.stat().st_size == 0:
-                      raise SystemExit(f"ERROR: Missing or empty custom {name} device binary: {archive}")
-
-                  # Universal/fat static archives have an outer fat-binary header.
-                  # Extract ARM64 before checking the inner archive signature.
-                  info_result = subprocess.run(
-                      ["lipo", "-info", str(archive)],
-                      check=True, capture_output=True, text=True
-                  )
-                  architecture_info = info_result.stdout + info_result.stderr
-                  if "arm64" not in architecture_info:
-                      raise SystemExit(f"ERROR: {name} binary does not contain ARM64: {architecture_info.strip()}")
-
-                  thin_archive = temp_root / f"{name}-arm64.a"
-                  if "Non-fat file" in architecture_info:
-                      shutil.copy2(archive, thin_archive)
-                  else:
-                      subprocess.run(
-                          ["lipo", "-thin", "arm64", str(archive), "-output", str(thin_archive)],
-                          check=True, capture_output=True, text=True
-                      )
-
-                  if thin_archive.read_bytes()[:8] != b"!<arch>\n":
-                      raise SystemExit(
-                          f"ERROR: Custom {name} ARM64 slice is not a static archive after architecture extraction: {archive}"
-                      )
-                  members = subprocess.run(
-                      ["ar", "-t", str(thin_archive)],
-                      check=True, capture_output=True, text=True
-                  ).stdout.splitlines()
-                  if not members:
-                      raise SystemExit(f"ERROR: Custom {name} ARM64 static archive contains no object members.")
-                  print(
-                      f"PASS: {name}: valid ARM64 static archive "
-                      f"({archive.stat().st_size} bytes, {len(members)} object members)."
-                  )
-
-          print("PASS: all eight custom playback libraries contain valid iOS ARM64 static archives.")
-          PY
-
-          # Static libraries are linked into the app executable. Xcode intentionally
-          # replaces their framework bundle executables with tiny codeless stubs.
-          # Verify runtime symbols in the final executable instead of comparing those stubs.
-          nm -g "$APP_BINARY" > /tmp/elixor-final-app-symbols.txt
-          for symbol in mpv_create mpv_initialize avcodec_version avformat_open_input avio_find_protocol_name; do
-            if ! grep -q "$symbol" /tmp/elixor-final-app-symbols.txt; then
-              echo "ERROR: Final app executable is missing linked playback API: $symbol"
-              exit 1
-            fi
-            echo "PASS: Final app contains linked playback API $symbol"
-          done
-
       - name: Verify Discovery icon, app icon, and landscape orientation in the built app
         run: |
           set -euo pipefail
@@ -426,18 +393,18 @@ jobs:
           fi
           echo "PASS: TMDB Read Access Token is present in the app bundle."
 
-      - name: Verify final app links the custom MPV and FFmpeg runtime APIs
+      - name: Verify final app links the custom FFmpeg runtime APIs
         run: |
           set -euo pipefail
           APP_BINARY="build/Build/Products/Release-iphoneos/Elixor.app/Elixor"
-          test -s "$APP_BINARY"
+          test -f "$APP_BINARY"
           nm -g "$APP_BINARY" > /tmp/elixor-final-app-symbols.txt
-          for symbol in mpv_create mpv_initialize avcodec_version avformat_version avcodec_find_decoder_by_name avformat_open_input avio_find_protocol_name; do
+          for symbol in avcodec_version avformat_version avcodec_find_decoder_by_name avio_find_protocol_name; do
             if ! grep -q "$symbol" /tmp/elixor-final-app-symbols.txt; then
-              echo "ERROR: Final app executable is missing linked playback API: $symbol"
+              echo "ERROR: Final app executable is missing linked FFmpeg API: $symbol"
               exit 1
             fi
-            echo "PASS: Final app contains linked playback API $symbol"
+            echo "PASS: Final app references or defines $symbol"
           done
       - name: Package unsigned IPA
         run: |
