@@ -17,6 +17,16 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 namespace lt = libtorrent;
 
@@ -27,6 +37,8 @@ struct EngineState {
     std::atomic_bool stopped{false};
     std::atomic_bool paused{false};
     std::mutex mutex;
+    std::atomic_int httpListener{-1};
+    std::thread httpThread;
 };
 
 NSError *engineError(NSInteger code, const std::string &message) {
@@ -41,6 +53,134 @@ bool isVideoFile(const std::string &path) {
     std::string ext = path.substr(dot);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return ext == ".mkv" || ext == ".mp4" || ext == ".m4v" || ext == ".mov" || ext == ".avi" || ext == ".webm";
+}
+
+bool sendAll(int fd, const char *data, size_t length) {
+    while (length > 0) {
+        const auto sent = ::send(fd, data, length, 0);
+        if (sent <= 0) return false;
+        data += sent;
+        length -= static_cast<size_t>(sent);
+    }
+    return true;
+}
+
+bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
+                          std::int64_t absoluteStart, std::int64_t absoluteEnd,
+                          int pieceLength, int fileFirstPiece) {
+    const int first = static_cast<int>(absoluteStart / pieceLength);
+    const int last = static_cast<int>(absoluteEnd / pieceLength);
+    for (int piece = first; piece <= last; ++piece) {
+        if (state->stopped.load()) return false;
+        if (!state->handle.have_piece(lt::piece_index_t(piece))) {
+            state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
+            state->handle.set_piece_deadline(lt::piece_index_t(piece), 0);
+        }
+    }
+    while (!state->stopped.load()) {
+        bool ready = true;
+        for (int piece = first; piece <= last; ++piece) {
+            if (!state->handle.have_piece(lt::piece_index_t(piece))) { ready = false; break; }
+        }
+        if (ready) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    }
+    return false;
+}
+
+int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
+                            const std::string &filePath, std::int64_t torrentFileOffset,
+                            std::int64_t fileSize, int pieceLength, int *portOut) {
+    int listener = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (listener < 0) return -1;
+    int reuse = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = 0;
+    if (::bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 ||
+        ::listen(listener, 8) != 0) {
+        ::close(listener);
+        return -1;
+    }
+    socklen_t addressLength = sizeof(address);
+    if (getsockname(listener, reinterpret_cast<sockaddr *>(&address), &addressLength) != 0) {
+        ::close(listener);
+        return -1;
+    }
+    *portOut = ntohs(address.sin_port);
+    state->httpListener.store(listener);
+    state->httpThread = std::thread([state, listener, filePath, torrentFileOffset, fileSize, pieceLength]() {
+        while (!state->stopped.load()) {
+            sockaddr_in clientAddress{};
+            socklen_t clientLength = sizeof(clientAddress);
+            int client = ::accept(listener, reinterpret_cast<sockaddr *>(&clientAddress), &clientLength);
+            if (client < 0) {
+                if (state->stopped.load()) break;
+                continue;
+            }
+            timeval timeout{15, 0};
+            setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+            char request[8192]{};
+            const auto received = ::recv(client, request, sizeof(request) - 1, 0);
+            if (received <= 0) { ::close(client); continue; }
+            std::string headers(request, static_cast<size_t>(received));
+            const bool headOnly = headers.rfind("HEAD ", 0) == 0;
+            std::int64_t start = 0, end = fileSize - 1;
+            auto rangePos = headers.find("Range: bytes=");
+            if (rangePos == std::string::npos) rangePos = headers.find("range: bytes=");
+            if (rangePos != std::string::npos) {
+                auto valueStart = headers.find("bytes=", rangePos) + 6;
+                auto valueEnd = headers.find_first_of("\r\n", valueStart);
+                std::string value = headers.substr(valueStart, valueEnd - valueStart);
+                auto dash = value.find('-');
+                if (dash != std::string::npos) {
+                    try {
+                        if (dash > 0) start = std::stoll(value.substr(0, dash));
+                        if (dash + 1 < value.size()) end = std::stoll(value.substr(dash + 1));
+                    } catch (...) { start = 0; end = -1; }
+                }
+            }
+            if (start < 0 || end < start || start >= fileSize) {
+                const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
+                sendAll(client, bad, std::strlen(bad)); ::close(client); continue;
+            }
+            end = std::min(end, fileSize - 1);
+            const auto length = end - start + 1;
+            std::ostringstream response;
+            response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
+                     << "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\n"
+                     << "Content-Length: " << length << "\r\n";
+            if (rangePos != std::string::npos)
+                response << "Content-Range: bytes " << start << "-" << end << "/" << fileSize << "\r\n";
+            response << "Connection: close\r\n\r\n";
+            const auto responseText = response.str();
+            if (!sendAll(client, responseText.data(), responseText.size()) || headOnly) {
+                ::close(client); continue;
+            }
+
+            int fileFD = ::open(filePath.c_str(), O_RDONLY);
+            if (fileFD < 0) { ::close(client); continue; }
+            bool ok = true;
+            std::vector<char> buffer(256 * 1024);
+            std::int64_t cursor = start;
+            while (cursor <= end && !state->stopped.load()) {
+                const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
+                const auto absoluteStart = torrentFileOffset + cursor;
+                const auto absoluteEnd = torrentFileOffset + chunkEnd;
+                if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
+                const auto chunkSize = static_cast<size_t>(chunkEnd - cursor + 1);
+                const auto count = ::pread(fileFD, buffer.data(), chunkSize, cursor);
+                if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) { ok = false; break; }
+                cursor += static_cast<std::int64_t>(chunkSize);
+            }
+            ::close(fileFD);
+            if (!ok) NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
+            ::close(client);
+        }
+    });
+    return listener;
 }
 }
 
@@ -249,14 +389,19 @@ bool isVideoFile(const std::string &path) {
                 emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
                 NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
                       firstPiece, startupWindowPieces, requiresTailMetadata ? 1 : 0);
-                state->handle.set_sequential_download(true);
-                std::string fullPath = destination + "/" + selectedRelativePath;
-                NSString *result = [NSString stringWithUTF8String:fullPath.c_str()];
-                if (result) {
-                    emitDiagnostic([NSString stringWithFormat:@"P2P_LOCAL_FILE_READY name=%@", result.lastPathComponent]);
-                    NSLog(@"[ElixorP2P] LOCAL_FILE_READY path=%s", fullPath.c_str());
-                    return result;
+                // MPV must never read the sparse torrent file directly: bytes from
+                // pieces that have not passed libtorrent verification are not media.
+                // Serve byte ranges only after every backing piece is verified.
+                const std::string fullPath = destination + "/" + selectedRelativePath;
+                int httpPort = 0;
+                if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength, &httpPort) >= 0) {
+                    NSString *streamURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/stream", httpPort];
+                    emitDiagnostic([NSString stringWithFormat:@"P2P_VERIFIED_HTTP_READY port=%d bytes=%lld", httpPort, (long long)fileSize]);
+                    NSLog(@"[ElixorP2P] VERIFIED_HTTP_READY %@", streamURL);
+                    return streamURL;
                 }
+                if (error) *error = engineError(8, "Could not start the verified-piece local streaming server.");
+                return nil;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
@@ -293,8 +438,11 @@ bool isVideoFile(const std::string &path) {
     auto state = _state;
     if (!state) return;
     state->stopped.store(true);
+    const int listener = state->httpListener.exchange(-1);
+    if (listener >= 0) { ::shutdown(listener, SHUT_RDWR); ::close(listener); }
     state->handle.pause();
     state->session->pause();
+    if (state->httpThread.joinable()) state->httpThread.join();
     _state.reset();
 }
 
