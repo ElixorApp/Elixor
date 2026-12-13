@@ -75,6 +75,13 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     private let bridge = EXLibtorrentBridge()
     private(set) var state: ElixorP2PState = .idle
     private var activeHash: String?
+    private var activeCacheRoot: URL?
+
+    init() {
+        // A process may be terminated while a torrent is active. On the next
+        // launch no session can still own these files, so reclaim the cache.
+        ElixorP2PCache.removeAllInactive(except: nil)
+    }
 
     func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
         guard let magnetURL = magnet.magnetURI else { throw ElixorP2PError.invalidMagnet }
@@ -86,7 +93,12 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ElixorP2P", isDirectory: true)
             .appendingPathComponent(magnet.infoHash, isDirectory: true)
+        // Elixor runs one native torrent session at a time. Reclaim abandoned
+        // sessions before creating the next one so old sparse files cannot
+        // accumulate across repeated playback attempts.
+        ElixorP2PCache.removeAllInactive(except: nil)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        activeCacheRoot = root
 
         do {
             let path = try await Task.detached(priority: .userInitiated) { [bridge] in
@@ -108,7 +120,8 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             // files behind. Stop the native session before removing its cache.
             bridge.stop()
             try? FileManager.default.removeItem(at: root)
-            ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP hash=\(magnet.infoHash.prefix(8)) result=attempted")
+            if activeCacheRoot == root { activeCacheRoot = nil }
+            ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP hash=\(magnet.infoHash.prefix(8)) result=failed-session-removed")
             ElixorDiagnostics.shared.log("P2P_ENGINE_ERROR hash=\(magnet.infoHash.prefix(8)) error=\(error.localizedDescription)")
             state = .failed(error.localizedDescription)
             throw error
@@ -118,9 +131,54 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     func pause() { bridge.pause(); state = .paused }
     func resume() { bridge.resume(); state = .connecting }
     func stop() {
+        // Stop libtorrent before deleting its files. MPV is stopped by the
+        // player before the playback session calls this during teardown.
         bridge.stop()
         activeHash = nil
+        if let root = activeCacheRoot {
+            let removed = ElixorP2PCache.remove(root)
+            ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP result=\(removed ? "session-removed" : "session-remove-failed")")
+            activeCacheRoot = nil
+        }
         state = .stopped
+    }
+}
+
+/// All native torrent payloads are disposable cache data. Never touch app
+/// support, documents, downloads, viewing history, lists, or preferences here.
+private enum ElixorP2PCache {
+    static var root: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ElixorP2P", isDirectory: true)
+    }
+
+    @discardableResult
+    static func remove(_ url: URL) -> Bool {
+        do {
+            guard FileManager.default.fileExists(atPath: url.path) else { return true }
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            ElixorDiagnostics.shared.log("P2P_CACHE_REMOVE_ERROR path=\(url.lastPathComponent) error=\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    static func removeAllInactive(except active: URL?) {
+        let manager = FileManager.default
+        guard let folders = try? manager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        var removedCount = 0
+        for folder in folders where folder.standardizedFileURL != active?.standardizedFileURL {
+            if remove(folder) { removedCount += 1 }
+        }
+        if removedCount > 0 {
+            ElixorDiagnostics.shared.log("P2P_CACHE_ORPHAN_CLEANUP removed_sessions=\(removedCount)")
+        }
     }
 }
 
