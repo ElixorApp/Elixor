@@ -134,6 +134,19 @@ final class ElixorPlaybackService {
                     return nil
                 }
 
+                // Stremio add-ons can return their own resolver endpoint in
+                // "url" while also supplying an infoHash. That endpoint is
+                // metadata/resolution, not necessarily a media file. Sending
+                // it to MPV can produce HTTP 200 followed by "unrecognized
+                // file format" and incorrectly suppress native P2P fallback.
+                if let addonHost = URL(string: addon.manifestURL)?.host?.lowercased(),
+                   url.host?.lowercased() == addonHost {
+                    ElixorDiagnostics.shared.log(
+                        "PROVIDER_RESOLVER_URL_IGNORED provider=\(addon.name) host=\(addonHost) hasInfoHash=\(stream.normalizedInfoHash != nil)"
+                    )
+                    return nil
+                }
+
                 return ElixorStreamCandidate(
                     providerName: addon.name,
                     streamName: stream.displayName,
