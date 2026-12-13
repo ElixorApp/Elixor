@@ -133,14 +133,32 @@ bool isVideoFile(const std::string &path) {
                     static_cast<size_t>(count), lt::download_priority_t{0});
                 priorities[static_cast<size_t>(selectedIndex)] = lt::download_priority_t{7};
                 state->handle.prioritize_files(priorities);
-                state->handle.set_sequential_download(true);
                 selectedRelativePath = files.file_path(lt::file_index_t(selectedIndex));
             }
 
+            // MP4/MOV containers may keep their moov atom at the end of the file.
+            // Fetch both boundary pieces before handing the sparse file to MPV.
+            // Sequential mode is enabled only after the tail metadata is present,
+            // otherwise it can prevent the final piece from arriving promptly.
             const int pieceLength = metadata->piece_length();
             const auto fileOffset = files.file_offset(lt::file_index_t(selectedIndex));
+            const auto fileSize = files.file_size(lt::file_index_t(selectedIndex));
+            if (pieceLength <= 0 || fileSize <= 0) {
+                if (error) *error = engineError(7, "Selected torrent file has no readable data.");
+                return nil;
+            }
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
-            if (state->handle.have_piece(lt::piece_index_t(firstPiece))) {
+            const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
+            state->handle.set_sequential_download(false);
+            state->handle.piece_priority(lt::piece_index_t(firstPiece), lt::download_priority_t{7});
+            if (lastPiece != firstPiece) {
+                state->handle.piece_priority(lt::piece_index_t(lastPiece), lt::download_priority_t{7});
+            }
+
+            const bool headReady = state->handle.have_piece(lt::piece_index_t(firstPiece));
+            const bool tailReady = state->handle.have_piece(lt::piece_index_t(lastPiece));
+            if (headReady && tailReady) {
+                state->handle.set_sequential_download(true);
                 std::string fullPath = destination + "/" + selectedRelativePath;
                 NSString *result = [NSString stringWithUTF8String:fullPath.c_str()];
                 if (result) return result;
