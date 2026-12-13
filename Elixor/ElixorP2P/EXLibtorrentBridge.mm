@@ -92,6 +92,7 @@ bool isVideoFile(const std::string &path) {
 
     const auto deadline = std::chrono::steady_clock::now() +
         std::chrono::seconds(static_cast<int>(std::max<NSTimeInterval>(10, timeout)));
+    auto lastStatusLog = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     int selectedIndex = -1;
     std::string selectedRelativePath;
 
@@ -103,6 +104,24 @@ bool isVideoFile(const std::string &path) {
         if (state->paused.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             continue;
+        }
+
+        // Emit a compact snapshot while startup is waiting. A timeout alone
+        // cannot distinguish a dead info hash from tracker/DHT connectivity
+        // problems or peers that connect without supplying the selected pieces.
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastStatusLog >= std::chrono::seconds(10)) {
+            const lt::torrent_status status = state->handle.status();
+            NSLog(@"[ElixorP2P] TORRENT_STATUS state=%d metadata=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%s",
+                  static_cast<int>(status.state),
+                  state->handle.torrent_file() ? 1 : 0,
+                  status.num_peers,
+                  status.num_seeds,
+                  status.progress,
+                  status.download_rate,
+                  (long long)status.total_wanted_done,
+                  status.errc.message().c_str());
+            lastStatusLog = now;
         }
 
         auto metadata = state->handle.torrent_file();
@@ -172,7 +191,16 @@ bool isVideoFile(const std::string &path) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
-    NSLog(@"[ElixorP2P] START_TIMEOUT metadata=%d", state->handle.torrent_file() ? 1 : 0);
+    const lt::torrent_status finalStatus = state->handle.status();
+    NSLog(@"[ElixorP2P] START_TIMEOUT metadata=%d state=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%s",
+          state->handle.torrent_file() ? 1 : 0,
+          static_cast<int>(finalStatus.state),
+          finalStatus.num_peers,
+          finalStatus.num_seeds,
+          finalStatus.progress,
+          finalStatus.download_rate,
+          (long long)finalStatus.total_wanted_done,
+          finalStatus.errc.message().c_str());
     if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the first playable piece.");
     return nil;
 }
