@@ -120,7 +120,12 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             guard activeHash == magnet.infoHash else { throw CancellationError() }
             state = .streaming(progress: 0)
             ElixorDiagnostics.shared.log("P2P_ENGINE_FILE_READY hash=\(magnet.infoHash.prefix(8)) path=\(URL(fileURLWithPath: path).lastPathComponent)")
-            return URL(fileURLWithPath: path)
+            guard let streamURL = URL(string: path),
+                  let scheme = streamURL.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" || scheme == "file" else {
+                throw ElixorP2PError.streamingNotReady
+            }
+            return streamURL
         } catch {
             // A timed-out or failed torrent must not leave its sparse download
             // files behind. Stop the native session before removing its cache.
