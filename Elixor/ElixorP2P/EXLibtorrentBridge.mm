@@ -65,6 +65,23 @@ bool sendAll(int fd, const char *data, size_t length) {
     return true;
 }
 
+void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
+                               std::int64_t absoluteStart, int pieceLength,
+                               int windowPieces) {
+    if (pieceLength <= 0 || state->stopped.load()) return;
+    const int first = static_cast<int>(absoluteStart / pieceLength);
+    const int immediatePieces = std::min(3, windowPieces);
+    for (int offset = 0; offset < windowPieces; ++offset) {
+        const auto piece = lt::piece_index_t(first + offset);
+        if (state->handle.have_piece(piece)) continue;
+        state->handle.piece_priority(piece, lt::download_priority_t{7});
+        const int deadlineMs = offset < immediatePieces
+            ? offset * 150
+            : 450 + (offset - immediatePieces) * 350;
+        state->handle.set_piece_deadline(piece, deadlineMs);
+    }
+}
+
 bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
                           std::int64_t absoluteStart, std::int64_t absoluteEnd,
                           int pieceLength, int fileFirstPiece) {
@@ -151,6 +168,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     sendAll(client, bad, std::strlen(bad)); ::close(client); return;
                 }
                 end = std::min(end, fileSize - 1);
+                // Request the active playback edge plus a bounded look-ahead
+                // window (32 pieces) before MPV waits for the requested bytes.
+                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, 32);
                 const auto length = end - start + 1;
                 std::ostringstream response;
                 response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
@@ -329,7 +349,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
-            const int startupWindowPieces = std::min(4, availablePieces);
+            const int startupWindowPieces = std::min(8, availablePieces);
             const std::string lowerPath = [&selectedRelativePath]() {
                 std::string value = selectedRelativePath;
                 std::transform(value.begin(), value.end(), value.begin(),
@@ -343,7 +363,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                  lowerPath.rfind(".mov") == lowerPath.size() - 4);
 
             state->handle.set_sequential_download(false);
-            for (int offset = 0; offset < std::min(8, availablePieces); ++offset) {
+            for (int offset = 0; offset < std::min(32, availablePieces); ++offset) {
                 state->handle.piece_priority(
                     lt::piece_index_t(firstPiece + offset), lt::download_priority_t{7});
             }
@@ -356,7 +376,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             // Piece priority alone is only a preference and can lose to other queued
             // requests; deadlines cause libtorrent to schedule these pieces first.
             if (!startupDeadlinesApplied) {
-                const int deadlineStepMs = 500;
+                const int deadlineStepMs = 350;
                 for (int offset = 0; offset < startupWindowPieces; ++offset) {
                     state->handle.set_piece_deadline(
                         lt::piece_index_t(firstPiece + offset), offset * deadlineStepMs);
