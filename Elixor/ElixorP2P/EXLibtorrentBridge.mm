@@ -145,9 +145,18 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 int noSigPipe = 1;
                 setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
                 char request[8192]{};
-                const auto received = ::recv(client, request, sizeof(request) - 1, 0);
-                if (received <= 0) { ::close(client); return; }
-                std::string headers(request, static_cast<size_t>(received));
+                size_t used = 0;
+                std::string headers;
+                while (used < sizeof(request) - 1) {
+                    const auto received = ::recv(client, request + used, sizeof(request) - 1 - used, 0);
+                    if (received <= 0) break;
+                    used += static_cast<size_t>(received);
+                    request[used] = '\\0';
+                    headers.assign(request, used);
+                    if (headers.find("\\r\\n\\r\\n") != std::string::npos) break;
+                }
+                if (used == 0) { ::close(client); return; }
+                headers.assign(request, used);
                 const bool headOnly = headers.rfind("HEAD ", 0) == 0;
                 std::int64_t start = 0, end = fileSize - 1;
                 auto rangePos = headers.find("Range: bytes=");
@@ -173,6 +182,12 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 // window (32 pieces) before MPV waits for the requested bytes.
                 prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, 32, totalPieces);
                 const auto length = end - start + 1;
+                const int requestFirstPiece = static_cast<int>((torrentFileOffset + start) / pieceLength);
+                const int requestLastPiece = static_cast<int>((torrentFileOffset + end) / pieceLength);
+                NSLog(@"[ElixorP2P] HTTP_RANGE_REQUEST method=%s range=%lld-%lld fileOffset=%lld absolutePieces=%d-%d fileSize=%lld",
+                      headOnly ? "HEAD" : "GET", (long long)start, (long long)end,
+                      (long long)torrentFileOffset, requestFirstPiece, requestLastPiece,
+                      (long long)fileSize);
                 std::ostringstream response;
                 response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
                          << "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\n"
@@ -197,8 +212,14 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
                     const auto chunkSize = static_cast<size_t>(chunkEnd - cursor + 1);
                     const auto count = ::pread(fileFD, buffer.data(), chunkSize, cursor);
-                    if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) { ok = false; break; }
+                    if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) {
+                        NSLog(@"[ElixorP2P] HTTP_RANGE_SEND_FAILED offset=%lld expected=%zu actual=%lld",
+                              (long long)cursor, chunkSize, (long long)count);
+                        ok = false; break;
+                    }
                     cursor += static_cast<std::int64_t>(chunkSize);
+                    NSLog(@"[ElixorP2P] HTTP_RANGE_DELIVERED through=%lld total=%lld",
+                          (long long)cursor, (long long)length);
                 }
                 ::close(fileFD);
                 if (!ok) NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
@@ -262,6 +283,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     std::string selectedRelativePath;
     bool metadataLogged = false;
     bool startupDeadlinesApplied = false;
+    auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
+    bool adaptiveStartupLogged = false;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
     auto emitDiagnostic = [self](NSString *message) {
@@ -301,6 +324,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 emitDiagnostic(@"P2P_METADATA_RECEIVED");
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
+                metadataReceivedAt = std::chrono::steady_clock::now();
             }
             const auto &files = metadata->files();
             const int count = files.num_files();
@@ -351,6 +375,12 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
             const int startupWindowPieces = std::min(8, availablePieces);
+            NSString *mappingLog = [NSString stringWithFormat:
+                @"P2P_FILE_PIECE_MAP index=%d offset=%lld size=%lld pieceLength=%d firstPiece=%d lastPiece=%d totalPieces=%d",
+                selectedIndex, (long long)fileOffset, (long long)fileSize, pieceLength,
+                firstPiece, lastPiece, metadata->num_pieces()];
+            emitDiagnostic(mappingLog);
+            NSLog(@"[ElixorP2P] %@", mappingLog);
             const std::string lowerPath = [&selectedRelativePath]() {
                 std::string value = selectedRelativePath;
                 std::transform(value.begin(), value.end(), value.begin(),
@@ -398,7 +428,23 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     break;
                 }
             }
-            const bool headReady = contiguousReady == startupWindowPieces;
+            const auto startupElapsed = metadataReceivedAt.time_since_epoch().count() == 0
+                ? std::chrono::seconds(0)
+                : std::chrono::duration_cast<std::chrono::seconds>(
+                    readinessNow - metadataReceivedAt);
+            const int adaptiveMinimum = std::min(4, startupWindowPieces);
+            const bool adaptiveStart = !requiresTailMetadata &&
+                contiguousReady >= adaptiveMinimum &&
+                startupElapsed >= std::chrono::seconds(20) &&
+                finalStatus.download_rate > 0;
+            if (adaptiveStart && !adaptiveStartupLogged) {
+                adaptiveStartupLogged = true;
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_ADAPTIVE_STARTUP contiguous=%d minimum=%d elapsed=%lld downloadRate=%d",
+                    contiguousReady, adaptiveMinimum, (long long)startupElapsed.count(),
+                    finalStatus.download_rate]);
+            }
+            const bool headReady = contiguousReady == startupWindowPieces || adaptiveStart;
             const bool tailReady = !requiresTailMetadata ||
                 state->handle.have_piece(lt::piece_index_t(lastPiece));
             const auto readinessNow = std::chrono::steady_clock::now();
