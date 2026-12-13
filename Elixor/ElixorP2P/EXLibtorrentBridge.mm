@@ -67,9 +67,10 @@ bool sendAll(int fd, const char *data, size_t length) {
 
 void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
                                std::int64_t absoluteStart, int pieceLength,
-                               int windowPieces) {
+                               int windowPieces, int totalPieces) {
     if (pieceLength <= 0 || state->stopped.load()) return;
     const int first = static_cast<int>(absoluteStart / pieceLength);
+    windowPieces = std::max(0, std::min(windowPieces, totalPieces - first));
     const int immediatePieces = std::min(3, windowPieces);
     for (int offset = 0; offset < windowPieces; ++offset) {
         const auto piece = lt::piece_index_t(first + offset);
@@ -107,7 +108,7 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
 
 int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                             const std::string &filePath, std::int64_t torrentFileOffset,
-                            std::int64_t fileSize, int pieceLength, int *portOut) {
+                            std::int64_t fileSize, int pieceLength, int totalPieces, int *portOut) {
     int listener = ::socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0) return -1;
     int reuse = 1;
@@ -128,7 +129,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     }
     *portOut = ntohs(address.sin_port);
     state->httpListener.store(listener);
-    state->httpThread = std::thread([state, listener, filePath, torrentFileOffset, fileSize, pieceLength]() {
+    state->httpThread = std::thread([state, listener, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces]() {
         while (!state->stopped.load()) {
             sockaddr_in clientAddress{};
             socklen_t clientLength = sizeof(clientAddress);
@@ -137,7 +138,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (state->stopped.load()) break;
                 continue;
             }
-            std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength]() {
+            std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces]() {
                 timeval timeout{15, 0};
                 setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
                 setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
@@ -170,7 +171,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 end = std::min(end, fileSize - 1);
                 // Request the active playback edge plus a bounded look-ahead
                 // window (32 pieces) before MPV waits for the requested bytes.
-                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, 32);
+                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, 32, totalPieces);
                 const auto length = end - start + 1;
                 std::ostringstream response;
                 response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
@@ -419,7 +420,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 // Serve byte ranges only after every backing piece is verified.
                 const std::string fullPath = destination + "/" + selectedRelativePath;
                 int httpPort = 0;
-                if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength, &httpPort) >= 0) {
+                if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength, metadata->num_pieces(), &httpPort) >= 0) {
                     NSString *streamURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/stream", httpPort];
                     emitDiagnostic([NSString stringWithFormat:@"P2P_VERIFIED_HTTP_READY port=%d bytes=%lld", httpPort, (long long)fileSize]);
                     NSLog(@"[ElixorP2P] VERIFIED_HTTP_READY %@", streamURL);
