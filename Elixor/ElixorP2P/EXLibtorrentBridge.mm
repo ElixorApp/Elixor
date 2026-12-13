@@ -95,6 +95,10 @@ bool isVideoFile(const std::string &path) {
     auto lastStatusLog = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     int selectedIndex = -1;
     std::string selectedRelativePath;
+    bool metadataLogged = false;
+    auto emitDiagnostic = [self](NSString *message) {
+        if (self.diagnosticHandler) self.diagnosticHandler(message);
+    };
 
     while (std::chrono::steady_clock::now() < deadline) {
         if (state->stopped.load()) {
@@ -112,22 +116,24 @@ bool isVideoFile(const std::string &path) {
         const auto now = std::chrono::steady_clock::now();
         if (now - lastStatusLog >= std::chrono::seconds(10)) {
             const lt::torrent_status status = state->handle.status();
-            NSLog(@"[ElixorP2P] TORRENT_STATUS state=%d metadata=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%s",
-                  static_cast<int>(status.state),
-                  state->handle.torrent_file() ? 1 : 0,
-                  status.num_peers,
-                  status.num_seeds,
-                  status.progress,
-                  status.download_rate,
-                  (long long)status.total_wanted_done,
-                  status.errc.message().c_str());
+            NSString *snapshot = [NSString stringWithFormat:
+                @"P2P_TORRENT_STATUS state=%d metadata=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%@",
+                static_cast<int>(status.state), state->handle.torrent_file() ? 1 : 0,
+                status.num_peers, status.num_seeds, status.progress, status.download_rate,
+                (long long)status.total_wanted_done,
+                [NSString stringWithUTF8String:status.errc.message().c_str()] ?: @"none"];
+            emitDiagnostic(snapshot);
+            NSLog(@"[ElixorP2P] %@", snapshot);
             lastStatusLog = now;
         }
 
         auto metadata = state->handle.torrent_file();
         if (metadata) {
-            static bool metadataLogged = false;
-            if (!metadataLogged) { NSLog(@"[ElixorP2P] METADATA_RECEIVED"); metadataLogged = true; }
+            if (!metadataLogged) {
+                emitDiagnostic(@"P2P_METADATA_RECEIVED");
+                NSLog(@"[ElixorP2P] METADATA_RECEIVED");
+                metadataLogged = true;
+            }
             const auto &files = metadata->files();
             const int count = files.num_files();
             if (count <= 0) {
@@ -156,7 +162,10 @@ bool isVideoFile(const std::string &path) {
                 priorities[static_cast<size_t>(selectedIndex)] = lt::download_priority_t{7};
                 state->handle.prioritize_files(priorities);
                 selectedRelativePath = files.file_path(lt::file_index_t(selectedIndex));
-                NSLog(@"[ElixorP2P] FILE_SELECTED index=%d name=%s bytes=%lld", selectedIndex, selectedRelativePath.c_str(), (long long)files.file_size(lt::file_index_t(selectedIndex)));
+                NSString *selectedName = [NSString stringWithUTF8String:selectedRelativePath.c_str()] ?: @"unknown";
+                NSString *selectionLog = [NSString stringWithFormat:@"P2P_FILE_SELECTED index=%d name=%@ bytes=%lld", selectedIndex, selectedName, (long long)files.file_size(lt::file_index_t(selectedIndex))];
+                emitDiagnostic(selectionLog);
+                NSLog(@"[ElixorP2P] %@", selectionLog);
             }
 
             // MP4/MOV containers may keep their moov atom at the end of the file.
@@ -180,27 +189,32 @@ bool isVideoFile(const std::string &path) {
 
             const bool headReady = state->handle.have_piece(lt::piece_index_t(firstPiece));
             const bool tailReady = state->handle.have_piece(lt::piece_index_t(lastPiece));
+            emitDiagnostic([NSString stringWithFormat:@"P2P_PIECE_READINESS first=%d firstReady=%d last=%d lastReady=%d", firstPiece, headReady ? 1 : 0, lastPiece, tailReady ? 1 : 0]);
             if (headReady && tailReady) {
+                emitDiagnostic(@"P2P_BOUNDARY_PIECES_READY");
                 NSLog(@"[ElixorP2P] BOUNDARY_PIECES_READY first=%d last=%d", firstPiece, lastPiece);
                 state->handle.set_sequential_download(true);
                 std::string fullPath = destination + "/" + selectedRelativePath;
                 NSString *result = [NSString stringWithUTF8String:fullPath.c_str()];
-                if (result) { NSLog(@"[ElixorP2P] LOCAL_FILE_READY path=%s", fullPath.c_str()); return result; }
+                if (result) {
+                    emitDiagnostic([NSString stringWithFormat:@"P2P_LOCAL_FILE_READY name=%@", result.lastPathComponent]);
+                    NSLog(@"[ElixorP2P] LOCAL_FILE_READY path=%s", fullPath.c_str());
+                    return result;
+                }
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
     const lt::torrent_status finalStatus = state->handle.status();
-    NSLog(@"[ElixorP2P] START_TIMEOUT metadata=%d state=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%s",
-          state->handle.torrent_file() ? 1 : 0,
-          static_cast<int>(finalStatus.state),
-          finalStatus.num_peers,
-          finalStatus.num_seeds,
-          finalStatus.progress,
-          finalStatus.download_rate,
-          (long long)finalStatus.total_wanted_done,
-          finalStatus.errc.message().c_str());
+    NSString *timeoutLog = [NSString stringWithFormat:
+        @"P2P_START_TIMEOUT metadata=%d state=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%@",
+        state->handle.torrent_file() ? 1 : 0, static_cast<int>(finalStatus.state),
+        finalStatus.num_peers, finalStatus.num_seeds, finalStatus.progress,
+        finalStatus.download_rate, (long long)finalStatus.total_wanted_done,
+        [NSString stringWithUTF8String:finalStatus.errc.message().c_str()] ?: @"none"];
+    emitDiagnostic(timeoutLog);
+    NSLog(@"[ElixorP2P] %@", timeoutLog);
     if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the first playable piece.");
     return nil;
 }
