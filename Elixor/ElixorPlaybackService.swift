@@ -254,6 +254,39 @@ final class ElixorPlaybackService {
             ElixorDiagnostics.shared.log("TORBOX_DEFERRED_RESOLUTION_COMPLETE sources=\(deferredStreams.count)")
         }
 
+        // MARK: Native P2P fallback
+        // Keep fast HTTP/debrid playback first. If no playable source was found,
+        // automatically try the best torrent candidate without asking the user
+        // for a magnet link or changing the playback UI.
+        if deliveredStreams.isEmpty {
+            let p2pCandidates = torrentCandidates
+                .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
+                .filter { !title.isTV || $0.fileIndex != nil }
+
+            for candidate in p2pCandidates.prefix(3) {
+                do {
+                    ElixorDiagnostics.shared.log("P2P_FALLBACK_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))")
+                    let localURL = try await ElixorP2PPlaybackSession.shared.start(
+                        infoHash: candidate.infoHash,
+                        displayName: candidate.streamName,
+                        fileIndex: candidate.fileIndex
+                    )
+                    let stream = ElixorStreamCandidate(
+                        providerName: "P2P",
+                        streamName: candidate.streamName,
+                        url: localURL
+                    )
+                    if deliveredIDs.insert(stream.id).inserted {
+                        deliveredStreams.append(stream)
+                        await onStream(stream)
+                    }
+                    break
+                } catch {
+                    ElixorDiagnostics.shared.log("P2P_FALLBACK_FAILED hash=\(candidate.infoHash.prefix(8)) error=\(error.localizedDescription)")
+                }
+            }
+        }
+
         // MARK: Final Results
 
         let sortedStreams = deliveredStreams.sorted {
