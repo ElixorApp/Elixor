@@ -19,10 +19,20 @@ struct ElixorMagnetDescriptor: Equatable, Identifiable {
     var magnetURI: URL? {
         var components = URLComponents()
         components.scheme = "magnet"
+        let trackers = [
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://tracker.moeking.me:6969/announce",
+            "udp://exodus.desync.com:6969/announce",
+            "udp://tracker1.bt.moack.co.kr:80/announce",
+            "udp://tracker.theoks.net:6969/announce",
+            "udp://opentracker.i2p.rocks:6969/announce"
+        ]
         components.queryItems = [
             URLQueryItem(name: "xt", value: "urn:btih:\(infoHash)"),
             displayName.map { URLQueryItem(name: "dn", value: $0) }
-        ].compactMap { $0 }
+        ].compactMap { $0 } + trackers.map { URLQueryItem(name: "tr", value: $0) }
         return components.url
     }
 }
@@ -71,6 +81,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         stop()
         state = .connecting
         activeHash = magnet.infoHash
+        ElixorDiagnostics.shared.log("P2P_ENGINE_START hash=\(magnet.infoHash.prefix(8)) trackers=8")
 
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ElixorP2P", isDirectory: true)
@@ -90,8 +101,10 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             }.value
             guard activeHash == magnet.infoHash else { throw CancellationError() }
             state = .streaming(progress: 0)
+            ElixorDiagnostics.shared.log("P2P_ENGINE_FILE_READY hash=\(magnet.infoHash.prefix(8)) path=\(URL(fileURLWithPath: path).lastPathComponent)")
             return URL(fileURLWithPath: path)
         } catch {
+            ElixorDiagnostics.shared.log("P2P_ENGINE_ERROR hash=\(magnet.infoHash.prefix(8)) error=\(error.localizedDescription)")
             state = .failed(error.localizedDescription)
             throw error
         }
