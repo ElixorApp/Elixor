@@ -37,6 +37,10 @@ struct EngineState {
     std::atomic_bool stopped{false};
     std::atomic_bool paused{false};
     std::mutex mutex;
+    // Serializes deadline-window changes from concurrent MPV HTTP range workers.
+    std::mutex schedulerMutex;
+    int scheduledFirstPiece{-1};
+    int scheduledLastPiece{-1};
     std::atomic_int httpListener{-1};
     std::thread httpThread;
 };
@@ -67,20 +71,62 @@ bool sendAll(int fd, const char *data, size_t length) {
 
 void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
                                std::int64_t absoluteStart, int pieceLength,
-                               int windowPieces, int totalPieces) {
+                               int totalPieces) {
     if (pieceLength <= 0 || state->stopped.load()) return;
+
     const int first = static_cast<int>(absoluteStart / pieceLength);
-    windowPieces = std::max(0, std::min(windowPieces, totalPieces - first));
-    const int immediatePieces = std::min(3, windowPieces);
+    if (first < 0 || first >= totalPieces) return;
+
+    // libtorrent's public streaming interface is set_piece_deadline(). Its
+    // internal time-critical scheduler uses those deadlines to select blocks
+    // from peers by estimated delivery queue time.
+    std::lock_guard<std::mutex> lock(state->schedulerMutex);
+    if (state->stopped.load()) return;
+
+    const auto status = state->handle.status();
+    const int downloadRate = std::max(0, status.download_rate);
+    const std::int64_t targetBytes = static_cast<std::int64_t>(
+        downloadRate > 0 ? downloadRate : 2 * 1024 * 1024) * 20;
+    const int adaptivePieces = static_cast<int>(std::max<std::int64_t>(
+        8, std::min<std::int64_t>(64, (targetBytes + pieceLength - 1) / pieceLength)));
+    const int windowPieces = std::min(adaptivePieces, totalPieces - first);
+    const int last = first + windowPieces - 1;
+
+    if (state->scheduledFirstPiece == first && state->scheduledLastPiece == last) return;
+
+    // A seek or a new MPV range makes the previous deadline window stale.
+    // Clear only deadlines; file-level selection and verified data remain intact.
+    state->handle.clear_piece_deadlines();
+
+    // Restore the previous window's piece preference to normal before promoting
+    // the new playback window. This prevents old seeks from accumulating priority.
+    if (state->scheduledFirstPiece >= 0) {
+        for (int piece = state->scheduledFirstPiece; piece <= state->scheduledLastPiece; ++piece) {
+            if (piece >= 0 && piece < totalPieces && !state->handle.have_piece(lt::piece_index_t(piece))) {
+                state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{1});
+            }
+        }
+    }
+
+    const int estimatedPieceMs = downloadRate > 0
+        ? std::max(100, std::min(750, static_cast<int>(
+            (static_cast<std::int64_t>(pieceLength) * 1000) / downloadRate)))
+        : 350;
     for (int offset = 0; offset < windowPieces; ++offset) {
-        const auto piece = lt::piece_index_t(first + offset);
+        const int pieceIndex = first + offset;
+        const auto piece = lt::piece_index_t(pieceIndex);
         if (state->handle.have_piece(piece)) continue;
         state->handle.piece_priority(piece, lt::download_priority_t{7});
-        const int deadlineMs = offset < immediatePieces
-            ? offset * 150
-            : 450 + (offset - immediatePieces) * 350;
+        const int deadlineMs = offset < 3
+            ? offset * 100
+            : 300 + (offset - 2) * estimatedPieceMs;
         state->handle.set_piece_deadline(piece, deadlineMs);
     }
+
+    state->scheduledFirstPiece = first;
+    state->scheduledLastPiece = last;
+    NSLog(@"[ElixorP2P] P2P_ADAPTIVE_WINDOW first=%d pieces=%d rate=%dBps pieceDeadlineStepMs=%d",
+          first, windowPieces, downloadRate, estimatedPieceMs);
 }
 
 bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
@@ -180,7 +226,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 end = std::min(end, fileSize - 1);
                 // Request the active playback edge plus a bounded look-ahead
                 // window (32 pieces) before MPV waits for the requested bytes.
-                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, 32, totalPieces);
+                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, totalPieces);
                 const auto length = end - start + 1;
                 const int requestFirstPiece = static_cast<int>((torrentFileOffset + start) / pieceLength);
                 const int requestLastPiece = static_cast<int>((torrentFileOffset + end) / pieceLength);
