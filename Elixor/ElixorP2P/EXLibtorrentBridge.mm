@@ -120,64 +120,69 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (state->stopped.load()) break;
                 continue;
             }
-            timeval timeout{15, 0};
-            setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-            char request[8192]{};
-            const auto received = ::recv(client, request, sizeof(request) - 1, 0);
-            if (received <= 0) { ::close(client); continue; }
-            std::string headers(request, static_cast<size_t>(received));
-            const bool headOnly = headers.rfind("HEAD ", 0) == 0;
-            std::int64_t start = 0, end = fileSize - 1;
-            auto rangePos = headers.find("Range: bytes=");
-            if (rangePos == std::string::npos) rangePos = headers.find("range: bytes=");
-            if (rangePos != std::string::npos) {
-                auto valueStart = headers.find("bytes=", rangePos) + 6;
-                auto valueEnd = headers.find_first_of("\r\n", valueStart);
-                std::string value = headers.substr(valueStart, valueEnd - valueStart);
-                auto dash = value.find('-');
-                if (dash != std::string::npos) {
-                    try {
-                        if (dash > 0) start = std::stoll(value.substr(0, dash));
-                        if (dash + 1 < value.size()) end = std::stoll(value.substr(dash + 1));
-                    } catch (...) { start = 0; end = -1; }
+            std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength]() {
+                timeval timeout{15, 0};
+                setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+                setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+                int noSigPipe = 1;
+                setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
+                char request[8192]{};
+                const auto received = ::recv(client, request, sizeof(request) - 1, 0);
+                if (received <= 0) { ::close(client); continue; }
+                std::string headers(request, static_cast<size_t>(received));
+                const bool headOnly = headers.rfind("HEAD ", 0) == 0;
+                std::int64_t start = 0, end = fileSize - 1;
+                auto rangePos = headers.find("Range: bytes=");
+                if (rangePos == std::string::npos) rangePos = headers.find("range: bytes=");
+                if (rangePos != std::string::npos) {
+                    auto valueStart = headers.find("bytes=", rangePos) + 6;
+                    auto valueEnd = headers.find_first_of("\r\n", valueStart);
+                    std::string value = headers.substr(valueStart, valueEnd - valueStart);
+                    auto dash = value.find('-');
+                    if (dash != std::string::npos) {
+                        try {
+                            if (dash > 0) start = std::stoll(value.substr(0, dash));
+                            if (dash + 1 < value.size()) end = std::stoll(value.substr(dash + 1));
+                        } catch (...) { start = 0; end = -1; }
+                    }
                 }
-            }
-            if (start < 0 || end < start || start >= fileSize) {
-                const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
-                sendAll(client, bad, std::strlen(bad)); ::close(client); continue;
-            }
-            end = std::min(end, fileSize - 1);
-            const auto length = end - start + 1;
-            std::ostringstream response;
-            response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
-                     << "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\n"
-                     << "Content-Length: " << length << "\r\n";
-            if (rangePos != std::string::npos)
-                response << "Content-Range: bytes " << start << "-" << end << "/" << fileSize << "\r\n";
-            response << "Connection: close\r\n\r\n";
-            const auto responseText = response.str();
-            if (!sendAll(client, responseText.data(), responseText.size()) || headOnly) {
-                ::close(client); continue;
-            }
-
-            int fileFD = ::open(filePath.c_str(), O_RDONLY);
-            if (fileFD < 0) { ::close(client); continue; }
-            bool ok = true;
-            std::vector<char> buffer(256 * 1024);
-            std::int64_t cursor = start;
-            while (cursor <= end && !state->stopped.load()) {
-                const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
-                const auto absoluteStart = torrentFileOffset + cursor;
-                const auto absoluteEnd = torrentFileOffset + chunkEnd;
-                if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
-                const auto chunkSize = static_cast<size_t>(chunkEnd - cursor + 1);
-                const auto count = ::pread(fileFD, buffer.data(), chunkSize, cursor);
-                if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) { ok = false; break; }
-                cursor += static_cast<std::int64_t>(chunkSize);
-            }
-            ::close(fileFD);
-            if (!ok) NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
-            ::close(client);
+                if (start < 0 || end < start || start >= fileSize) {
+                    const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
+                    sendAll(client, bad, std::strlen(bad)); ::close(client); continue;
+                }
+                end = std::min(end, fileSize - 1);
+                const auto length = end - start + 1;
+                std::ostringstream response;
+                response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
+                         << "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\n"
+                         << "Content-Length: " << length << "\r\n";
+                if (rangePos != std::string::npos)
+                    response << "Content-Range: bytes " << start << "-" << end << "/" << fileSize << "\r\n";
+                response << "Connection: close\r\n\r\n";
+                const auto responseText = response.str();
+                if (!sendAll(client, responseText.data(), responseText.size()) || headOnly) {
+                    ::close(client); continue;
+                }
+    
+                int fileFD = ::open(filePath.c_str(), O_RDONLY);
+                if (fileFD < 0) { ::close(client); continue; }
+                bool ok = true;
+                std::vector<char> buffer(256 * 1024);
+                std::int64_t cursor = start;
+                while (cursor <= end && !state->stopped.load()) {
+                    const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
+                    const auto absoluteStart = torrentFileOffset + cursor;
+                    const auto absoluteEnd = torrentFileOffset + chunkEnd;
+                    if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
+                    const auto chunkSize = static_cast<size_t>(chunkEnd - cursor + 1);
+                    const auto count = ::pread(fileFD, buffer.data(), chunkSize, cursor);
+                    if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) { ok = false; break; }
+                    cursor += static_cast<std::int64_t>(chunkSize);
+                }
+                ::close(fileFD);
+                if (!ok) NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
+                ::close(client);
+            }).detach();
         }
     });
     return listener;
