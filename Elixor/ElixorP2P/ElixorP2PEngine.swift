@@ -78,6 +78,9 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     private var activeCacheRoot: URL?
 
     init() {
+        bridge.diagnosticHandler = { message in
+            ElixorDiagnostics.shared.log(message)
+        }
         // A process may be terminated while a torrent is active. On the next
         // launch no session can still own these files, so reclaim the cache.
         ElixorP2PCache.removeAllInactive(except: nil)
@@ -86,6 +89,9 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
         guard let magnetURL = magnet.magnetURI else { throw ElixorP2PError.invalidMagnet }
         stop()
+        bridge.diagnosticHandler = { message in
+            ElixorDiagnostics.shared.log(message)
+        }
         state = .connecting
         activeHash = magnet.infoHash
         ElixorDiagnostics.shared.log("P2P_ENGINE_START hash=\(magnet.infoHash.prefix(8)) trackers=8")
