@@ -104,6 +104,14 @@ jobs:
             cmake --install "$BUILD" --config Release
             test -f "$INSTALL/lib/libtorrent-rasterbar.a"
             test -d "$INSTALL/include/libtorrent"
+
+            # libtorrent's public headers include Boost headers. XCFramework
+            # consumers do not inherit Homebrew include paths, so ship the
+            # matching Boost headers alongside libtorrent in each slice.
+            mkdir -p "$INSTALL/include"
+            ditto "$BOOST_INCLUDE/boost" "$INSTALL/include/boost"
+            test -f "$INSTALL/include/boost/config.hpp"
+            echo "PASS: staged Boost headers for $NAME."
           }
 
           build_slice device iphoneos arm64
@@ -138,6 +146,8 @@ jobs:
               identifier = item["LibraryIdentifier"]
               library = root / identifier / item["LibraryPath"]
               assert library.is_file(), f"Missing library: {library}"
+              headers = root / identifier / item["HeadersPath"]
+              assert (headers / "boost/config.hpp").is_file(), f"Missing Boost headers in {identifier}"
               output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
               print(f"{identifier}: {output.strip()}")
               assert "arm64" in output, f"arm64 missing from {identifier}"
