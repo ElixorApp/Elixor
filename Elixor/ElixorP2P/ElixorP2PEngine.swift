@@ -106,6 +106,39 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     }
 }
 
+/// Retains the native torrent session for the lifetime of the active MPV playback.
+/// The session is deliberately invisible to the UI: providers supply hashes and Elixor
+/// starts P2P automatically only when ordinary playable sources are unavailable.
+@MainActor
+final class ElixorP2PPlaybackSession {
+    static let shared = ElixorP2PPlaybackSession()
+
+    private let engine: ElixorP2PEngine
+    private(set) var activeURL: URL?
+
+    private init() {
+        #if canImport(ElixorLibtorrent)
+        engine = NativeLibtorrentEngine()
+        #else
+        engine = UnavailableLibtorrentEngine()
+        #endif
+    }
+
+    func start(infoHash: String, displayName: String, fileIndex: Int?) async throws -> URL {
+        let descriptor = try ElixorMagnetDescriptor(infoHash: infoHash, displayName: displayName)
+        stop()
+        let url = try await engine.start(descriptor, fileIndex: fileIndex)
+        activeURL = url
+        ElixorDiagnostics.shared.log("P2P_PLAYBACK_READY hash=\(infoHash.prefix(8)) fileIndex=\(fileIndex.map(String.init) ?? "auto")")
+        return url
+    }
+
+    func stop() {
+        engine.stop()
+        activeURL = nil
+    }
+}
+
 /// Explicit fallback for targets that do not link the native framework.
 @MainActor
 final class UnavailableLibtorrentEngine: ElixorP2PEngine {
