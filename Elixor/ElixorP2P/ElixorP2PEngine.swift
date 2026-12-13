@@ -81,14 +81,12 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             let path = try await Task.detached(priority: .userInitiated) { [bridge] in
                 // NSError** is imported by Swift as a throwing method, so the
                 // Objective-C error parameter must not be passed explicitly.
-                let result = try bridge.startMagnet(
+                try bridge.startMagnet(
                     magnetURL.absoluteString,
                     savePath: root.path,
                     fileIndex: fileIndex ?? -1,
                     timeout: 180
                 )
-                if let result { return result }
-                throw ElixorP2PError.streamingNotReady
             }.value
             guard activeHash == magnet.infoHash else { throw CancellationError() }
             state = .streaming(progress: 0)
