@@ -22,6 +22,8 @@ settings:
     OTHER_LDFLAGS:
       - "$(inherited)"
       - "-lc++"
+      - "-framework"
+      - "SystemConfiguration"
 
 targets:
   Elixor:
