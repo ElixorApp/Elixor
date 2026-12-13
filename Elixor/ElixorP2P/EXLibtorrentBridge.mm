@@ -78,7 +78,6 @@ bool isVideoFile(const std::string &path) {
     params.save_path = destination;
     params.storage_mode = lt::storage_mode_t::storage_mode_sparse;
     params.flags |= lt::torrent_flags::default_flags;
-    params.flags |= lt::torrent_flags::sequential_download;
     NSLog(@"[ElixorP2P] MAGNET_ACCEPTING");
     state->handle = state->session->add_torrent(std::move(params), ec);
     if (ec) {
@@ -96,6 +95,9 @@ bool isVideoFile(const std::string &path) {
     int selectedIndex = -1;
     std::string selectedRelativePath;
     bool metadataLogged = false;
+    bool startupDeadlinesApplied = false;
+    int lastLoggedContiguousReady = -1;
+    auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
     auto emitDiagnostic = [self](NSString *message) {
         if (self.diagnosticHandler) self.diagnosticHandler(message);
     };
@@ -205,6 +207,23 @@ bool isVideoFile(const std::string &path) {
                     lt::piece_index_t(lastPiece), lt::download_priority_t{7});
             }
 
+            // libtorrent's streaming deadlines make the opening pieces time-critical.
+            // Piece priority alone is only a preference and can lose to other queued
+            // requests; deadlines cause libtorrent to schedule these pieces first.
+            if (!startupDeadlinesApplied) {
+                const int deadlineStepMs = 500;
+                for (int offset = 0; offset < startupWindowPieces; ++offset) {
+                    state->handle.set_piece_deadline(
+                        lt::piece_index_t(firstPiece + offset), offset * deadlineStepMs);
+                }
+                startupDeadlinesApplied = true;
+                NSString *deadlineLog = [NSString stringWithFormat:
+                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d stepMs=%d",
+                    firstPiece, startupWindowPieces, deadlineStepMs];
+                emitDiagnostic(deadlineLog);
+                NSLog(@"[ElixorP2P] %@", deadlineLog);
+            }
+
             int contiguousReady = 0;
             for (int offset = 0; offset < startupWindowPieces; ++offset) {
                 if (state->handle.have_piece(lt::piece_index_t(firstPiece + offset))) {
@@ -216,10 +235,16 @@ bool isVideoFile(const std::string &path) {
             const bool headReady = contiguousReady == startupWindowPieces;
             const bool tailReady = !requiresTailMetadata ||
                 state->handle.have_piece(lt::piece_index_t(lastPiece));
-            emitDiagnostic([NSString stringWithFormat:
-                @"P2P_PIECE_READINESS first=%d contiguous=%d required=%d headReady=%d tailRequired=%d tailReady=%d last=%d",
-                firstPiece, contiguousReady, startupWindowPieces, headReady ? 1 : 0,
-                requiresTailMetadata ? 1 : 0, tailReady ? 1 : 0, lastPiece]);
+            const auto readinessNow = std::chrono::steady_clock::now();
+            if (contiguousReady != lastLoggedContiguousReady ||
+                readinessNow - lastReadinessLog >= std::chrono::seconds(5)) {
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_PIECE_READINESS first=%d contiguous=%d required=%d headReady=%d tailRequired=%d tailReady=%d last=%d",
+                    firstPiece, contiguousReady, startupWindowPieces, headReady ? 1 : 0,
+                    requiresTailMetadata ? 1 : 0, tailReady ? 1 : 0, lastPiece]);
+                lastLoggedContiguousReady = contiguousReady;
+                lastReadinessLog = readinessNow;
+            }
             if (headReady && tailReady) {
                 emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
                 NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
