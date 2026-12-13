@@ -267,36 +267,43 @@ final class ElixorPlaybackService {
             ElixorDiagnostics.shared.log("TORBOX_DEFERRED_RESOLUTION_COMPLETE sources=\(deferredStreams.count)")
         }
 
-        // MARK: Native P2P fallback
-        // Keep fast HTTP/debrid playback first. If no playable source was found,
-        // automatically try the best torrent candidate without asking the user
-        // for a magnet link or changing the playback UI.
-        if deliveredStreams.isEmpty {
-            let p2pCandidates = torrentCandidates
-                .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
-                .filter { !title.isTV || $0.fileIndex != nil }
+        // MARK: Native P2P discovery
+        // Native libtorrent is a first-class source path, not a TorBox fallback.
+        // Keep any fast HTTP/debrid sources already delivered, but independently
+        // probe torrent hashes so P2P remains available to users with no debrid
+        // account and can be selected from the existing Sources panel.
+        let p2pCandidates = torrentCandidates
+            .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
+            .filter { !title.isTV || $0.fileIndex != nil }
 
-            for candidate in p2pCandidates.prefix(3) {
-                do {
-                    ElixorDiagnostics.shared.log("P2P_FALLBACK_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))")
-                    let localURL = try await ElixorP2PPlaybackSession.shared.start(
-                        infoHash: candidate.infoHash,
-                        displayName: candidate.streamName,
-                        fileIndex: candidate.fileIndex
-                    )
-                    let stream = ElixorStreamCandidate(
-                        providerName: "P2P",
-                        streamName: candidate.streamName,
-                        url: localURL
-                    )
-                    if deliveredIDs.insert(stream.id).inserted {
-                        deliveredStreams.append(stream)
-                        await onStream(stream)
-                    }
-                    break
-                } catch {
-                    ElixorDiagnostics.shared.log("P2P_FALLBACK_FAILED hash=\(candidate.infoHash.prefix(8)) error=\(error.localizedDescription)")
+        ElixorDiagnostics.shared.log(
+            "P2P_CANDIDATES_READY unique=\(torrentCandidates.count) eligible=\(p2pCandidates.count) debridSources=\(deliveredStreams.count)"
+        )
+
+        // Don't stop after the first dead swarm. Try a broader, bounded shortlist
+        // of unique hashes; libtorrent still performs the actual peer/metadata and
+        // file-readiness checks before a source is exposed to the player.
+        for candidate in p2pCandidates.prefix(10) {
+            do {
+                ElixorDiagnostics.shared.log("P2P_CANDIDATE_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))")
+                let localURL = try await ElixorP2PPlaybackSession.shared.start(
+                    infoHash: candidate.infoHash,
+                    displayName: candidate.streamName,
+                    fileIndex: candidate.fileIndex
+                )
+                let stream = ElixorStreamCandidate(
+                    providerName: "P2P",
+                    streamName: candidate.streamName,
+                    url: localURL
+                )
+                if deliveredIDs.insert(stream.id).inserted {
+                    deliveredStreams.append(stream)
+                    await onStream(stream)
                 }
+                ElixorDiagnostics.shared.log("P2P_CANDIDATE_READY hash=\(candidate.infoHash.prefix(8))")
+                break
+            } catch {
+                ElixorDiagnostics.shared.log("P2P_CANDIDATE_FAILED hash=\(candidate.infoHash.prefix(8)) error=\(error.localizedDescription)")
             }
         }
 
