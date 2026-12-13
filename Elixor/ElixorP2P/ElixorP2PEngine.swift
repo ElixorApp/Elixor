@@ -96,7 +96,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
                     magnetURL.absoluteString,
                     savePath: root.path,
                     fileIndex: fileIndex ?? -1,
-                    timeout: 180
+                    timeout: 75
                 )
             }.value
             guard activeHash == magnet.infoHash else { throw CancellationError() }
@@ -104,6 +104,11 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             ElixorDiagnostics.shared.log("P2P_ENGINE_FILE_READY hash=\(magnet.infoHash.prefix(8)) path=\(URL(fileURLWithPath: path).lastPathComponent)")
             return URL(fileURLWithPath: path)
         } catch {
+            // A timed-out or failed torrent must not leave its sparse download
+            // files behind. Stop the native session before removing its cache.
+            bridge.stop()
+            try? FileManager.default.removeItem(at: root)
+            ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP hash=\(magnet.infoHash.prefix(8)) result=attempted")
             ElixorDiagnostics.shared.log("P2P_ENGINE_ERROR hash=\(magnet.infoHash.prefix(8)) error=\(error.localizedDescription)")
             state = .failed(error.localizedDescription)
             throw error
