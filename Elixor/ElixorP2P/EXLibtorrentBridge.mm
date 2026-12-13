@@ -485,7 +485,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         @"P2P_START_TIMEOUT metadata=%d state=%d peers=%d seeds=%d progress=%.3f down=%dBps received=%lld error=%@",
         state->handle.torrent_file() ? 1 : 0, static_cast<int>(finalStatus.state),
         finalStatus.num_peers, finalStatus.num_seeds, finalStatus.progress,
-        currentStatus.download_rate, (long long)finalStatus.total_wanted_done,
+        finalStatus.download_rate, (long long)finalStatus.total_wanted_done,
         [NSString stringWithUTF8String:finalStatus.errc.message().c_str()] ?: @"none"];
     emitDiagnostic(timeoutLog);
     NSLog(@"[ElixorP2P] %@", timeoutLog);
