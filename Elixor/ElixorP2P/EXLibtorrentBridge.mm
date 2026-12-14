@@ -40,11 +40,18 @@ struct EngineState {
     std::mutex mutex;
     // Serializes deadline-window changes from concurrent MPV HTTP range workers.
     std::mutex schedulerMutex;
+    void (^diagnosticHandler)(NSString *) = nil;
     int scheduledFirstPiece{-1};
     int scheduledLastPiece{-1};
     std::atomic_int httpListener{-1};
     std::thread httpThread;
 };
+
+void emitP2PDiagnostic(const std::shared_ptr<EngineState> &state, NSString *message) {
+    if (!message) return;
+    NSLog(@"[ElixorP2P] %@", message);
+    if (state && state->diagnosticHandler) state->diagnosticHandler(message);
+}
 
 NSError *engineError(NSInteger code, const std::string &message) {
     NSString *description = [NSString stringWithUTF8String:message.c_str()] ?: @"Unknown libtorrent error.";
@@ -369,8 +376,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     bool adaptiveStartupLogged = false;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
-    auto emitDiagnostic = [self](NSString *message) {
-        if (self.diagnosticHandler) self.diagnosticHandler(message);
+    state->diagnosticHandler = [self.diagnosticHandler copy];
+    auto emitDiagnostic = [state](NSString *message) {
+        emitP2PDiagnostic(state, message);
     };
 
     while (std::chrono::steady_clock::now() < deadline) {
@@ -464,8 +472,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 @"P2P_FILE_PIECE_MAP index=%d offset=%lld size=%lld pieceLength=%d firstPiece=%d lastPiece=%d totalPieces=%d",
                 selectedIndex, (long long)fileOffset, (long long)fileSize, pieceLength,
                 firstPiece, lastPiece, metadata->num_pieces()];
-            emitDiagnostic(mappingLog);
-            NSLog(@"[ElixorP2P] %@", mappingLog);
+            if (!pieceMapLogged) {
+                emitDiagnostic(mappingLog);
+                pieceMapLogged = true;
+            }
             const std::string lowerPath = [&selectedRelativePath]() {
                 std::string value = selectedRelativePath;
                 std::transform(value.begin(), value.end(), value.begin(),
@@ -520,10 +530,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     readinessNow - metadataReceivedAt);
             const auto currentStatus = state->handle.status();
             const int adaptiveMinimum = startupWindowPieces;
-            const bool adaptiveStart = !requiresTailMetadata &&
-                contiguousReady >= adaptiveMinimum &&
-                startupElapsed >= std::chrono::seconds(20) &&
-                currentStatus.download_rate > 0;
+            // Do not hand MPV a file after only four pieces. Large-piece torrents
+            // can otherwise start with too little verified media to survive the
+            // first probe/read burst. Wait for the complete bounded startup window.
+            const bool adaptiveStart = false;
             if (adaptiveStart && !adaptiveStartupLogged) {
                 adaptiveStartupLogged = true;
                 emitDiagnostic([NSString stringWithFormat:
@@ -531,7 +541,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     contiguousReady, adaptiveMinimum, (long long)startupElapsed.count(),
                     currentStatus.download_rate]);
             }
-            const bool headReady = contiguousReady == startupWindowPieces || adaptiveStart;
+            const bool headReady = contiguousReady == startupWindowPieces;
             const bool tailReady = !requiresTailMetadata ||
                 state->handle.have_piece(lt::piece_index_t(lastPiece));
             if (contiguousReady != lastLoggedContiguousReady ||
