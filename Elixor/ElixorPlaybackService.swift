@@ -283,6 +283,10 @@ final class ElixorPlaybackService {
         // Don't stop after the first dead swarm. Try a broader, bounded shortlist
         // of unique hashes; libtorrent still performs the actual peer/metadata and
         // file-readiness checks before a source is exposed to the player.
+        // Start one torrent session for automatic playback. Keep the remaining
+        // discovered hashes as selectable entries; starting them all here would
+        // create competing libtorrent sessions and waste device storage.
+        var startedP2PHash: String?
         for candidate in p2pCandidates.prefix(10) {
             do {
                 ElixorDiagnostics.shared.log("P2P_CANDIDATE_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))")
@@ -291,20 +295,41 @@ final class ElixorPlaybackService {
                     displayName: candidate.streamName,
                     fileIndex: candidate.fileIndex
                 )
-                let stream = ElixorStreamCandidate(
+                var stream = ElixorStreamCandidate(
                     providerName: "P2P",
                     streamName: candidate.streamName,
                     url: localURL
                 )
+                stream.p2pInfoHash = candidate.infoHash
+                stream.p2pFileIndex = candidate.fileIndex
                 if deliveredIDs.insert(stream.id).inserted {
                     deliveredStreams.append(stream)
                     await onStream(stream)
                 }
+                startedP2PHash = candidate.infoHash
                 ElixorDiagnostics.shared.log("P2P_CANDIDATE_READY hash=\(candidate.infoHash.prefix(8))")
                 break
             } catch {
                 ElixorDiagnostics.shared.log("P2P_CANDIDATE_FAILED hash=\(candidate.infoHash.prefix(8)) error=\(error.localizedDescription)")
             }
+        }
+
+        // Expose the other discovered torrent releases in Sources without
+        // starting their downloads. A user selection starts only that one
+        // session, preserving the single-session cache and scheduler model.
+        for candidate in p2pCandidates.prefix(10) where candidate.infoHash != startedP2PHash {
+            guard let placeholderURL = URL(string: "elixor-p2p://\(candidate.infoHash)") else { continue }
+            var stream = ElixorStreamCandidate(
+                providerName: "P2P · \(candidate.providerName)",
+                streamName: candidate.streamName,
+                url: placeholderURL
+            )
+            stream.p2pInfoHash = candidate.infoHash
+            stream.p2pFileIndex = candidate.fileIndex
+            guard deliveredIDs.insert(stream.id).inserted else { continue }
+            deliveredStreams.append(stream)
+            await onStream(stream)
+            ElixorDiagnostics.shared.log("P2P_CANDIDATE_EXPOSED hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName)")
         }
 
         // MARK: Final Results
