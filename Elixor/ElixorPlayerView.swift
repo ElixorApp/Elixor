@@ -287,7 +287,10 @@ struct ElixorPlayerView: View {
             // restoring a saved position. Seeking as soon as MPV reports duration
             // can interrupt its initial probe/read and leave the player black.
             signalPlaybackStartedIfNeeded(position: position)
-            if isNativeP2PStream, position >= 0.25, !didApplyResumePosition,
+            // Require a meaningful uninterrupted startup runway before seeking.
+            // A quarter-second position tick only proves that MPV briefly advanced;
+            // it does not prove the P2P stream can sustain playback after a seek.
+            if isNativeP2PStream, position >= 8.0, !didApplyResumePosition,
                resumePosition > 15, controller.duration > 0 {
                 applyPendingP2PResume()
                 return
@@ -437,7 +440,7 @@ struct ElixorPlayerView: View {
         let target = min(resumePosition, max(0, controller.duration - 5))
         guard target > 10 else { return }
         ElixorDiagnostics.shared.log(
-            "RESUME_SEEK source=native_p2p after_first_progress=true target=\(String(format: "%.1f", target))"
+            "RESUME_SEEK source=native_p2p after_startup_playback_seconds=8 target=\(String(format: "%.1f", target))"
         )
         controller.seek(to: target)
     }
