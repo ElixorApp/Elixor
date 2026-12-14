@@ -35,8 +35,8 @@ permissions:
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    # Try the newer Intel macOS 26 pool after repeated pre-job cancellations on macOS 15.
-    runs-on: macos-26-intel
+    # Use the standard Apple Silicon macOS 26 runner to avoid the constrained Intel runner pool.
+    runs-on: macos-26
 
     steps:
       - name: Check out the complete cinematic Elixor app project
