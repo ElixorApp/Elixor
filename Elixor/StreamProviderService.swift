@@ -143,10 +143,13 @@ struct StremioStream: Decodable {
 struct ElixorStreamCandidate: Identifiable {
     let providerName: String
     let streamName: String
-    let url: URL
+    var url: URL
+    var p2pInfoHash: String? = nil
+    var p2pFileIndex: Int? = nil
 
     var id: String {
-        providerName + "|" + url.absoluteString
+        if let p2pInfoHash { return "P2P|" + p2pInfoHash.lowercased() + "|" + String(p2pFileIndex ?? -1) }
+        return providerName + "|" + url.absoluteString
     }
 
     var qualityRank: Int {
