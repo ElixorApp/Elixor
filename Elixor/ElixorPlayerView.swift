@@ -1382,8 +1382,7 @@ struct ElixorPlayerView: View {
             waitingForAutomaticFallback = false
             automaticFallbackPendingLoad = false
             activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
-            if let infoHash = stream.p2pInfoHash,
-               stream.url.scheme?.lowercased() == "elixor-p2p" {
+            if let infoHash = stream.p2pInfoHash {
                 // The native engine supports one active torrent session. Stop
                 // MPV before replacing that session so it cannot read a cache
                 // directory while libtorrent is reclaiming it.
