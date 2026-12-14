@@ -1381,9 +1381,36 @@ struct ElixorPlayerView: View {
             attemptedSourceURLs.insert(stream.url.absoluteString)
             waitingForAutomaticFallback = false
             automaticFallbackPendingLoad = false
-            activeURL = stream.url
             activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
-            controller.load(url: stream.url)
+            if let infoHash = stream.p2pInfoHash,
+               stream.url.scheme?.lowercased() == "elixor-p2p" {
+                // The native engine supports one active torrent session. Stop
+                // MPV before replacing that session so it cannot read a cache
+                // directory while libtorrent is reclaiming it.
+                controller.stop()
+                Task { @MainActor in
+                    do {
+                        let localURL = try await ElixorP2PPlaybackSession.shared.start(
+                            infoHash: infoHash,
+                            displayName: stream.streamName,
+                            fileIndex: stream.p2pFileIndex
+                        )
+                        if let index = streams.firstIndex(where: { $0.id == stream.id }) {
+                            streams[index].url = localURL
+                        }
+                        activeURL = localURL
+                        activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
+                        controller.load(url: localURL)
+                        ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTED hash=\(infoHash.prefix(8))")
+                    } catch {
+                        showFallbackNotice("P2P source unavailable — choose another source")
+                        ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTION_FAILED hash=\(infoHash.prefix(8)) error=\(error.localizedDescription)")
+                    }
+                }
+            } else {
+                activeURL = stream.url
+                controller.load(url: stream.url)
+            }
             revealControls()
         } label: {
             HStack(spacing: 12) {
