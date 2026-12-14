@@ -94,15 +94,13 @@ void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
 
     if (state->scheduledFirstPiece == first && state->scheduledLastPiece == last) return;
 
-    // A seek or a new MPV range makes the previous deadline window stale.
-    // Clear only deadlines; file-level selection and verified data remain intact.
-    state->handle.clear_piece_deadlines();
-
-    // Restore the previous window's piece preference to normal before promoting
-    // the new playback window. This prevents old seeks from accumulating priority.
+    // Retire only the previous scheduler-owned window. Do not call
+    // clear_piece_deadlines(): that API clears deadlines belonging to every
+    // concurrent HTTP range worker, including pieces MPV is actively waiting on.
     if (state->scheduledFirstPiece >= 0) {
         for (int piece = state->scheduledFirstPiece; piece <= state->scheduledLastPiece; ++piece) {
             if (piece >= 0 && piece < totalPieces && !state->handle.have_piece(lt::piece_index_t(piece))) {
+                state->handle.reset_piece_deadline(lt::piece_index_t(piece));
                 state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{1});
             }
         }
@@ -134,19 +132,34 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
                           int pieceLength, int fileFirstPiece) {
     const int first = static_cast<int>(absoluteStart / pieceLength);
     const int last = static_cast<int>(absoluteEnd / pieceLength);
-    for (int piece = first; piece <= last; ++piece) {
-        if (state->stopped.load()) return false;
-        if (!state->handle.have_piece(lt::piece_index_t(piece))) {
-            state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
-            state->handle.set_piece_deadline(lt::piece_index_t(piece), 0);
+    auto refreshUrgentRange = [&]() {
+        // All deadline and piece-priority mutations share the scheduler lock.
+        // HTTP workers may serve several disjoint MPV ranges concurrently.
+        std::lock_guard<std::mutex> lock(state->schedulerMutex);
+        if (state->stopped.load()) return;
+        int offset = 0;
+        for (int piece = first; piece <= last; ++piece, ++offset) {
+            if (!state->handle.have_piece(lt::piece_index_t(piece))) {
+                state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
+                state->handle.set_piece_deadline(lt::piece_index_t(piece), std::min(1500, offset * 100));
+            }
         }
-    }
+    };
+    refreshUrgentRange();
+    auto lastRefresh = std::chrono::steady_clock::now();
     while (!state->stopped.load()) {
         bool ready = true;
         for (int piece = first; piece <= last; ++piece) {
             if (!state->handle.have_piece(lt::piece_index_t(piece))) { ready = false; break; }
         }
         if (ready) return true;
+        // Reassert the exact bytes MPV is blocked on. A different HTTP worker
+        // may have moved the adaptive look-ahead window since this wait began.
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastRefresh >= std::chrono::milliseconds(500)) {
+            refreshUrgentRange();
+            lastRefresh = now;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
     return false;
