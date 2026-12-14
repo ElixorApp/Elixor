@@ -32,11 +32,18 @@ permissions:
   contents: read
   actions: read
 
+# Keep a newer push from cancelling an active app build on this branch.
+# Only one Elixor iOS build per ref should run at a time.
+concurrency:
+  group: elixor-ios-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    # Use the standard Apple Silicon macOS 26 runner to avoid the constrained Intel runner pool.
-    runs-on: macos-26
+    # Restore the runner label used by the last confirmed successful integrated build.
+    runs-on: macos-26-intel
+    timeout-minutes: 120
 
     steps:
       - name: Check out the complete cinematic Elixor app project
