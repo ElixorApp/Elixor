@@ -41,6 +41,8 @@ struct ElixorPlayerView: View {
     @State private var automaticFallbackPendingLoad = false
     @State private var fallbackNotice: String?
     @State private var fallbackNoticeTask: Task<Void, Never>?
+    @State private var p2pSourceSelectionTask: Task<Void, Never>?
+    @State private var p2pSourceSelectionID = UUID()
     @State private var showSources = false
     @State private var showAudioPanel = false
     @State private var showSubtitles = false
@@ -384,6 +386,8 @@ struct ElixorPlayerView: View {
         .onDisappear {
             hideControlsTask?.cancel()
             fallbackNoticeTask?.cancel()
+            p2pSourceSelectionTask?.cancel()
+            p2pSourceSelectionID = UUID()
             nextEpisodeTask?.cancel()
             introLookupTask?.cancel()
             if let historyTitle,
@@ -1381,19 +1385,27 @@ struct ElixorPlayerView: View {
             attemptedSourceURLs.insert(stream.url.absoluteString)
             waitingForAutomaticFallback = false
             automaticFallbackPendingLoad = false
+            p2pSourceSelectionTask?.cancel()
+            let selectionID = UUID()
+            p2pSourceSelectionID = selectionID
             activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
             if let infoHash = stream.p2pInfoHash {
-                // The native engine supports one active torrent session. Stop
-                // MPV before replacing that session so it cannot read a cache
-                // directory while libtorrent is reclaiming it.
+                // Stop MPV and explicitly stop the current native operation.
+                // The engine serializes the next start until the stopped native
+                // startup has fully unwound, avoiding overlapping bridge calls.
                 controller.stop()
-                Task { @MainActor in
+                ElixorP2PPlaybackSession.shared.stop()
+                p2pSourceSelectionTask = Task { @MainActor in
                     do {
                         let localURL = try await ElixorP2PPlaybackSession.shared.start(
                             infoHash: infoHash,
                             displayName: stream.streamName,
                             fileIndex: stream.p2pFileIndex
                         )
+                        guard !Task.isCancelled, p2pSourceSelectionID == selectionID else {
+                            ElixorDiagnostics.shared.log("P2P_SOURCE_RESULT_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
+                            return
+                        }
                         if let index = streams.firstIndex(where: { $0.id == stream.id }) {
                             streams[index].url = localURL
                         }
@@ -1402,11 +1414,17 @@ struct ElixorPlayerView: View {
                         controller.load(url: localURL)
                         ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTED hash=\(infoHash.prefix(8))")
                     } catch {
+                        guard p2pSourceSelectionID == selectionID else {
+                            ElixorDiagnostics.shared.log("P2P_SOURCE_ERROR_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
+                            return
+                        }
                         showFallbackNotice("P2P source unavailable — choose another source")
                         ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTION_FAILED hash=\(infoHash.prefix(8)) error=\(error.localizedDescription)")
                     }
                 }
             } else {
+                // A normal HTTP/debrid source supersedes any in-flight P2P start.
+                ElixorP2PPlaybackSession.shared.stop()
                 activeURL = stream.url
                 controller.load(url: stream.url)
             }
