@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cerrno>
 #include <sstream>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -137,7 +138,18 @@ void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
 
 bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
                           std::int64_t absoluteStart, std::int64_t absoluteEnd,
-                          int pieceLength, int fileFirstPiece) {
+                          int pieceLength, int fileFirstPiece, int clientFD) {
+    // MPV routinely cancels broad probe/read-ahead ranges when it seeks or
+    // replaces a request. Do not keep scheduling a stale range after its
+    // HTTP client has gone away; that can starve the new playback position.
+    auto clientConnected = [&]() {
+        char probe = 0;
+        const auto result = ::recv(clientFD, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (result == 0) return false;
+        if (result > 0) return true;
+        return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+    };
+    if (!clientConnected()) return false;
     const int first = static_cast<int>(absoluteStart / pieceLength);
     const int last = static_cast<int>(absoluteEnd / pieceLength);
     auto refreshUrgentRange = [&]() {
@@ -156,6 +168,10 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
     refreshUrgentRange();
     auto lastRefresh = std::chrono::steady_clock::now();
     while (!state->stopped.load()) {
+        if (!clientConnected()) {
+            if (diagnostic) diagnostic("P2P_HTTP_RANGE_CLIENT_CANCELLED");
+            return false;
+        }
         bool ready = true;
         for (int piece = first; piece <= last; ++piece) {
             if (!state->handle.have_piece(lt::piece_index_t(piece))) { ready = false; break; }
@@ -280,7 +296,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto absoluteStart = torrentFileOffset + cursor;
                     const auto absoluteEnd = torrentFileOffset + chunkEnd;
                     const auto waitStarted = std::chrono::steady_clock::now();
-                    if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
+                    if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0, client)) { ok = false; break; }
                     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - waitStarted).count();
                     if (waitMs >= 250) {
