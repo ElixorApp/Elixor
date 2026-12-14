@@ -267,6 +267,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 bool ok = true;
                 std::vector<char> buffer(256 * 1024);
                 std::int64_t cursor = start;
+                std::int64_t lastReportedCursor = start;
                 while (cursor <= end && !state->stopped.load()) {
                     const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
                     const auto absoluteStart = torrentFileOffset + cursor;
@@ -288,10 +289,16 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                         ok = false; break;
                     }
                     cursor += static_cast<std::int64_t>(chunkSize);
-                    const std::string deliveredEvent = "P2P_HTTP_RANGE_DELIVERED through=" + std::to_string(cursor) +
-                        " total=" + std::to_string(length);
-                    if (diagnostic) diagnostic(deliveredEvent);
-                    NSLog(@"[ElixorP2P] %@", [NSString stringWithUTF8String:deliveredEvent.c_str()]);
+                    // Avoid flooding the bounded diagnostic history with one event
+                    // per 256 KiB socket write. Report meaningful 4 MiB progress
+                    // intervals and always report the final delivered position.
+                    if (cursor - lastReportedCursor >= 4 * 1024 * 1024 || cursor > end) {
+                        const std::string deliveredEvent = "P2P_HTTP_RANGE_DELIVERED through=" + std::to_string(cursor) +
+                            " total=" + std::to_string(length);
+                        if (diagnostic) diagnostic(deliveredEvent);
+                        NSLog(@"[ElixorP2P] %@", [NSString stringWithUTF8String:deliveredEvent.c_str()]);
+                        lastReportedCursor = cursor;
+                    }
                 }
                 ::close(fileFD);
                 if (!ok) {
