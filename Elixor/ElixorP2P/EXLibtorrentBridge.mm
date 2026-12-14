@@ -78,63 +78,6 @@ bool sendAll(int fd, const char *data, size_t length) {
     return true;
 }
 
-void prioritizePlaybackWindow(const std::shared_ptr<EngineState> &state,
-                               std::int64_t absoluteStart, int pieceLength,
-                               int totalPieces) {
-    if (pieceLength <= 0 || state->stopped.load()) return;
-
-    const int first = static_cast<int>(absoluteStart / pieceLength);
-    if (first < 0 || first >= totalPieces) return;
-
-    // libtorrent's public streaming interface is set_piece_deadline(). Its
-    // internal time-critical scheduler uses those deadlines to select blocks
-    // from peers by estimated delivery queue time.
-    std::lock_guard<std::mutex> lock(state->schedulerMutex);
-    if (state->stopped.load()) return;
-
-    const auto status = state->handle.status();
-    const int downloadRate = std::max(0, status.download_rate);
-    const std::int64_t targetBytes = static_cast<std::int64_t>(
-        downloadRate > 0 ? downloadRate : 2 * 1024 * 1024) * 20;
-    const int adaptivePieces = static_cast<int>(std::max<std::int64_t>(
-        8, std::min<std::int64_t>(64, (targetBytes + pieceLength - 1) / pieceLength)));
-    const int windowPieces = std::min(adaptivePieces, totalPieces - first);
-    const int last = first + windowPieces - 1;
-
-    if (state->scheduledFirstPiece == first && state->scheduledLastPiece == last) return;
-
-    // Retire only the previous scheduler-owned window. Do not call
-    // clear_piece_deadlines(): that API clears deadlines belonging to every
-    // concurrent HTTP range worker, including pieces MPV is actively waiting on.
-    if (state->scheduledFirstPiece >= 0) {
-        for (int piece = state->scheduledFirstPiece; piece <= state->scheduledLastPiece; ++piece) {
-            if (piece >= 0 && piece < totalPieces && !state->handle.have_piece(lt::piece_index_t(piece))) {
-                state->handle.reset_piece_deadline(lt::piece_index_t(piece));
-                state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{1});
-            }
-        }
-    }
-
-    const int estimatedPieceMs = downloadRate > 0
-        ? std::max(100, std::min(750, static_cast<int>(
-            (static_cast<std::int64_t>(pieceLength) * 1000) / downloadRate)))
-        : 350;
-    for (int offset = 0; offset < windowPieces; ++offset) {
-        const int pieceIndex = first + offset;
-        const auto piece = lt::piece_index_t(pieceIndex);
-        if (state->handle.have_piece(piece)) continue;
-        state->handle.piece_priority(piece, lt::download_priority_t{7});
-        const int deadlineMs = offset < 3
-            ? offset * 100
-            : 300 + (offset - 2) * estimatedPieceMs;
-        state->handle.set_piece_deadline(piece, deadlineMs);
-    }
-
-    state->scheduledFirstPiece = first;
-    state->scheduledLastPiece = last;
-    NSLog(@"[ElixorP2P] P2P_ADAPTIVE_WINDOW first=%d pieces=%d rate=%dBps pieceDeadlineStepMs=%d",
-          first, windowPieces, downloadRate, estimatedPieceMs);
-}
 
 bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
                           std::int64_t absoluteStart, std::int64_t absoluteEnd,
@@ -264,7 +207,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 end = std::min(end, fileSize - 1);
                 // Request the active playback edge plus a bounded look-ahead
                 // window (32 pieces) before MPV waits for the requested bytes.
-                prioritizePlaybackWindow(state, torrentFileOffset + start, pieceLength, totalPieces);
+                // The active HTTP range is the source of truth for time-critical
+                // demand. Do not also move a separate global look-ahead deadline
+                // window here: it can reset deadlines belonging to other live
+                // MPV range workers. libtorrent 2.0.11's native time-critical
+                // scheduler services the explicit per-range piece deadlines below.
                 const auto length = end - start + 1;
                 const int requestFirstPiece = static_cast<int>((torrentFileOffset + start) / pieceLength);
                 const int requestLastPiece = static_cast<int>((torrentFileOffset + end) / pieceLength);
