@@ -32,6 +32,10 @@ struct ElixorPlayerView: View {
     @StateObject private var controller = MPVVideoController()
     @State private var activeURL: URL
     @State private var activeSourceLabel: String
+    private var isNativeP2PStream: Bool {
+        guard let host = activeURL.host?.lowercased() else { return false }
+        return host == "127.0.0.1" || host == "localhost"
+    }
     @State private var attemptedSourceURLs: Set<String>
     @State private var waitingForAutomaticFallback = false
     @State private var automaticFallbackPendingLoad = false
@@ -279,8 +283,15 @@ struct ElixorPlayerView: View {
             // a stale tail/end-of-file callback from reopening the previous card.
             guard !isEpisodeHandoffLoading else { return }
 
-            // Count every real playback start, even when the viewer watches briefly.
+            // Native P2P must prove that playback has actually advanced before
+            // restoring a saved position. Seeking as soon as MPV reports duration
+            // can interrupt its initial probe/read and leave the player black.
             signalPlaybackStartedIfNeeded(position: position)
+            if isNativeP2PStream, position >= 0.25, !didApplyResumePosition,
+               resumePosition > 15, controller.duration > 0 {
+                applyPendingP2PResume()
+                return
+            }
             if position >= 0.25, !didLogStartupCompletion, let startupStartedAt {
                 didLogStartupCompletion = true
                 ElixorDiagnostics.shared.log("PLAYBACK_STARTUP_FIRST_PROGRESS elapsed=\(String(format: "%.1f", Date().timeIntervalSince(startupStartedAt)))s position=\(String(format: "%.2f", position))")
@@ -303,10 +314,14 @@ struct ElixorPlayerView: View {
             }
         }
         .onChange(of: controller.duration) { duration in
-            guard duration > 0, !didApplyResumePosition, resumePosition > 15 else { return }
+            // HTTP/debrid sources retain their existing duration-driven resume.
+            // P2P waits for first real playback progress before issuing the seek.
+            guard !isNativeP2PStream, duration > 0,
+                  !didApplyResumePosition, resumePosition > 15 else { return }
             didApplyResumePosition = true
             let target = min(resumePosition, max(0, duration - 5))
             if target > 10 {
+                ElixorDiagnostics.shared.log("RESUME_SEEK source=non_p2p target=\(String(format: "%.1f", target))")
                 controller.seek(to: target)
             }
         }
@@ -413,6 +428,18 @@ struct ElixorPlayerView: View {
         }
 
         ElixorDiagnostics.shared.log("PLAYBACK_ACTIVITY_RECORDED title=\(historyTitle?.displayTitle ?? title) event=file_loaded")
+    }
+
+    private func applyPendingP2PResume() {
+        guard isNativeP2PStream, !didApplyResumePosition,
+              resumePosition > 15, controller.duration > 0 else { return }
+        didApplyResumePosition = true
+        let target = min(resumePosition, max(0, controller.duration - 5))
+        guard target > 10 else { return }
+        ElixorDiagnostics.shared.log(
+            "RESUME_SEEK source=native_p2p after_first_progress=true target=\(String(format: "%.1f", target))"
+        )
+        controller.seek(to: target)
     }
 
     private func signalPlaybackStartedIfNeeded(position: Double) {
