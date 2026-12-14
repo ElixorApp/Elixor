@@ -169,7 +169,7 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
     auto lastRefresh = std::chrono::steady_clock::now();
     while (!state->stopped.load()) {
         if (!clientConnected()) {
-            if (diagnostic) diagnostic("P2P_HTTP_RANGE_CLIENT_CANCELLED");
+            NSLog(@"[ElixorP2P] P2P_HTTP_RANGE_CLIENT_CANCELLED");
             return false;
         }
         bool ready = true;
