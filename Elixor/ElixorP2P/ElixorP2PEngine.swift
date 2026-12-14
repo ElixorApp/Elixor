@@ -77,6 +77,30 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
     private var activeHash: String?
     private var activeCacheRoot: URL?
 
+    // libtorrent's Objective-C bridge owns one mutable native session. Keep
+    // startMagnet calls strictly sequential even when the user changes sources
+    // while a previous startup is still unwinding.
+    private var startupInProgress = false
+    private var startupWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquireStartupSlot() async {
+        if !startupInProgress {
+            startupInProgress = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            startupWaiters.append(continuation)
+        }
+    }
+
+    private func releaseStartupSlot() {
+        if startupWaiters.isEmpty {
+            startupInProgress = false
+        } else {
+            startupWaiters.removeFirst().resume()
+        }
+    }
+
     init() {
         bridge.diagnosticHandler = { message in
             ElixorDiagnostics.shared.log(message)
@@ -88,6 +112,9 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
 
     func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
         guard let magnetURL = magnet.magnetURI else { throw ElixorP2PError.invalidMagnet }
+        await acquireStartupSlot()
+        defer { releaseStartupSlot() }
+        try Task.checkCancellation()
         stop()
         bridge.diagnosticHandler = { message in
             ElixorDiagnostics.shared.log(message)
@@ -127,14 +154,20 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
             }
             return streamURL
         } catch {
-            // A timed-out or failed torrent must not leave its sparse download
-            // files behind. Stop the native session before removing its cache.
-            bridge.stop()
-            try? FileManager.default.removeItem(at: root)
-            if activeCacheRoot == root { activeCacheRoot = nil }
-            ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP hash=\(magnet.infoHash.prefix(8)) result=failed-session-removed")
+            // stop() may have been called to cancel this startup while a newer
+            // source is queued. Never let this stale operation stop that newer
+            // bridge session or delete its cache directory.
+            if activeHash == magnet.infoHash {
+                bridge.stop()
+                activeHash = nil
+                try? FileManager.default.removeItem(at: root)
+                if activeCacheRoot == root { activeCacheRoot = nil }
+                ElixorDiagnostics.shared.log("P2P_CACHE_CLEANUP hash=\(magnet.infoHash.prefix(8)) result=failed-session-removed")
+                state = .failed(error.localizedDescription)
+            } else {
+                ElixorDiagnostics.shared.log("P2P_STARTUP_CANCELLED hash=\(magnet.infoHash.prefix(8)) stale=1")
+            }
             ElixorDiagnostics.shared.log("P2P_ENGINE_ERROR hash=\(magnet.infoHash.prefix(8)) error=\(error.localizedDescription)")
-            state = .failed(error.localizedDescription)
             throw error
         }
     }
