@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -167,7 +168,8 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
 
 int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                             const std::string &filePath, std::int64_t torrentFileOffset,
-                            std::int64_t fileSize, int pieceLength, int totalPieces, int *portOut) {
+                            std::int64_t fileSize, int pieceLength, int totalPieces, int *portOut,
+                            std::function<void(const std::string &)> diagnostic) {
     int listener = ::socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0) return -1;
     int reuse = 1;
@@ -188,7 +190,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     }
     *portOut = ntohs(address.sin_port);
     state->httpListener.store(listener);
-    state->httpThread = std::thread([state, listener, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces]() {
+    state->httpThread = std::thread([state, listener, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces, diagnostic]() {
         while (!state->stopped.load()) {
             sockaddr_in clientAddress{};
             socklen_t clientLength = sizeof(clientAddress);
@@ -197,7 +199,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (state->stopped.load()) break;
                 continue;
             }
-            std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces]() {
+            std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces, diagnostic]() {
                 timeval timeout{15, 0};
                 setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
                 setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
@@ -243,10 +245,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 const auto length = end - start + 1;
                 const int requestFirstPiece = static_cast<int>((torrentFileOffset + start) / pieceLength);
                 const int requestLastPiece = static_cast<int>((torrentFileOffset + end) / pieceLength);
-                NSLog(@"[ElixorP2P] HTTP_RANGE_REQUEST method=%s range=%lld-%lld fileOffset=%lld absolutePieces=%d-%d fileSize=%lld",
-                      headOnly ? "HEAD" : "GET", (long long)start, (long long)end,
-                      (long long)torrentFileOffset, requestFirstPiece, requestLastPiece,
-                      (long long)fileSize);
+                const std::string requestEvent = "P2P_HTTP_RANGE_REQUEST method=" + std::string(headOnly ? "HEAD" : "GET") +
+                    " range=" + std::to_string(start) + "-" + std::to_string(end) +
+                    " absolutePieces=" + std::to_string(requestFirstPiece) + "-" + std::to_string(requestLastPiece);
+                if (diagnostic) diagnostic(requestEvent);
+                NSLog(@"[ElixorP2P] %@", [NSString stringWithUTF8String:requestEvent.c_str()]);
                 std::ostringstream response;
                 response << (rangePos == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n")
                          << "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\n"
@@ -268,7 +271,15 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
                     const auto absoluteStart = torrentFileOffset + cursor;
                     const auto absoluteEnd = torrentFileOffset + chunkEnd;
+                    const auto waitStarted = std::chrono::steady_clock::now();
                     if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0)) { ok = false; break; }
+                    const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - waitStarted).count();
+                    if (waitMs >= 250) {
+                        const std::string waitEvent = "P2P_HTTP_RANGE_WAIT_COMPLETE start=" + std::to_string(cursor) +
+                            " end=" + std::to_string(chunkEnd) + " waitMs=" + std::to_string(waitMs);
+                        if (diagnostic) diagnostic(waitEvent);
+                    }
                     const auto chunkSize = static_cast<size_t>(chunkEnd - cursor + 1);
                     const auto count = ::pread(fileFD, buffer.data(), chunkSize, cursor);
                     if (count != static_cast<ssize_t>(chunkSize) || !sendAll(client, buffer.data(), chunkSize)) {
@@ -277,11 +288,16 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                         ok = false; break;
                     }
                     cursor += static_cast<std::int64_t>(chunkSize);
-                    NSLog(@"[ElixorP2P] HTTP_RANGE_DELIVERED through=%lld total=%lld",
-                          (long long)cursor, (long long)length);
+                    const std::string deliveredEvent = "P2P_HTTP_RANGE_DELIVERED through=" + std::to_string(cursor) +
+                        " total=" + std::to_string(length);
+                    if (diagnostic) diagnostic(deliveredEvent);
+                    NSLog(@"[ElixorP2P] %@", [NSString stringWithUTF8String:deliveredEvent.c_str()]);
                 }
                 ::close(fileFD);
-                if (!ok) NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
+                if (!ok) {
+                    if (diagnostic) diagnostic("P2P_HTTP_RANGE_ABORTED");
+                    NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
+                }
                 ::close(client);
             }).detach();
         }
@@ -433,7 +449,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
-            const int startupWindowPieces = std::min(8, availablePieces);
+            // Require a meaningful verified prebuffer before opening MPV. With large
+            // 8 MiB pieces, four pieces is only 32 MiB and can drain in seconds
+            // on high-bitrate UHD media. Sixteen pieces provides up to 128 MiB.
+            const int startupWindowPieces = std::min(16, availablePieces);
             NSString *mappingLog = [NSString stringWithFormat:
                 @"P2P_FILE_PIECE_MAP index=%d offset=%lld size=%lld pieceLength=%d firstPiece=%d lastPiece=%d totalPieces=%d",
                 selectedIndex, (long long)fileOffset, (long long)fileSize, pieceLength,
@@ -493,7 +512,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 : std::chrono::duration_cast<std::chrono::seconds>(
                     readinessNow - metadataReceivedAt);
             const auto currentStatus = state->handle.status();
-            const int adaptiveMinimum = std::min(4, startupWindowPieces);
+            const int adaptiveMinimum = startupWindowPieces;
             const bool adaptiveStart = !requiresTailMetadata &&
                 contiguousReady >= adaptiveMinimum &&
                 startupElapsed >= std::chrono::seconds(20) &&
@@ -526,7 +545,15 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 // Serve byte ranges only after every backing piece is verified.
                 const std::string fullPath = destination + "/" + selectedRelativePath;
                 int httpPort = 0;
-                if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength, metadata->num_pieces(), &httpPort) >= 0) {
+                void (^diagnosticHandler)(NSString *) = [self.diagnosticHandler copy];
+                auto httpDiagnostic = [diagnosticHandler](const std::string &message) {
+                    if (diagnosticHandler) {
+                        NSString *value = [NSString stringWithUTF8String:message.c_str()] ?: @"";
+                        diagnosticHandler(value);
+                    }
+                };
+                if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength,
+                                            metadata->num_pieces(), &httpPort, httpDiagnostic) >= 0) {
                     NSString *streamURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/stream", httpPort];
                     emitDiagnostic([NSString stringWithFormat:@"P2P_VERIFIED_HTTP_READY port=%d bytes=%lld", httpPort, (long long)fileSize]);
                     NSLog(@"[ElixorP2P] VERIFIED_HTTP_READY %@", streamURL);
