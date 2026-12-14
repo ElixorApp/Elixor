@@ -371,6 +371,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     int selectedIndex = -1;
     std::string selectedRelativePath;
     bool metadataLogged = false;
+    bool pieceMapLogged = false;
     bool startupDeadlinesApplied = false;
     auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
     bool adaptiveStartupLogged = false;
