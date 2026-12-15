@@ -190,7 +190,9 @@ final class ElixorPlaybackService {
                     providerName: addon.name,
                     streamName: stream.displayName,
                     infoHash: hash,
-                    fileIndex: stream.fileIndex
+                    fileIndex: stream.fileIndex,
+                    sources: stream.sources ?? [],
+                    reportedSeeders: stream.reportedSeeders
                 )
             }
 
@@ -273,8 +275,13 @@ final class ElixorPlaybackService {
         // probe torrent hashes so P2P remains available to users with no debrid
         // account and can be selected from the existing Sources panel.
         let p2pCandidates = torrentCandidates
-            .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
             .filter { !title.isTV || $0.fileIndex != nil }
+            .sorted {
+                if $0.reportedSeeders != $1.reportedSeeders {
+                    return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
+                }
+                return qualityScore($0.streamName) > qualityScore($1.streamName)
+            }
 
         ElixorDiagnostics.shared.log(
             "P2P_CANDIDATES_READY unique=\(torrentCandidates.count) eligible=\(p2pCandidates.count) debridSources=\(deliveredStreams.count)"
@@ -293,7 +300,8 @@ final class ElixorPlaybackService {
                 let localURL = try await ElixorP2PPlaybackSession.shared.start(
                     infoHash: candidate.infoHash,
                     displayName: candidate.streamName,
-                    fileIndex: candidate.fileIndex
+                    fileIndex: candidate.fileIndex,
+                    sources: candidate.sources
                 )
                 var stream = ElixorStreamCandidate(
                     providerName: "P2P",
@@ -302,6 +310,8 @@ final class ElixorPlaybackService {
                 )
                 stream.p2pInfoHash = candidate.infoHash
                 stream.p2pFileIndex = candidate.fileIndex
+                stream.p2pSources = candidate.sources
+                stream.p2pReportedSeeders = candidate.reportedSeeders
                 if deliveredIDs.insert(stream.id).inserted {
                     deliveredStreams.append(stream)
                     await onStream(stream)
@@ -326,10 +336,12 @@ final class ElixorPlaybackService {
             )
             stream.p2pInfoHash = candidate.infoHash
             stream.p2pFileIndex = candidate.fileIndex
+            stream.p2pSources = candidate.sources
+            stream.p2pReportedSeeders = candidate.reportedSeeders
             guard deliveredIDs.insert(stream.id).inserted else { continue }
             deliveredStreams.append(stream)
             await onStream(stream)
-            ElixorDiagnostics.shared.log("P2P_CANDIDATE_EXPOSED hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName)")
+            ElixorDiagnostics.shared.log("P2P_CANDIDATE_UNVERIFIED hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) reportedSeeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") trackerHints=\(candidate.sources.filter { $0.lowercased().hasPrefix("tracker:") }.count)")
         }
 
         // MARK: Final Results

@@ -5,15 +5,17 @@ import Foundation
 struct ElixorMagnetDescriptor: Equatable, Identifiable {
     let infoHash: String
     let displayName: String?
+    let sources: [String]
     var id: String { infoHash }
 
-    init(infoHash: String, displayName: String? = nil) throws {
+    init(infoHash: String, displayName: String? = nil, sources: [String] = []) throws {
         let normalized = infoHash.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard normalized.count == 40, normalized.allSatisfy({ $0.isHexDigit }) else {
             throw ElixorP2PError.invalidInfoHash
         }
         self.infoHash = normalized
         self.displayName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.sources = sources
     }
 
     var magnetURI: URL? {
@@ -29,10 +31,21 @@ struct ElixorMagnetDescriptor: Equatable, Identifiable {
             "udp://tracker.theoks.net:6969/announce",
             "udp://opentracker.i2p.rocks:6969/announce"
         ]
+        var allTrackers = trackers
+        for source in sources {
+            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.lowercased().hasPrefix("tracker:") else { continue }
+            let tracker = String(trimmed.dropFirst("tracker:".count))
+            guard let parsed = URLComponents(string: tracker),
+                  let scheme = parsed.scheme?.lowercased(),
+                  ["udp", "http", "https"].contains(scheme),
+                  let host = parsed.host, !host.isEmpty else { continue }
+            if !allTrackers.contains(tracker) { allTrackers.append(tracker) }
+        }
         components.queryItems = [
             URLQueryItem(name: "xt", value: "urn:btih:\(infoHash)"),
             displayName.map { URLQueryItem(name: "dn", value: $0) }
-        ].compactMap { $0 } + trackers.map { URLQueryItem(name: "tr", value: $0) }
+        ].compactMap { $0 } + allTrackers.map { URLQueryItem(name: "tr", value: $0) }
         return components.url
     }
 }
@@ -121,7 +134,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         }
         state = .connecting
         activeHash = magnet.infoHash
-        ElixorDiagnostics.shared.log("P2P_ENGINE_START hash=\(magnet.infoHash.prefix(8)) trackers=8")
+        ElixorDiagnostics.shared.log("P2P_ENGINE_START hash=\(magnet.infoHash.prefix(8)) defaultTrackers=8 providerTrackerHints=\(magnet.sources.filter { $0.lowercased().hasPrefix("tracker:") }.count)")
 
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ElixorP2P", isDirectory: true)
@@ -240,8 +253,17 @@ final class ElixorP2PPlaybackSession {
         engine = NativeLibtorrentEngine()
     }
 
-    func start(infoHash: String, displayName: String, fileIndex: Int?) async throws -> URL {
-        let descriptor = try ElixorMagnetDescriptor(infoHash: infoHash, displayName: displayName)
+    func start(
+        infoHash: String,
+        displayName: String,
+        fileIndex: Int?,
+        sources: [String] = []
+    ) async throws -> URL {
+        let descriptor = try ElixorMagnetDescriptor(
+            infoHash: infoHash,
+            displayName: displayName,
+            sources: sources
+        )
         stop()
         let url = try await engine.start(descriptor, fileIndex: fileIndex)
         activeURL = url

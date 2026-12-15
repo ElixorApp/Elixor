@@ -25,6 +25,7 @@ struct ElixorPlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var watchHistory = WatchHistoryStore.shared
     @State private var didApplyResumePosition = false
+    @State private var pendingResumePosition: Double
     @State private var didLogStartupCompletion = false
     @State private var didSignalPlaybackStarted = false
     @State private var didRecordPlaybackActivity = false
@@ -43,6 +44,11 @@ struct ElixorPlayerView: View {
     @State private var fallbackNoticeTask: Task<Void, Never>?
     @State private var p2pSourceSelectionTask: Task<Void, Never>?
     @State private var p2pSourceSelectionID = UUID()
+    @State private var isReplacingNativeSource = false
+    @State private var sourceReplacementTimeoutTask: Task<Void, Never>?
+    @State private var p2pSelectingSourceID: String?
+    @State private var closeSourcesAfterP2PLoad = false
+    @State private var p2pSourceLoadedFileCountBaseline = 0
     @State private var showSources = false
     @State private var showAudioPanel = false
     @State private var showSubtitles = false
@@ -95,6 +101,7 @@ struct ElixorPlayerView: View {
         self.title = title
         self.historyTitle = historyTitle
         self.resumePosition = resumePosition
+        _pendingResumePosition = State(initialValue: resumePosition)
         self.historySeasonNumber = historySeasonNumber
         self.historyEpisodeNumber = historyEpisodeNumber
         self.historyEpisodeName = historyEpisodeName
@@ -247,6 +254,10 @@ struct ElixorPlayerView: View {
         }
         .onChange(of: controller.error) { error in
             guard error != nil else { return }
+            guard !isReplacingNativeSource else {
+                ElixorDiagnostics.shared.log("PLAYBACK_ERROR_IGNORED reason=native_source_replacement")
+                return
+            }
             waitingForAutomaticFallback = true
             attemptAutomaticFallback()
         }
@@ -274,6 +285,16 @@ struct ElixorPlayerView: View {
 
                 recordPlaybackActivityIfNeeded()
                 startIntroLookupIfNeeded()
+                applyPendingResumeIfReady()
+                if isReplacingNativeSource && count > p2pSourceLoadedFileCountBaseline {
+                    finishSourceReplacementSuppression()
+                }
+                if closeSourcesAfterP2PLoad && count > p2pSourceLoadedFileCountBaseline {
+                    closeSourcesAfterP2PLoad = false
+                    p2pSelectingSourceID = nil
+                    showSources = false
+                    showFallbackNotice("Torrent source loaded")
+                }
             }
             guard automaticFallbackPendingLoad else { return }
             automaticFallbackPendingLoad = false
@@ -285,24 +306,16 @@ struct ElixorPlayerView: View {
             // a stale tail/end-of-file callback from reopening the previous card.
             guard !isEpisodeHandoffLoading else { return }
 
-            // Native P2P must prove that playback has actually advanced before
-            // restoring a saved position. Seeking as soon as MPV reports duration
-            // can interrupt its initial probe/read and leave the player black.
+            // Resume is applied once MPV knows the media duration, just like
+            // HTTP/debrid playback. Never issue a delayed seek after playback
+            // has already begun; that restart was disrupting native P2P streams.
             signalPlaybackStartedIfNeeded(position: position)
-            // Require a meaningful uninterrupted startup runway before seeking.
-            // A quarter-second position tick only proves that MPV briefly advanced;
-            // it does not prove the P2P stream can sustain playback after a seek.
-            if isNativeP2PStream, position >= 8.0, !didApplyResumePosition,
-               resumePosition > 15, controller.duration > 0 {
-                applyPendingP2PResume()
-                return
-            }
             if position >= 0.25, !didLogStartupCompletion, let startupStartedAt {
                 didLogStartupCompletion = true
                 ElixorDiagnostics.shared.log("PLAYBACK_STARTUP_FIRST_PROGRESS elapsed=\(String(format: "%.1f", Date().timeIntervalSince(startupStartedAt)))s position=\(String(format: "%.2f", position))")
             }
             updateSkipSegmentVisibility(for: position)
-            guard resumePosition <= 15 || didApplyResumePosition else { return }
+            guard pendingResumePosition <= 15 || didApplyResumePosition else { return }
             if let historyTitle {
                 watchHistory.recordProgress(
                     for: historyTitle,
@@ -318,17 +331,8 @@ struct ElixorPlayerView: View {
                 beginNextEpisodeCountdownIfReady()
             }
         }
-        .onChange(of: controller.duration) { duration in
-            // HTTP/debrid sources retain their existing duration-driven resume.
-            // P2P waits for first real playback progress before issuing the seek.
-            guard !isNativeP2PStream, duration > 0,
-                  !didApplyResumePosition, resumePosition > 15 else { return }
-            didApplyResumePosition = true
-            let target = min(resumePosition, max(0, duration - 5))
-            if target > 10 {
-                ElixorDiagnostics.shared.log("RESUME_SEEK source=non_p2p target=\(String(format: "%.1f", target))")
-                controller.seek(to: target)
-            }
+        .onChange(of: controller.duration) { _ in
+            applyPendingResumeIfReady()
         }
         .onChange(of: url) { newURL in
             // Episode handoff: keep the player mounted and replace its media in place.
@@ -338,6 +342,7 @@ struct ElixorPlayerView: View {
             waitingForAutomaticFallback = false
             automaticFallbackPendingLoad = false
             didApplyResumePosition = false
+            pendingResumePosition = resumePosition
             introLookupStarted = false
             introSegment = nil
             creditsSegment = nil
@@ -364,6 +369,8 @@ struct ElixorPlayerView: View {
             // previous episode's credits state trigger another Play Next card.
             isEpisodeHandoffLoading = true
             handoffLoadedFileCountBaseline = controller.loadedFileCount
+            pendingResumePosition = resumePosition
+            didApplyResumePosition = false
             didSignalPlaybackStarted = false
             didRecordPlaybackActivity = false
             didLogStartupCompletion = false
@@ -388,10 +395,11 @@ struct ElixorPlayerView: View {
             fallbackNoticeTask?.cancel()
             p2pSourceSelectionTask?.cancel()
             p2pSourceSelectionID = UUID()
+            sourceReplacementTimeoutTask?.cancel()
             nextEpisodeTask?.cancel()
             introLookupTask?.cancel()
             if let historyTitle,
-               resumePosition <= 15 || didApplyResumePosition {
+               pendingResumePosition <= 15 || didApplyResumePosition {
                 if controller.error == nil,
                    !controller.didReachEnd,
                    controller.duration > 0,
@@ -412,6 +420,27 @@ struct ElixorPlayerView: View {
             controller.stop()
             ElixorP2PPlaybackSession.shared.stop()
         }
+    }
+
+    private func capturePlaybackPositionForSourceReplacement() {
+        if controller.position > 15 {
+            pendingResumePosition = controller.position
+        }
+        didApplyResumePosition = false
+    }
+
+    private func applyPendingResumeIfReady() {
+        guard !didApplyResumePosition,
+              pendingResumePosition > 15,
+              controller.duration > 0 else { return }
+        didApplyResumePosition = true
+        let target = min(pendingResumePosition, max(0, controller.duration - 5))
+        guard target > 10 else { return }
+        let source = isNativeP2PStream ? "native_p2p" : "non_p2p"
+        ElixorDiagnostics.shared.log(
+            "RESUME_SEEK source=\(source) on_file_ready target=\(String(format: "%.1f", target))"
+        )
+        controller.seek(to: target)
     }
 
     private func recordPlaybackActivityIfNeeded() {
@@ -437,18 +466,6 @@ struct ElixorPlayerView: View {
         ElixorDiagnostics.shared.log("PLAYBACK_ACTIVITY_RECORDED title=\(historyTitle?.displayTitle ?? title) event=file_loaded")
     }
 
-    private func applyPendingP2PResume() {
-        guard isNativeP2PStream, !didApplyResumePosition,
-              resumePosition > 15, controller.duration > 0 else { return }
-        didApplyResumePosition = true
-        let target = min(resumePosition, max(0, controller.duration - 5))
-        guard target > 10 else { return }
-        ElixorDiagnostics.shared.log(
-            "RESUME_SEEK source=native_p2p after_startup_playback_seconds=8 target=\(String(format: "%.1f", target))"
-        )
-        controller.seek(to: target)
-    }
-
     private func signalPlaybackStartedIfNeeded(position: Double) {
         guard position >= 0.25, !didSignalPlaybackStarted else { return }
         didSignalPlaybackStarted = true
@@ -461,7 +478,15 @@ struct ElixorPlayerView: View {
 
         let nextSource = streams
             .filter { !attemptedSourceURLs.contains($0.url.absoluteString) }
-            .sorted { $0.qualityRank > $1.qualityRank }
+            .sorted {
+                let leftIsP2P = $0.p2pInfoHash != nil
+                let rightIsP2P = $1.p2pInfoHash != nil
+                if leftIsP2P != rightIsP2P { return !leftIsP2P }
+                if $0.p2pReportedSeeders != $1.p2pReportedSeeders {
+                    return ($0.p2pReportedSeeders ?? -1) > ($1.p2pReportedSeeders ?? -1)
+                }
+                return $0.qualityRank > $1.qualityRank
+            }
             .first
 
         guard let nextSource else {
@@ -472,11 +497,114 @@ struct ElixorPlayerView: View {
         attemptedSourceURLs.insert(nextSource.url.absoluteString)
         waitingForAutomaticFallback = false
         automaticFallbackPendingLoad = true
-        activeURL = nextSource.url
         activeSourceLabel = "\(nextSource.providerName) — \(nextSource.streamName)"
         showFallbackNotice("Source failed — trying another")
-        controller.load(url: nextSource.url)
+
+        if nextSource.p2pInfoHash != nil && nextSource.url.scheme?.lowercased() == "elixor-p2p" {
+            beginP2PSourceSelection(nextSource, automatic: true)
+        } else {
+            let replacingP2P = isNativeP2PStream
+            capturePlaybackPositionForSourceReplacement()
+            if replacingP2P { beginSourceReplacementSuppression(timeoutSeconds: 30) }
+            resetNativeP2PStreamURLs()
+            activeURL = nextSource.url
+            controller.load(url: nextSource.url)
+            ElixorP2PPlaybackSession.shared.stop()
+        }
         revealControls()
+    }
+
+    private func resetNativeP2PStreamURLs(except candidateID: String? = nil) {
+        for index in streams.indices {
+            guard streams[index].id != candidateID,
+                  streams[index].p2pInfoHash != nil else { continue }
+            let host = streams[index].url.host?.lowercased()
+            guard host == "127.0.0.1" || host == "localhost" else { continue }
+            guard let hash = streams[index].p2pInfoHash,
+                  let placeholder = URL(string: "elixor-p2p://\(hash)") else { continue }
+            streams[index].url = placeholder
+        }
+    }
+
+    private func beginSourceReplacementSuppression(timeoutSeconds: UInt64) {
+        isReplacingNativeSource = true
+        p2pSourceLoadedFileCountBaseline = controller.loadedFileCount
+        sourceReplacementTimeoutTask?.cancel()
+        sourceReplacementTimeoutTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: timeoutSeconds * 1_000_000_000)
+            guard !Task.isCancelled, isReplacingNativeSource else { return }
+            isReplacingNativeSource = false
+            sourceReplacementTimeoutTask = nil
+            if controller.error != nil {
+                waitingForAutomaticFallback = true
+                attemptAutomaticFallback()
+            }
+        }
+    }
+
+    private func finishSourceReplacementSuppression() {
+        isReplacingNativeSource = false
+        sourceReplacementTimeoutTask?.cancel()
+        sourceReplacementTimeoutTask = nil
+    }
+
+    private func beginP2PSourceSelection(_ stream: ElixorStreamCandidate, automatic: Bool) {
+        guard let infoHash = stream.p2pInfoHash else { return }
+        p2pSourceSelectionTask?.cancel()
+        let selectionID = UUID()
+        p2pSourceSelectionID = selectionID
+        p2pSelectingSourceID = stream.id
+        closeSourcesAfterP2PLoad = true
+        activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
+        resetNativeP2PStreamURLs(except: stream.id)
+        capturePlaybackPositionForSourceReplacement()
+
+        // Keep the MPV instance alive. stop() destroys its context, so a later
+        // loadfile command would be ignored and source switching could never play.
+        // Suppress the expected error while replacing the old P2P HTTP server.
+        beginSourceReplacementSuppression(timeoutSeconds: 90)
+        ElixorP2PPlaybackSession.shared.stop()
+
+        ElixorDiagnostics.shared.log(
+            "P2P_SOURCE_VERIFY_BEGIN hash=\(infoHash.prefix(8)) reportedSeeders=\(stream.p2pReportedSeeders.map(String.init) ?? "unknown") trackerHints=\(stream.p2pSources.filter { $0.lowercased().hasPrefix("tracker:") }.count)"
+        )
+        p2pSourceSelectionTask = Task { @MainActor in
+            do {
+                let localURL = try await ElixorP2PPlaybackSession.shared.start(
+                    infoHash: infoHash,
+                    displayName: stream.streamName,
+                    fileIndex: stream.p2pFileIndex,
+                    sources: stream.p2pSources
+                )
+                guard !Task.isCancelled, p2pSourceSelectionID == selectionID else {
+                    ElixorDiagnostics.shared.log("P2P_SOURCE_RESULT_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
+                    return
+                }
+                if let index = streams.firstIndex(where: { $0.id == stream.id }) {
+                    streams[index].url = localURL
+                }
+                attemptedSourceURLs.insert(localURL.absoluteString)
+                activeURL = localURL
+                activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
+                controller.load(url: localURL)
+                ElixorDiagnostics.shared.log("P2P_SOURCE_VERIFIED hash=\(infoHash.prefix(8))")
+                if !automatic { showFallbackNotice("Torrent ready — opening source") }
+            } catch {
+                guard p2pSourceSelectionID == selectionID else {
+                    ElixorDiagnostics.shared.log("P2P_SOURCE_ERROR_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
+                    return
+                }
+                finishSourceReplacementSuppression()
+                closeSourcesAfterP2PLoad = false
+                p2pSelectingSourceID = nil
+                streams.removeAll { $0.id == stream.id }
+                ElixorDiagnostics.shared.log("P2P_SOURCE_VERIFICATION_FAILED hash=\(infoHash.prefix(8)) error=\(error.localizedDescription)")
+                waitingForAutomaticFallback = true
+                automaticFallbackPendingLoad = false
+                attemptAutomaticFallback()
+                if !automatic { showFallbackNotice("Torrent unavailable — trying the next source") }
+            }
+        }
     }
 
     private func showFallbackNotice(_ message: String) {
@@ -490,8 +618,41 @@ struct ElixorPlayerView: View {
     }
 
     private func sourcePanel(in size: CGSize) -> some View {
-        floatingSettingsPanel(title: "Sources", subtitle: "\(streams.count) playable sources · Choose a stream", size: size) {
+        let torrentCandidates = streams.filter {
+            $0.p2pInfoHash != nil && $0.url.scheme?.lowercased() == "elixor-p2p"
+        }.count
+        let verifiedP2P = streams.filter {
+            guard $0.p2pInfoHash != nil else { return false }
+            let host = $0.url.host?.lowercased()
+            return host == "127.0.0.1" || host == "localhost"
+        }.count
+        let directSources = streams.filter { $0.p2pInfoHash == nil }.count
+        return floatingSettingsPanel(
+            title: "Sources",
+            subtitle: "\(directSources) direct/debrid · \(verifiedP2P) active P2P · \(torrentCandidates) unverified",
+            size: size
+        ) {
             VStack(spacing: 8) {
+                if let selectingID = p2pSelectingSourceID,
+                   let selecting = streams.first(where: { $0.id == selectingID }) {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(accent)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("CHECKING TORRENT SOURCE")
+                                .font(.system(size: 9, weight: .bold)).tracking(1.1)
+                                .foregroundStyle(accent)
+                            Text(selecting.streamName)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                        }
+                        Spacer()
+                        Text("VERIFYING")
+                            .font(.system(size: 8, weight: .bold)).tracking(0.7)
+                            .foregroundStyle(.white.opacity(0.65))
+                    }
+                    .padding(12)
+                    .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                }
                 ForEach(streams, id: \.id) { stream in
                     HStack(spacing: 8) {
                         sourceRow(stream)
@@ -1376,57 +1537,37 @@ struct ElixorPlayerView: View {
             }
         }()
 
+        let isP2PCandidate = stream.p2pInfoHash != nil && stream.url.scheme?.lowercased() == "elixor-p2p"
+        let isP2PConnecting = p2pSelectingSourceID == stream.id
         return Button {
-            showSources = false
             guard stream.url != activeURL else {
+                showSources = false
                 revealControls()
                 return
             }
-            attemptedSourceURLs.insert(stream.url.absoluteString)
-            waitingForAutomaticFallback = false
-            automaticFallbackPendingLoad = false
-            p2pSourceSelectionTask?.cancel()
-            let selectionID = UUID()
-            p2pSourceSelectionID = selectionID
-            activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
-            if let infoHash = stream.p2pInfoHash {
-                // Stop MPV and explicitly stop the current native operation.
-                // The engine serializes the next start until the stopped native
-                // startup has fully unwound, avoiding overlapping bridge calls.
-                controller.stop()
-                ElixorP2PPlaybackSession.shared.stop()
-                p2pSourceSelectionTask = Task { @MainActor in
-                    do {
-                        let localURL = try await ElixorP2PPlaybackSession.shared.start(
-                            infoHash: infoHash,
-                            displayName: stream.streamName,
-                            fileIndex: stream.p2pFileIndex
-                        )
-                        guard !Task.isCancelled, p2pSourceSelectionID == selectionID else {
-                            ElixorDiagnostics.shared.log("P2P_SOURCE_RESULT_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
-                            return
-                        }
-                        if let index = streams.firstIndex(where: { $0.id == stream.id }) {
-                            streams[index].url = localURL
-                        }
-                        activeURL = localURL
-                        activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
-                        controller.load(url: localURL)
-                        ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTED hash=\(infoHash.prefix(8))")
-                    } catch {
-                        guard p2pSourceSelectionID == selectionID else {
-                            ElixorDiagnostics.shared.log("P2P_SOURCE_ERROR_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
-                            return
-                        }
-                        showFallbackNotice("P2P source unavailable — choose another source")
-                        ElixorDiagnostics.shared.log("P2P_SOURCE_SELECTION_FAILED hash=\(infoHash.prefix(8)) error=\(error.localizedDescription)")
-                    }
-                }
+            if isP2PCandidate {
+                guard p2pSelectingSourceID == nil else { return }
+                attemptedSourceURLs.insert(stream.url.absoluteString)
+                waitingForAutomaticFallback = false
+                automaticFallbackPendingLoad = false
+                beginP2PSourceSelection(stream, automatic: false)
             } else {
-                // A normal HTTP/debrid source supersedes any in-flight P2P start.
-                ElixorP2PPlaybackSession.shared.stop()
+                showSources = false
+                p2pSourceSelectionTask?.cancel()
+                p2pSourceSelectionID = UUID()
+                p2pSelectingSourceID = nil
+                closeSourcesAfterP2PLoad = false
+                attemptedSourceURLs.insert(stream.url.absoluteString)
+                waitingForAutomaticFallback = false
+                automaticFallbackPendingLoad = false
+                let replacingP2P = isNativeP2PStream
+                capturePlaybackPositionForSourceReplacement()
+                if replacingP2P { beginSourceReplacementSuppression(timeoutSeconds: 30) }
+                resetNativeP2PStreamURLs()
                 activeURL = stream.url
+                activeSourceLabel = "\(stream.providerName) — \(stream.streamName)"
                 controller.load(url: stream.url)
+                ElixorP2PPlaybackSession.shared.stop()
             }
             revealControls()
         } label: {
@@ -1450,6 +1591,16 @@ struct ElixorPlayerView: View {
                                 .font(.system(size: 8, weight: .heavy))
                                 .tracking(0.7)
                                 .foregroundStyle(accent.opacity(0.98))
+                        } else if isP2PConnecting {
+                            Text("CONNECTING")
+                                .font(.system(size: 8, weight: .heavy))
+                                .tracking(0.7)
+                                .foregroundStyle(accent)
+                        } else if isP2PCandidate {
+                            Text("UNVERIFIED · TRY")
+                                .font(.system(size: 8, weight: .heavy))
+                                .tracking(0.5)
+                                .foregroundStyle(.white.opacity(0.62))
                         }
                     }
                     Text(stream.streamName)
@@ -1457,7 +1608,13 @@ struct ElixorPlayerView: View {
                         .foregroundStyle(.white)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
-                    if let host = stream.url.host {
+                    if let seeders = stream.p2pReportedSeeders {
+                        Text("\(seeders) reported seeders · not a live speed test")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.44))
+                            .lineLimit(1)
+                    }
+                    if let host = stream.url.host, !isP2PCandidate {
                         Text(host)
                             .font(.system(size: 9))
                             .foregroundStyle(.white.opacity(0.42))
@@ -1465,12 +1622,14 @@ struct ElixorPlayerView: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if selected {
+                if isP2PConnecting {
+                    ProgressView().tint(accent)
+                } else if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 19))
                         .foregroundStyle(accent)
                 } else {
-                    Image(systemName: "play.circle")
+                    Image(systemName: isP2PCandidate ? "antenna.radiowaves.left.and.right" : "play.circle")
                         .font(.system(size: 19))
                         .foregroundStyle(.white.opacity(0.38))
                 }
@@ -1487,6 +1646,7 @@ struct ElixorPlayerView: View {
             }
         }
         .buttonStyle(.plain)
+        .disabled(isP2PCandidate && p2pSelectingSourceID != nil && !isP2PConnecting)
     }
 
     private func subtitleTrackRow(title: String, detail: String, selected: Bool, action: @escaping () -> Void) -> some View {

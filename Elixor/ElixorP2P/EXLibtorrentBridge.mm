@@ -14,6 +14,8 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <condition_variable>
+#include <unordered_set>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -42,6 +44,10 @@ struct EngineState {
     std::mutex mutex;
     // Serializes deadline-window changes from concurrent MPV HTTP range workers.
     std::mutex schedulerMutex;
+    // Track detached HTTP workers so cache teardown waits for all file readers.
+    std::mutex clientMutex;
+    std::condition_variable clientCondition;
+    std::unordered_set<int> activeClients;
     // Reference-count active HTTP readers per piece. A cancelled MPV range may
     // release its demand, but must not clear a deadline still needed by another
     // concurrent range reader.
@@ -155,16 +161,33 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
     };
     refreshUrgentRange();
     auto lastRefresh = std::chrono::steady_clock::now();
+    const auto waitStarted = std::chrono::steady_clock::now();
     while (!state->stopped.load()) {
         if (!clientConnected()) {
             NSLog(@"[ElixorP2P] P2P_HTTP_RANGE_CLIENT_CANCELLED");
             return false;
         }
         bool ready = true;
+        int firstMissingPiece = -1;
         for (int piece = first; piece <= last; ++piece) {
-            if (!state->handle.have_piece(lt::piece_index_t(piece))) { ready = false; break; }
+            if (!state->handle.have_piece(lt::piece_index_t(piece))) {
+                ready = false;
+                firstMissingPiece = piece;
+                break;
+            }
         }
         if (ready) return true;
+        const auto waited = std::chrono::steady_clock::now() - waitStarted;
+        if (waited >= std::chrono::seconds(12)) {
+            const auto status = state->handle.status();
+            const auto waitedMs = std::chrono::duration_cast<std::chrono::milliseconds>(waited).count();
+            NSString *message = [NSString stringWithFormat:
+                @"P2P_HTTP_RANGE_WAIT_TIMEOUT piece=%d waitMs=%lld peers=%d seeds=%d down=%dBps",
+                firstMissingPiece, (long long)waitedMs, status.num_peers,
+                status.num_seeds, status.download_rate];
+            emitP2PDiagnostic(state, message);
+            return false;
+        }
         // Reassert the exact bytes MPV is blocked on. A different HTTP worker
         // may have moved the adaptive look-ahead window since this wait began.
         const auto now = std::chrono::steady_clock::now();
@@ -218,6 +241,7 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
     for (int piece = first; piece <= last; ++piece) next.push_back(piece);
 
     bool changed = false;
+    int verifiedAheadPieces = 0;
     {
         std::lock_guard<std::mutex> lock(state->schedulerMutex);
         if (state->stopped.load()) return;
@@ -253,15 +277,23 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
                     lt::piece_index_t(piece), windowOffset * 750);
             }
         }
+        for (const int piece : next) {
+            if (state->handle.have_piece(lt::piece_index_t(piece))) ++verifiedAheadPieces;
+        }
         state->clientReadAheadPieces[clientFD] = std::move(next);
         changed = true;
     }
 
     if (changed && diagnostic) {
         const int reportedLast = std::min(fileLastPiece, first + windowPieces - 1);
+        const auto status = state->handle.status();
         diagnostic("P2P_READAHEAD_WINDOW first=" + std::to_string(first) +
                    " last=" + std::to_string(reportedLast) +
                    " pieces=" + std::to_string(reportedLast - first + 1) +
+                   " verifiedAhead=" + std::to_string(verifiedAheadPieces) +
+                   " peers=" + std::to_string(status.num_peers) +
+                   " seeds=" + std::to_string(status.num_seeds) +
+                   " downBps=" + std::to_string(status.download_rate) +
                    " maxBytes=201326592");
     }
 }
@@ -299,7 +331,24 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (state->stopped.load()) break;
                 continue;
             }
+            {
+                std::lock_guard<std::mutex> lock(state->clientMutex);
+                state->activeClients.insert(client);
+            }
             std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces, diagnostic]() {
+                struct ClientCleanup {
+                    std::shared_ptr<EngineState> state;
+                    int fd;
+                    ~ClientCleanup() {
+                        ::shutdown(fd, SHUT_RDWR);
+                        {
+                            std::lock_guard<std::mutex> lock(state->clientMutex);
+                            state->activeClients.erase(fd);
+                        }
+                        ::close(fd);
+                        state->clientCondition.notify_all();
+                    }
+                } clientCleanup{state, client};
                 struct ReadAheadCleanup {
                     std::function<void()> cleanup;
                     ~ReadAheadCleanup() { if (cleanup) cleanup(); }
@@ -322,7 +371,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     headers.assign(request, used);
                     if (headers.find("\r\n\r\n") != std::string::npos) break;
                 }
-                if (used == 0) { ::close(client); return; }
+                if (used == 0) return;
                 headers.assign(request, used);
                 const bool headOnly = headers.rfind("HEAD ", 0) == 0;
                 std::int64_t start = 0, end = fileSize - 1;
@@ -342,7 +391,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 if (start < 0 || end < start || start >= fileSize) {
                     const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
-                    sendAll(client, bad, std::strlen(bad)); ::close(client); return;
+                    sendAll(client, bad, std::strlen(bad)); return;
                 }
                 end = std::min(end, fileSize - 1);
                 // Request the active playback edge plus a bounded look-ahead
@@ -369,11 +418,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 response << "Connection: close\r\n\r\n";
                 const auto responseText = response.str();
                 if (!sendAll(client, responseText.data(), responseText.size()) || headOnly) {
-                    ::close(client); return;
+                    return;
                 }
     
                 int fileFD = ::open(filePath.c_str(), O_RDONLY);
-                if (fileFD < 0) { ::close(client); return; }
+                if (fileFD < 0) return;
                 bool ok = true;
                 std::vector<char> buffer(256 * 1024);
                 std::int64_t cursor = start;
@@ -419,7 +468,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     if (diagnostic) diagnostic("P2P_HTTP_RANGE_ABORTED");
                     NSLog(@"[ElixorP2P] HTTP_RANGE_ABORTED");
                 }
-                ::close(client);
             }).detach();
         }
     });
@@ -481,8 +529,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     bool pieceMapLogged = false;
     bool startupDeadlinesApplied = false;
     auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
-    auto lastContiguousProgressAt = std::chrono::steady_clock::time_point{};
-    int highestContiguousReady = 0;
+    auto lastDownloadProgressAt = std::chrono::steady_clock::time_point{};
+    std::int64_t highestDownloadedBytes = 0;
     bool adaptiveStartupLogged = false;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
@@ -525,7 +573,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
                 metadataReceivedAt = std::chrono::steady_clock::now();
-                lastContiguousProgressAt = metadataReceivedAt;
+                lastDownloadProgressAt = metadataReceivedAt;
             }
             const auto &files = metadata->files();
             const int count = files.num_files();
@@ -580,7 +628,22 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             // Require a meaningful verified prebuffer before opening MPV. With large
             // 8 MiB pieces, four pieces is only 32 MiB and can drain in seconds
             // on high-bitrate UHD media. Sixteen pieces provides up to 128 MiB.
-            const int startupWindowPieces = std::min(16, availablePieces);
+            // A fixed piece count can demand gigabytes on torrents with very
+            // large pieces. Reject piece layouts that cannot stream responsively,
+            // then gate startup on a modest byte budget instead of a count alone.
+            if (pieceLength > 16 * 1024 * 1024) {
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_CANDIDATE_REJECTED reason=piece-too-large pieceLength=%d maxPieceLength=%d",
+                    pieceLength, 16 * 1024 * 1024]);
+                if (error) *error = engineError(10,
+                    "This torrent uses pieces that are too large for reliable streaming.");
+                return nil;
+            }
+            const int startupTargetBytes = 64 * 1024 * 1024;
+            const int requestedStartupPieces = std::max(
+                1, (startupTargetBytes + pieceLength - 1) / pieceLength);
+            const int startupWindowPieces = std::min(
+                availablePieces, std::min(64, requestedStartupPieces));
             NSString *mappingLog = [NSString stringWithFormat:
                 @"P2P_FILE_PIECE_MAP index=%d offset=%lld size=%lld pieceLength=%d firstPiece=%d lastPiece=%d totalPieces=%d",
                 selectedIndex, (long long)fileOffset, (long long)fileSize, pieceLength,
@@ -615,15 +678,16 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             // Piece priority alone is only a preference and can lose to other queued
             // requests; deadlines cause libtorrent to schedule these pieces first.
             if (!startupDeadlinesApplied) {
-                const int deadlineStepMs = 350;
+                const int pieceSizeMiB = std::max(1, pieceLength / (1024 * 1024));
+                const int deadlineStepMs = std::max(250, std::min(1500, pieceSizeMiB * 175));
                 for (int offset = 0; offset < startupWindowPieces; ++offset) {
                     state->handle.set_piece_deadline(
                         lt::piece_index_t(firstPiece + offset), offset * deadlineStepMs);
                 }
                 startupDeadlinesApplied = true;
                 NSString *deadlineLog = [NSString stringWithFormat:
-                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d stepMs=%d",
-                    firstPiece, startupWindowPieces, deadlineStepMs];
+                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d bytesTarget=%d stepMs=%d",
+                    firstPiece, startupWindowPieces, startupWindowPieces * pieceLength, deadlineStepMs];
                 emitDiagnostic(deadlineLog);
                 NSLog(@"[ElixorP2P] %@", deadlineLog);
             }
@@ -642,21 +706,19 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 : std::chrono::duration_cast<std::chrono::seconds>(
                     readinessNow - metadataReceivedAt);
             const auto currentStatus = state->handle.status();
-            if (contiguousReady > highestContiguousReady) {
-                highestContiguousReady = contiguousReady;
-                lastContiguousProgressAt = readinessNow;
+            if (currentStatus.total_download > highestDownloadedBytes) {
+                highestDownloadedBytes = currentStatus.total_download;
+                lastDownloadProgressAt = readinessNow;
             }
-            // A candidate can have peers and even download unrelated pieces
-            // while never supplying the first sequential playback pieces.
-            // Don't burn the full per-source timeout in that state: fail over
-            // after 20 seconds without a usable opening window, or 15 seconds
-            // without any further contiguous-piece progress once it has begun.
+            // A candidate can be filling an incomplete piece without yet
+            // increasing contiguousReady. Treat real payload progress as life.
             if (startupElapsed >= std::chrono::seconds(20) &&
                 contiguousReady < startupWindowPieces &&
-                readinessNow - lastContiguousProgressAt >= std::chrono::seconds(15)) {
+                readinessNow - lastDownloadProgressAt >= std::chrono::seconds(15)) {
                 emitDiagnostic([NSString stringWithFormat:
-                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld peers=%d seeds=%d down=%dBps",
+                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld downloaded=%lld peers=%d seeds=%d down=%dBps",
                     contiguousReady, startupWindowPieces, (long long)startupElapsed.count(),
+                    (long long)currentStatus.total_download,
                     currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate]);
                 if (error) *error = engineError(9,
                     "Torrent peers stopped supplying sequential startup pieces; trying another source.");
@@ -767,9 +829,20 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     state->stopped.store(true);
     const int listener = state->httpListener.exchange(-1);
     if (listener >= 0) { ::shutdown(listener, SHUT_RDWR); ::close(listener); }
+    if (state->httpThread.joinable()) state->httpThread.join();
+    // Detached range workers must exit before the cache directory is removed.
+    // Shutting down their sockets interrupts a stalled write or request read.
+    {
+        std::unique_lock<std::mutex> lock(state->clientMutex);
+        for (const int client : state->activeClients) {
+            ::shutdown(client, SHUT_RDWR);
+        }
+        state->clientCondition.wait(lock, [&]() {
+            return state->activeClients.empty();
+        });
+    }
     state->handle.pause();
     state->session->pause();
-    if (state->httpThread.joinable()) state->httpThread.join();
     _state.reset();
 }
 

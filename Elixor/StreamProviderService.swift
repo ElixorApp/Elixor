@@ -86,9 +86,10 @@ struct StremioStream: Decodable {
     let externalURL: String?
     let infoHash: String?
     let fileIndex: Int?
+    let sources: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case name, title, url, infoHash
+        case name, title, url, infoHash, sources
         case externalURL = "externalUrl"
         case fileIndex = "fileIdx"
     }
@@ -136,6 +137,22 @@ struct StremioStream: Decodable {
 
         return value
     }
+
+    /// Torrentio commonly reports seeders in the stream title (👤 42).
+    /// This is a ranking hint, not proof that those peers can deliver pieces.
+    var reportedSeeders: Int? {
+        let patterns = [#"👤\s*([0-9][0-9,]*)"#, #"(?i)\bseeders?\s*[:=]\s*([0-9][0-9,]*)"#]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(
+                    in: displayName,
+                    range: NSRange(displayName.startIndex..., in: displayName)
+                  ),
+                  let range = Range(match.range(at: 1), in: displayName) else { continue }
+            return Int(displayName[range].replacingOccurrences(of: ",", with: ""))
+        }
+        return nil
+    }
 }
 
 // MARK: - Playback Candidates
@@ -146,6 +163,8 @@ struct ElixorStreamCandidate: Identifiable {
     var url: URL
     var p2pInfoHash: String? = nil
     var p2pFileIndex: Int? = nil
+    var p2pSources: [String] = []
+    var p2pReportedSeeders: Int? = nil
 
     var id: String {
         if let p2pInfoHash { return "P2P|" + p2pInfoHash.lowercased() + "|" + String(p2pFileIndex ?? -1) }
@@ -169,6 +188,8 @@ struct ElixorTorrentCandidate: Identifiable {
     let streamName: String
     let infoHash: String
     let fileIndex: Int?
+    var sources: [String] = []
+    var reportedSeeders: Int? = nil
 
     var id: String {
         providerName + "|" + infoHash + "|" + String(fileIndex ?? -1)
