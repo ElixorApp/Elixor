@@ -497,10 +497,19 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     settings.set_bool(lt::settings_pack::enable_lsd, true);
     settings.set_bool(lt::settings_pack::enable_upnp, true);
     settings.set_bool(lt::settings_pack::enable_natpmp, true);
+    // Magnet descriptors include fallback trackers. Announce to every supplied
+    // tracker/tier instead of relying on libtorrent's single-tracker default;
+    // sparse swarms can otherwise remain connected to only a handful of peers.
+    settings.set_bool(lt::settings_pack::announce_to_all_trackers, true);
+    settings.set_bool(lt::settings_pack::announce_to_all_tiers, true);
+    settings.set_bool(lt::settings_pack::prefer_udp_trackers, true);
+    settings.set_int(lt::settings_pack::connections_limit, 200);
+    settings.set_int(lt::settings_pack::max_peerlist_size, 3000);
     settings.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:0,[::]:0");
 
     auto state = std::make_shared<EngineState>();
     state->session = std::make_unique<lt::session>(settings);
+    emitP2PDiagnostic(state, @"P2P_PEER_DISCOVERY_POLICY announceAllTrackers=1 announceAllTiers=1 preferUDPTrackers=1 connectionLimit=200 peerListLimit=3000");
     auto params = lt::parse_magnet_uri(magnet, ec);
     if (ec) {
         if (error) *error = engineError(2, ec.message());
