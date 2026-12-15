@@ -220,7 +220,13 @@ final class ElixorPlaybackService {
                     "P2P_EARLY_START hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) discovered_after=\(String(format: "%.2f", Date().timeIntervalSince(providerStartedAt)))"
                 )
                 earlyP2PTask = Task { @MainActor in
-                    await self.startP2PCandidate(candidate)
+                    let stream = await self.startP2PCandidate(candidate)
+                    if let stream {
+                        // Publish immediately when libtorrent has a playable
+                        // local URL; don't wait for slower provider searches.
+                        await onStream(stream)
+                    }
+                    return stream
                 }
             }
 
