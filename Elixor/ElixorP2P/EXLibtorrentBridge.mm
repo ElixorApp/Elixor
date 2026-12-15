@@ -531,7 +531,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
     auto lastDownloadProgressAt = std::chrono::steady_clock::time_point{};
     std::int64_t highestDownloadedBytes = 0;
-    bool adaptiveStartupLogged = false;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
     state->diagnosticHandler = [self.diagnosticHandler copy];
@@ -625,12 +624,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
-            // Require a meaningful verified prebuffer before opening MPV. With large
-            // 8 MiB pieces, four pieces is only 32 MiB and can drain in seconds
-            // on high-bitrate UHD media. Sixteen pieces provides up to 128 MiB.
-            // A fixed piece count can demand gigabytes on torrents with very
-            // large pieces. Reject piece layouts that cannot stream responsively,
-            // then gate startup on a modest byte budget instead of a count alone.
+            // Use a bounded 32 MiB startup target instead of the previous 64 MiB
+            // gate. The HTTP bridge verifies every requested piece before serving it,
+            // and MPV's live range deadlines take over immediately after startup.
+            // Keep at least four opening pieces for a usable runway, while capping
+            // the count so small-piece torrents cannot create an excessive gate.
             if (pieceLength > 16 * 1024 * 1024) {
                 emitDiagnostic([NSString stringWithFormat:
                     @"P2P_CANDIDATE_REJECTED reason=piece-too-large pieceLength=%d maxPieceLength=%d",
@@ -639,9 +637,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     "This torrent uses pieces that are too large for reliable streaming.");
                 return nil;
             }
-            const int startupTargetBytes = 64 * 1024 * 1024;
+            const int startupTargetBytes = 32 * 1024 * 1024;
             const int requestedStartupPieces = std::max(
-                1, (startupTargetBytes + pieceLength - 1) / pieceLength);
+                4, (startupTargetBytes + pieceLength - 1) / pieceLength);
             const int startupWindowPieces = std::min(
                 availablePieces, std::min(64, requestedStartupPieces));
             NSString *mappingLog = [NSString stringWithFormat:
@@ -686,8 +684,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 startupDeadlinesApplied = true;
                 NSString *deadlineLog = [NSString stringWithFormat:
-                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d bytesTarget=%d stepMs=%d",
-                    firstPiece, startupWindowPieces, startupWindowPieces * pieceLength, deadlineStepMs];
+                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d targetBytes=%d actualBytes=%lld minPieces=4 stepMs=%d",
+                    firstPiece, startupWindowPieces, startupTargetBytes,
+                    (long long)startupWindowPieces * pieceLength, deadlineStepMs];
                 emitDiagnostic(deadlineLog);
                 NSLog(@"[ElixorP2P] %@", deadlineLog);
             }
@@ -723,18 +722,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (error) *error = engineError(9,
                     "Torrent peers stopped supplying sequential startup pieces; trying another source.");
                 return nil;
-            }
-            const int adaptiveMinimum = startupWindowPieces;
-            // Do not hand MPV a file after only four pieces. Large-piece torrents
-            // can otherwise start with too little verified media to survive the
-            // first probe/read burst. Wait for the complete bounded startup window.
-            const bool adaptiveStart = false;
-            if (adaptiveStart && !adaptiveStartupLogged) {
-                adaptiveStartupLogged = true;
-                emitDiagnostic([NSString stringWithFormat:
-                    @"P2P_ADAPTIVE_STARTUP contiguous=%d minimum=%d elapsed=%lld downloadRate=%d",
-                    contiguousReady, adaptiveMinimum, (long long)startupElapsed.count(),
-                    currentStatus.download_rate]);
             }
             const bool headReady = contiguousReady == startupWindowPieces;
             const bool tailReady = !requiresTailMetadata ||
