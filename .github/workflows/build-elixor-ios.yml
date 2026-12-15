@@ -41,9 +41,9 @@ concurrency:
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    # Use the macOS 15 Intel pool to avoid repeated macOS 26 runner allocation failures.
-    # This remains an Intel 4-core / 14-GB macOS runner for the existing Xcode build pipeline.
-    runs-on: macos-15-intel
+    # Restore the macOS 26 Intel runner used by the last confirmed successful integrated build (#752).
+    # Recent hosted-runner acquisition failures affect multiple macOS labels; keep the last-known-good pool.
+    runs-on: macos-26-intel
     timeout-minutes: 120
 
     steps:
