@@ -558,6 +558,15 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
                 NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
                       firstPiece, startupWindowPieces, requiresTailMetadata ? 1 : 0);
+                // Startup deadlines only exist to make the initial verified
+                // buffer available. Remove them before MPV begins issuing its
+                // own byte-range reads, so expired startup deadlines cannot
+                // compete with the live playback window.
+                {
+                    std::lock_guard<std::mutex> schedulerLock(state->schedulerMutex);
+                    state->handle.clear_piece_deadlines();
+                }
+                emitDiagnostic(@"P2P_STARTUP_DEADLINES_CLEARED");
                 // MPV must never read the sparse torrent file directly: bytes from
                 // pieces that have not passed libtorrent verification are not media.
                 // Serve byte ranges only after every backing piece is verified.
