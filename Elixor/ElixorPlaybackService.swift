@@ -48,6 +48,8 @@ final class ElixorPlaybackService {
         var deferredTorrentCandidates: [ElixorTorrentCandidate] = []
         var earlyTorrentTask: Task<[ElixorStreamCandidate], Never>?
         var earlyTorrentCandidateCount = 0
+        var earlyP2PTask: Task<ElixorStreamCandidate?, Never>?
+        var earlyP2PHash: String?
 
         print("======================================")
         print("ELIXOR: Starting optimized playback search")
@@ -201,6 +203,27 @@ final class ElixorPlaybackService {
                 .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
             torrentCandidates.append(contentsOf: uniqueBatchCandidates)
 
+            // Start native P2P as soon as the first usable hash arrives. Provider
+            // discovery continues independently while libtorrent resolves metadata
+            // and waits for the selected file's first playable data.
+            let earlyP2PCandidates = uniqueBatchCandidates
+                .filter { !title.isTV || $0.fileIndex != nil }
+                .sorted {
+                    if $0.reportedSeeders != $1.reportedSeeders {
+                        return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
+                    }
+                    return qualityScore($0.streamName) > qualityScore($1.streamName)
+                }
+            if earlyP2PTask == nil, let candidate = earlyP2PCandidates.first {
+                earlyP2PHash = candidate.infoHash
+                ElixorDiagnostics.shared.log(
+                    "P2P_EARLY_START hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) discovered_after=\(String(format: "%.2f", Date().timeIntervalSince(providerStartedAt)))"
+                )
+                earlyP2PTask = Task { @MainActor in
+                    await self.startP2PCandidate(candidate)
+                }
+            }
+
             // Don't wait for every slower scraper before starting TorBox cache
             // resolution. Kick off a small first wave as soon as the first
             // torrent batch arrives; remaining hashes are resolved afterward.
@@ -270,10 +293,9 @@ final class ElixorPlaybackService {
         }
 
         // MARK: Native P2P discovery
-        // Native libtorrent is a first-class source path, not a TorBox fallback.
-        // Keep any fast HTTP/debrid sources already delivered, but independently
-        // probe torrent hashes so P2P remains available to users with no debrid
-        // account and can be selected from the existing Sources panel.
+        // The first candidate has already been started while provider discovery
+        // was still running. Collect its result now, then fall back through the
+        // remaining bounded candidates only if that early swarm was unavailable.
         let p2pCandidates = torrentCandidates
             .filter { !title.isTV || $0.fileIndex != nil }
             .sorted {
@@ -287,40 +309,30 @@ final class ElixorPlaybackService {
             "P2P_CANDIDATES_READY unique=\(torrentCandidates.count) eligible=\(p2pCandidates.count) debridSources=\(deliveredStreams.count)"
         )
 
-        // Don't stop after the first dead swarm. Try a broader, bounded shortlist
-        // of unique hashes; libtorrent still performs the actual peer/metadata and
-        // file-readiness checks before a source is exposed to the player.
-        // Start one torrent session for automatic playback. Keep the remaining
-        // discovered hashes as selectable entries; starting them all here would
-        // create competing libtorrent sessions and waste device storage.
         var startedP2PHash: String?
-        for candidate in p2pCandidates.prefix(10) {
-            do {
-                ElixorDiagnostics.shared.log("P2P_CANDIDATE_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))")
-                let localURL = try await ElixorP2PPlaybackSession.shared.start(
-                    infoHash: candidate.infoHash,
-                    displayName: candidate.streamName,
-                    fileIndex: candidate.fileIndex,
-                    sources: candidate.sources
-                )
-                var stream = ElixorStreamCandidate(
-                    providerName: "P2P",
-                    streamName: candidate.streamName,
-                    url: localURL
-                )
-                stream.p2pInfoHash = candidate.infoHash
-                stream.p2pFileIndex = candidate.fileIndex
-                stream.p2pSources = candidate.sources
-                stream.p2pReportedSeeders = candidate.reportedSeeders
-                if deliveredIDs.insert(stream.id).inserted {
-                    deliveredStreams.append(stream)
-                    await onStream(stream)
+        if let earlyP2PTask {
+            let earlyStream = await earlyP2PTask.value
+            if let earlyStream {
+                if deliveredIDs.insert(earlyStream.id).inserted {
+                    deliveredStreams.append(earlyStream)
+                    await onStream(earlyStream)
                 }
-                startedP2PHash = candidate.infoHash
-                ElixorDiagnostics.shared.log("P2P_CANDIDATE_READY hash=\(candidate.infoHash.prefix(8))")
-                break
-            } catch {
-                ElixorDiagnostics.shared.log("P2P_CANDIDATE_FAILED hash=\(candidate.infoHash.prefix(8)) error=\(error.localizedDescription)")
+                startedP2PHash = earlyStream.p2pInfoHash
+            }
+        }
+
+        // If the first swarm failed, try the remaining candidates sequentially.
+        // Never start multiple libtorrent sessions against the same cache root.
+        if startedP2PHash == nil {
+            for candidate in p2pCandidates.prefix(10) where candidate.infoHash != earlyP2PHash {
+                if let stream = await startP2PCandidate(candidate) {
+                    if deliveredIDs.insert(stream.id).inserted {
+                        deliveredStreams.append(stream)
+                        await onStream(stream)
+                    }
+                    startedP2PHash = candidate.infoHash
+                    break
+                }
             }
         }
 
@@ -361,6 +373,40 @@ final class ElixorPlaybackService {
         print("======================================")
 
         return sortedStreams
+    }
+
+    @MainActor
+    private func startP2PCandidate(_ candidate: ElixorTorrentCandidate) async -> ElixorStreamCandidate? {
+        let startedAt = Date()
+        ElixorDiagnostics.shared.log(
+            "P2P_CANDIDATE_START provider=\(candidate.providerName) hash=\(candidate.infoHash.prefix(8))"
+        )
+        do {
+            let localURL = try await ElixorP2PPlaybackSession.shared.start(
+                infoHash: candidate.infoHash,
+                displayName: candidate.streamName,
+                fileIndex: candidate.fileIndex,
+                sources: candidate.sources
+            )
+            var stream = ElixorStreamCandidate(
+                providerName: "P2P",
+                streamName: candidate.streamName,
+                url: localURL
+            )
+            stream.p2pInfoHash = candidate.infoHash
+            stream.p2pFileIndex = candidate.fileIndex
+            stream.p2pSources = candidate.sources
+            stream.p2pReportedSeeders = candidate.reportedSeeders
+            ElixorDiagnostics.shared.log(
+                "P2P_CANDIDATE_READY hash=\(candidate.infoHash.prefix(8)) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))"
+            )
+            return stream
+        } catch {
+            ElixorDiagnostics.shared.log(
+                "P2P_CANDIDATE_FAILED hash=\(candidate.infoHash.prefix(8)) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt))) error=\(error.localizedDescription)"
+            )
+            return nil
+        }
     }
 
     // MARK: - Combined TorBox Resolution
