@@ -248,6 +248,8 @@ final class ElixorP2PPlaybackSession {
 
     private let engine: ElixorP2PEngine
     private(set) var activeURL: URL?
+    private var activeInfoHash: String?
+    private var activeFileIndex: Int?
 
     private init() {
         engine = NativeLibtorrentEngine()
@@ -264,9 +266,26 @@ final class ElixorP2PPlaybackSession {
             displayName: displayName,
             sources: sources
         )
+        let normalizedFileIndex = fileIndex ?? -1
+
+        // Multiple providers can return the same torrent. If the selected
+        // source resolves to the exact torrent file already being streamed,
+        // retain its live libtorrent session and verified-piece cache instead
+        // of destroying it and downloading the startup window again.
+        if activeInfoHash == descriptor.infoHash,
+           activeFileIndex == normalizedFileIndex,
+           let activeURL {
+            ElixorDiagnostics.shared.log(
+                "P2P_SESSION_REUSED hash=\(descriptor.infoHash.prefix(8)) fileIndex=\(fileIndex.map(String.init) ?? "auto")"
+            )
+            return activeURL
+        }
+
         stop()
         let url = try await engine.start(descriptor, fileIndex: fileIndex)
         activeURL = url
+        activeInfoHash = descriptor.infoHash
+        activeFileIndex = normalizedFileIndex
         ElixorDiagnostics.shared.log("P2P_PLAYBACK_READY hash=\(infoHash.prefix(8)) fileIndex=\(fileIndex.map(String.init) ?? "auto")")
         return url
     }
@@ -274,6 +293,8 @@ final class ElixorP2PPlaybackSession {
     func stop() {
         engine.stop()
         activeURL = nil
+        activeInfoHash = nil
+        activeFileIndex = nil
     }
 }
 

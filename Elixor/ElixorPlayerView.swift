@@ -49,6 +49,7 @@ struct ElixorPlayerView: View {
     @State private var p2pSelectingSourceID: String?
     @State private var closeSourcesAfterP2PLoad = false
     @State private var p2pSourceLoadedFileCountBaseline = 0
+    @State private var p2pSourceSelectionStartedAt: Date?
     @State private var showSources = false
     @State private var showAudioPanel = false
     @State private var showSubtitles = false
@@ -290,6 +291,12 @@ struct ElixorPlayerView: View {
                     finishSourceReplacementSuppression()
                 }
                 if closeSourcesAfterP2PLoad && count > p2pSourceLoadedFileCountBaseline {
+                    if let sourceStartedAt = p2pSourceSelectionStartedAt {
+                        ElixorDiagnostics.shared.log(
+                            "P2P_SOURCE_FILE_LOADED elapsed=\(String(format: "%.2f", Date().timeIntervalSince(sourceStartedAt)))"
+                        )
+                    }
+                    p2pSourceSelectionStartedAt = nil
                     closeSourcesAfterP2PLoad = false
                     p2pSelectingSourceID = nil
                     showSources = false
@@ -576,7 +583,7 @@ struct ElixorPlayerView: View {
         // loadfile command would be ignored and source switching could never play.
         // Suppress the expected error while replacing the old P2P HTTP server.
         beginSourceReplacementSuppression(timeoutSeconds: 90)
-        ElixorP2PPlaybackSession.shared.stop()
+        p2pSourceSelectionStartedAt = Date()
 
         ElixorDiagnostics.shared.log(
             "P2P_SOURCE_VERIFY_BEGIN hash=\(infoHash.prefix(8)) reportedSeeders=\(stream.p2pReportedSeeders.map(String.init) ?? "unknown") trackerHints=\(stream.p2pSources.filter { $0.lowercased().hasPrefix("tracker:") }.count)"
@@ -588,6 +595,12 @@ struct ElixorPlayerView: View {
                     displayName: stream.streamName,
                     fileIndex: stream.p2pFileIndex,
                     sources: stream.p2pSources
+                )
+                let verificationElapsed = p2pSourceSelectionStartedAt.map {
+                    Date().timeIntervalSince($0)
+                }
+                ElixorDiagnostics.shared.log(
+                    "P2P_SOURCE_VERIFY_READY hash=\(infoHash.prefix(8)) elapsed=\(verificationElapsed.map { String(format: "%.2f", $0) } ?? "unknown")"
                 )
                 guard !Task.isCancelled, p2pSourceSelectionID == selectionID else {
                     ElixorDiagnostics.shared.log("P2P_SOURCE_RESULT_IGNORED hash=\(infoHash.prefix(8)) reason=stale-selection")
