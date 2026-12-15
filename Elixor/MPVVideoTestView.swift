@@ -128,6 +128,8 @@ final class MPVVideoController: ObservableObject {
     private var manualSubtitleOverrideForCurrentFile = false
     private var subtitleRangeProbe: SubtitleRangeProbe?
     private var activeStreamURL: URL?
+    private var pendingRendererRecoveryURL: URL?
+    private var didAttemptRendererRecovery = false
     private var pgsExtractionInProgress = false
     private var externalPGSByTrackID: [Int: URL] = [:]
     @Published private(set) var isSubtitleProbeRunning = false
@@ -494,8 +496,12 @@ final class MPVVideoController: ObservableObject {
                 if let data = event.pointee.data {
                     let message = UnsafePointer<mpv_event_log_message>(OpaquePointer(data)).pointee
                     if let prefix = message.prefix, let level = message.level, let text = message.text {
-                        let line = "MPV [\(String(cString: prefix))] \(String(cString: level)): \(String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines))"
+                        let messageText = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let line = "MPV [\(String(cString: prefix))] \(String(cString: level)): \(messageText)"
                         log(line)
+                        if messageText.localizedCaseInsensitiveContains("VK_ERROR_DEVICE_LOST") {
+                            DispatchQueue.main.async { self.recoverFromRendererDeviceLoss() }
+                        }
                     }
                 }
             case MPV_EVENT_END_FILE:
@@ -631,8 +637,34 @@ final class MPVVideoController: ObservableObject {
         }
     }
 
+    /// Read MPV's live clock at teardown rather than relying on the last
+    /// asynchronously published SwiftUI observation. This prevents an exit
+    /// between property notifications from saving an older resume checkpoint.
+    func currentPlaybackPosition() -> Double {
+        guard let mpv else { return position }
+        let livePosition = getDouble(mpv, "time-pos")
+        return livePosition.isFinite ? max(0, livePosition) : position
+    }
+
+    func currentPlaybackDuration() -> Double {
+        guard let mpv else { return duration }
+        let liveDuration = getDouble(mpv, "duration")
+        return liveDuration.isFinite ? max(0, liveDuration) : duration
+    }
+
+    private func recoverFromRendererDeviceLoss() {
+        guard !didAttemptRendererRecovery,
+              let sourceURL = activeStreamURL,
+              outputLayer != nil else { return }
+        didAttemptRendererRecovery = true
+        pendingRendererRecoveryURL = sourceURL
+        log("MPV RENDERER DEVICE LOST: scheduling one controlled MPV context rebuild; source=\(sourceURL.host ?? "local").")
+        stop()
+    }
+
     func load(url: URL) {
         guard mpv != nil else { return }
+        didAttemptRendererRecovery = false
         activeStreamURL = url
         didReachEnd = false
         lastObservedAudioTrackID = nil
@@ -1230,6 +1262,12 @@ final class MPVVideoController: ObservableObject {
             DispatchQueue.main.async {
                 self.isDestroying = false
                 self.status = "MPV stopped."
+                if let recoveryURL = self.pendingRendererRecoveryURL,
+                   let layer = self.outputLayer {
+                    self.pendingRendererRecoveryURL = nil
+                    self.log("MPV RENDERER RECOVERY: rebuilding MPV context for active source.")
+                    self.start(url: recoveryURL, layer: layer)
+                }
             }
             log("MPV engine stopped.")
         }

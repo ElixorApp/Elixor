@@ -407,14 +407,27 @@ struct ElixorPlayerView: View {
                    controller.position / controller.duration < 0.20 {
                     watchHistory.recordEarlyExit(for: historyTitle)
                 }
+                let exitPosition = controller.currentPlaybackPosition()
+                let exitDuration = controller.currentPlaybackDuration()
+                ElixorDiagnostics.shared.log(
+                    "WATCH_HISTORY_EXIT_SNAPSHOT position=\(String(format: "%.2f", exitPosition)) duration=\(String(format: "%.2f", exitDuration)) pendingResume=\(String(format: "%.2f", pendingResumePosition)) resumeApplied=\(didApplyResumePosition)"
+                )
                 watchHistory.recordProgress(
                     for: historyTitle,
-                    position: controller.position,
-                    duration: controller.duration,
+                    position: exitPosition,
+                    duration: exitDuration,
                     seasonNumber: historySeasonNumber,
                     episodeNumber: historyEpisodeNumber,
                     episodeName: historyEpisodeName,
                     force: true
+                )
+                let persistedPosition = watchHistory.resumePosition(
+                    for: historyTitle,
+                    seasonNumber: historySeasonNumber,
+                    episodeNumber: historyEpisodeNumber
+                )
+                ElixorDiagnostics.shared.log(
+                    "WATCH_HISTORY_EXIT_VERIFIED persistedPosition=\(String(format: "%.2f", persistedPosition))"
                 )
             }
             controller.stop()

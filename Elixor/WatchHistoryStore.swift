@@ -277,6 +277,9 @@ final class WatchHistoryStore: ObservableObject {
         if entries.count > 100 { entries = Array(entries.prefix(100)) }
         lastWriteByTitle[key] = now
         persistEntries()
+        ElixorDiagnostics.shared.log(
+            "WATCH_HISTORY_PROGRESS_SAVED titleID=\(title.id) position=\(String(format: "%.2f", entry.position)) duration=\(String(format: "%.2f", entry.duration)) forced=\(force) completed=\(completed)"
+        )
     }
 
     func remove(_ entry: ElixorWatchHistoryEntry) {
