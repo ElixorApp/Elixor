@@ -1922,7 +1922,16 @@ struct ElixorTitleDetailView: View {
     }
 
     private var effectiveResumePosition: Double {
-        resumePosition > 15 ? resumePosition : watchHistory.resumePosition(for: currentTitle)
+        // The detail screen stays mounted underneath the full-screen player.
+        // Its incoming resumePosition can therefore be stale after a playback
+        // session updates WatchHistoryStore. Always prefer the live persisted
+        // entry, including a completed entry whose resume position is zero.
+        let latestEntry = watchHistory.recentlyWatched.first {
+            $0.title.id == currentTitle.id &&
+            $0.title.mediaType == currentTitle.mediaType &&
+            !$0.isEpisode
+        }
+        return latestEntry?.resumePosition ?? resumePosition
     }
 
     // Recover the latest saved episode when a show is opened from My List,
