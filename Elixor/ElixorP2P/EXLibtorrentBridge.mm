@@ -208,7 +208,10 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
     // Bound prefetch by bytes as well as piece count. This keeps large-piece
     // torrents from silently reserving hundreds of MiB while still providing
     // several pieces of runway on smaller-piece swarms.
-    const int windowPieces = std::max(2, std::min(8, (64 * 1024 * 1024) / pieceLength));
+    // Keep up to 192 MiB of verified-piece runway, capped at 32 pieces.
+    // Large UHD pieces need more than the old 64 MiB / 8-piece window to
+    // absorb bitrate spikes and peer scheduling jitter without stalling MPV.
+    const int windowPieces = std::max(1, std::min(32, (192 * 1024 * 1024) / pieceLength));
     const int last = std::min(fileLastPiece, first + windowPieces - 1);
     std::vector<int> next;
     next.reserve(static_cast<size_t>(std::max(0, last - first + 1)));
@@ -241,6 +244,13 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
             ++state->readAheadPieceDemands[piece];
             if (!state->handle.have_piece(lt::piece_index_t(piece))) {
                 state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
+                // Give future pieces staggered deadlines so libtorrent treats
+                // the runway as an ordered stream, not a flat set of equally
+                // urgent high-priority pieces. The active HTTP range can still
+                // override its current piece with an immediate deadline.
+                const int windowOffset = piece - first;
+                state->handle.set_piece_deadline(
+                    lt::piece_index_t(piece), windowOffset * 750);
             }
         }
         state->clientReadAheadPieces[clientFD] = std::move(next);
@@ -252,7 +262,7 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
         diagnostic("P2P_READAHEAD_WINDOW first=" + std::to_string(first) +
                    " last=" + std::to_string(reportedLast) +
                    " pieces=" + std::to_string(reportedLast - first + 1) +
-                   " maxBytes=67108864");
+                   " maxBytes=201326592");
     }
 }
 
@@ -336,7 +346,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 end = std::min(end, fileSize - 1);
                 // Request the active playback edge plus a bounded look-ahead
-                // window (32 pieces) before MPV waits for the requested bytes.
+                // window before MPV waits for the requested bytes.
                 // The active HTTP range is the source of truth for time-critical
                 // demand. Do not also move a separate global look-ahead deadline
                 // window here: it can reset deadlines belonging to other live
@@ -471,6 +481,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     bool pieceMapLogged = false;
     bool startupDeadlinesApplied = false;
     auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
+    auto lastContiguousProgressAt = std::chrono::steady_clock::time_point{};
+    int highestContiguousReady = 0;
     bool adaptiveStartupLogged = false;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
@@ -513,6 +525,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
                 metadataReceivedAt = std::chrono::steady_clock::now();
+                lastContiguousProgressAt = metadataReceivedAt;
             }
             const auto &files = metadata->files();
             const int count = files.num_files();
@@ -628,7 +641,26 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 ? std::chrono::seconds(0)
                 : std::chrono::duration_cast<std::chrono::seconds>(
                     readinessNow - metadataReceivedAt);
-            const auto currentStatus = state->handle.status();
+            if (contiguousReady > highestContiguousReady) {
+                highestContiguousReady = contiguousReady;
+                lastContiguousProgressAt = readinessNow;
+            }
+            // A candidate can have peers and even download unrelated pieces
+            // while never supplying the first sequential playback pieces.
+            // Don't burn the full per-source timeout in that state: fail over
+            // after 20 seconds without a usable opening window, or 15 seconds
+            // without any further contiguous-piece progress once it has begun.
+            if (startupElapsed >= std::chrono::seconds(20) &&
+                contiguousReady < startupWindowPieces &&
+                readinessNow - lastContiguousProgressAt >= std::chrono::seconds(15)) {
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld peers=%d seeds=%d down=%dBps",
+                    contiguousReady, startupWindowPieces, (long long)startupElapsed.count(),
+                    currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate]);
+                if (error) *error = engineError(9,
+                    "Torrent peers stopped supplying sequential startup pieces; trying another source.");
+                return nil;
+            }
             const int adaptiveMinimum = startupWindowPieces;
             // Do not hand MPV a file after only four pieces. Large-piece torrents
             // can otherwise start with too little verified media to survive the
