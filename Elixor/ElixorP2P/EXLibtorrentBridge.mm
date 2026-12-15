@@ -46,6 +46,11 @@ struct EngineState {
     // release its demand, but must not clear a deadline still needed by another
     // concurrent range reader.
     std::unordered_map<int, int> activePieceDemands;
+    // Each live MPV HTTP reader owns a bounded forward window. Reference counts
+    // let overlapping range requests share pieces without one seek cancelling
+    // another reader's useful prefetch work.
+    std::unordered_map<int, std::vector<int>> clientReadAheadPieces;
+    std::unordered_map<int, int> readAheadPieceDemands;
     void (^diagnosticHandler)(NSString *) = nil;
     int scheduledFirstPiece{-1};
     int scheduledLastPiece{-1};
@@ -119,7 +124,10 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
             if (found == state->activePieceDemands.end()) continue;
             if (--found->second <= 0) {
                 state->activePieceDemands.erase(found);
-                if (!state->stopped.load() && !state->handle.have_piece(lt::piece_index_t(piece))) {
+                if (!state->stopped.load() &&
+                    state->readAheadPieceDemands.find(piece) == state->readAheadPieceDemands.end() &&
+                    !state->handle.have_piece(lt::piece_index_t(piece))) {
+                    state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{4});
                     state->handle.reset_piece_deadline(lt::piece_index_t(piece));
                 }
             }
@@ -169,6 +177,85 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
     return false;
 }
 
+
+void releaseReadAheadWindow(const std::shared_ptr<EngineState> &state, int clientFD) {
+    std::lock_guard<std::mutex> lock(state->schedulerMutex);
+    auto window = state->clientReadAheadPieces.find(clientFD);
+    if (window == state->clientReadAheadPieces.end()) return;
+    for (const int piece : window->second) {
+        auto demand = state->readAheadPieceDemands.find(piece);
+        if (demand == state->readAheadPieceDemands.end()) continue;
+        if (--demand->second <= 0) {
+            state->readAheadPieceDemands.erase(demand);
+            if (!state->stopped.load() &&
+                state->activePieceDemands.find(piece) == state->activePieceDemands.end() &&
+                !state->handle.have_piece(lt::piece_index_t(piece))) {
+                state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{4});
+                state->handle.reset_piece_deadline(lt::piece_index_t(piece));
+            }
+        }
+    }
+    state->clientReadAheadPieces.erase(window);
+}
+
+void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int clientFD,
+                           std::int64_t absoluteStart, int pieceLength,
+                           int fileFirstPiece, int fileLastPiece,
+                           const std::function<void(const std::string &)> &diagnostic) {
+    if (pieceLength <= 0 || fileLastPiece < fileFirstPiece) return;
+    const int first = std::max(fileFirstPiece,
+        static_cast<int>(absoluteStart / pieceLength));
+    // Bound prefetch by bytes as well as piece count. This keeps large-piece
+    // torrents from silently reserving hundreds of MiB while still providing
+    // several pieces of runway on smaller-piece swarms.
+    const int windowPieces = std::max(2, std::min(8, (64 * 1024 * 1024) / pieceLength));
+    const int last = std::min(fileLastPiece, first + windowPieces - 1);
+    std::vector<int> next;
+    next.reserve(static_cast<size_t>(std::max(0, last - first + 1)));
+    for (int piece = first; piece <= last; ++piece) next.push_back(piece);
+
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(state->schedulerMutex);
+        if (state->stopped.load()) return;
+        auto current = state->clientReadAheadPieces.find(clientFD);
+        const std::vector<int> previous = current == state->clientReadAheadPieces.end()
+            ? std::vector<int>{} : current->second;
+        if (previous == next) return;
+
+        for (const int piece : previous) {
+            if (std::find(next.begin(), next.end(), piece) != next.end()) continue;
+            auto demand = state->readAheadPieceDemands.find(piece);
+            if (demand == state->readAheadPieceDemands.end()) continue;
+            if (--demand->second <= 0) {
+                state->readAheadPieceDemands.erase(demand);
+                if (state->activePieceDemands.find(piece) == state->activePieceDemands.end() &&
+                    !state->handle.have_piece(lt::piece_index_t(piece))) {
+                    state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{4});
+                    state->handle.reset_piece_deadline(lt::piece_index_t(piece));
+                }
+            }
+        }
+        for (const int piece : next) {
+            if (std::find(previous.begin(), previous.end(), piece) != previous.end()) continue;
+            ++state->readAheadPieceDemands[piece];
+            if (!state->handle.have_piece(lt::piece_index_t(piece))) {
+                state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
+            }
+        }
+        state->clientReadAheadPieces[clientFD] = std::move(next);
+        changed = true;
+    }
+
+    if (changed && diagnostic) {
+        const int reportedLast = std::min(fileLastPiece, first + windowPieces - 1);
+        diagnostic("P2P_READAHEAD_WINDOW first=" + std::to_string(first) +
+                   " last=" + std::to_string(reportedLast) +
+                   " pieces=" + std::to_string(reportedLast - first + 1) +
+                   " maxBytes=67108864");
+    }
+}
+
 int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                             const std::string &filePath, std::int64_t torrentFileOffset,
                             std::int64_t fileSize, int pieceLength, int totalPieces, int *portOut,
@@ -203,6 +290,12 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 continue;
             }
             std::thread([state, client, filePath, torrentFileOffset, fileSize, pieceLength, totalPieces, diagnostic]() {
+                struct ReadAheadCleanup {
+                    std::function<void()> cleanup;
+                    ~ReadAheadCleanup() { if (cleanup) cleanup(); }
+                } readAheadCleanup{[state, client]() {
+                    releaseReadAheadWindow(state, client);
+                }};
                 timeval timeout{15, 0};
                 setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
                 setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
@@ -279,8 +372,12 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto chunkEnd = std::min(end, cursor + static_cast<std::int64_t>(buffer.size()) - 1);
                     const auto absoluteStart = torrentFileOffset + cursor;
                     const auto absoluteEnd = torrentFileOffset + chunkEnd;
+                    const int firstFilePiece = static_cast<int>(torrentFileOffset / pieceLength);
+                    const int lastFilePiece = static_cast<int>((torrentFileOffset + fileSize - 1) / pieceLength);
+                    updateReadAheadWindow(state, client, absoluteStart, pieceLength,
+                                          firstFilePiece, lastFilePiece, diagnostic);
                     const auto waitStarted = std::chrono::steady_clock::now();
-                    if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, 0, client)) { ok = false; break; }
+                    if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, firstFilePiece, client)) { ok = false; break; }
                     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - waitStarted).count();
                     if (waitMs >= 250) {
@@ -442,7 +539,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
 
                 std::vector<lt::download_priority_t> priorities(
                     static_cast<size_t>(count), lt::download_priority_t{0});
-                priorities[static_cast<size_t>(selectedIndex)] = lt::download_priority_t{7};
+                // Keep the selected file wanted, but reserve top priority for
+                // startup and the bounded playback window managed by HTTP readers.
+                priorities[static_cast<size_t>(selectedIndex)] = lt::download_priority_t{4};
                 state->handle.prioritize_files(priorities);
                 selectedRelativePath = files.file_path(lt::file_index_t(selectedIndex));
                 NSString *selectedName = [NSString stringWithUTF8String:selectedRelativePath.c_str()] ?: @"unknown";
@@ -556,6 +655,15 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             }
             if (headReady && tailReady) {
                 emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
+                // Startup priorities are temporary. Once MPV takes over, its
+                // live range readers own the high-priority sliding window.
+                for (int offset = 0; offset < std::min(32, availablePieces); ++offset) {
+                    state->handle.piece_priority(
+                        lt::piece_index_t(firstPiece + offset), lt::download_priority_t{4});
+                }
+                if (requiresTailMetadata) {
+                    state->handle.piece_priority(lt::piece_index_t(lastPiece), lt::download_priority_t{4});
+                }
                 NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
                       firstPiece, startupWindowPieces, requiresTailMetadata ? 1 : 0);
                 // Startup deadlines only exist to make the initial verified
