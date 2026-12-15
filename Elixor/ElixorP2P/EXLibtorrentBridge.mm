@@ -641,6 +641,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 ? std::chrono::seconds(0)
                 : std::chrono::duration_cast<std::chrono::seconds>(
                     readinessNow - metadataReceivedAt);
+            const auto currentStatus = state->handle.status();
             if (contiguousReady > highestContiguousReady) {
                 highestContiguousReady = contiguousReady;
                 lastContiguousProgressAt = readinessNow;
