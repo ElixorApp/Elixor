@@ -105,6 +105,7 @@ jobs:
             cmake --install "$BUILD" --config Release
             test -f "$INSTALL/lib/libtorrent-rasterbar.a"
             test -d "$INSTALL/include/libtorrent"
+            test -f "$INSTALL/include/libtorrent/session.hpp"
 
             # libtorrent's public headers include Boost headers. XCFramework
             # consumers do not inherit Homebrew include paths, so ship the
@@ -149,6 +150,7 @@ jobs:
               assert library.is_file(), f"Missing library: {library}"
               headers = root / identifier / item["HeadersPath"]
               assert (headers / "boost/config.hpp").is_file(), f"Missing Boost headers in {identifier}"
+              assert (headers / "libtorrent/session.hpp").is_file(), f"Missing libtorrent headers in {identifier}: {headers / 'libtorrent/session.hpp'}"
               output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
               print(f"{identifier}: {output.strip()}")
               assert "arm64" in output, f"arm64 missing from {identifier}"
