@@ -1011,7 +1011,8 @@ final class StreamProviderService {
                     url: containsProviderEndpointURL ? nil : rawDirectURL,
                     externalURL: containsProviderEndpointURL ? nil : rawExternalURL,
                     infoHash: hashValue,
-                    fileIndex: fileIndex
+                    fileIndex: fileIndex,
+                    sources: value(in: item, path: "sources") as? [String]
                 )
 
                 guard !stream.isPlaceholderResult else {
