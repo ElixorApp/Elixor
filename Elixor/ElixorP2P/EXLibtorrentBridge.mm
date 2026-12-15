@@ -18,6 +18,7 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <unordered_map>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -41,6 +42,10 @@ struct EngineState {
     std::mutex mutex;
     // Serializes deadline-window changes from concurrent MPV HTTP range workers.
     std::mutex schedulerMutex;
+    // Reference-count active HTTP readers per piece. A cancelled MPV range may
+    // release its demand, but must not clear a deadline still needed by another
+    // concurrent range reader.
+    std::unordered_map<int, int> activePieceDemands;
     void (^diagnosticHandler)(NSString *) = nil;
     int scheduledFirstPiece{-1};
     int scheduledLastPiece{-1};
@@ -95,9 +100,41 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
     if (!clientConnected()) return false;
     const int first = static_cast<int>(absoluteStart / pieceLength);
     const int last = static_cast<int>(absoluteEnd / pieceLength);
+    std::vector<int> demandedPieces;
+    demandedPieces.reserve(static_cast<size_t>(last - first + 1));
+    {
+        std::lock_guard<std::mutex> lock(state->schedulerMutex);
+        if (state->stopped.load()) return false;
+        for (int piece = first; piece <= last; ++piece) {
+            ++state->activePieceDemands[piece];
+            demandedPieces.push_back(piece);
+        }
+    }
+    // Every HTTP range owns one demand reference per piece. When MPV cancels a
+    // probe/read-ahead request, only deadlines with no remaining readers clear.
+    auto releaseDemand = [&]() {
+        std::lock_guard<std::mutex> lock(state->schedulerMutex);
+        for (const int piece : demandedPieces) {
+            auto found = state->activePieceDemands.find(piece);
+            if (found == state->activePieceDemands.end()) continue;
+            if (--found->second <= 0) {
+                state->activePieceDemands.erase(found);
+                if (!state->stopped.load() && !state->handle.have_piece(lt::piece_index_t(piece))) {
+                    state->handle.reset_piece_deadline(lt::piece_index_t(piece));
+                }
+            }
+        }
+        demandedPieces.clear();
+    };
+    struct DemandCleanup {
+        std::function<void()> cleanup;
+        ~DemandCleanup() { if (cleanup) cleanup(); }
+    } demandCleanup{releaseDemand};
+
     auto refreshUrgentRange = [&]() {
-        // All deadline and piece-priority mutations share the scheduler lock.
-        // HTTP workers may serve several disjoint MPV ranges concurrently.
+        // Keep the active read at the front of libtorrent's time-critical queue.
+        // Other HTTP workers may share these pieces; their demand references
+        // prevent one cancelled range from clearing another reader's deadlines.
         std::lock_guard<std::mutex> lock(state->schedulerMutex);
         if (state->stopped.load()) return;
         int offset = 0;
