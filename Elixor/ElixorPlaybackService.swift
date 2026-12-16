@@ -214,18 +214,13 @@ final class ElixorPlaybackService {
                     if qualityA != qualityB { return qualityA > qualityB }
                     return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
                 }
-            if earlyP2PTask == nil, let candidate = earlyP2PCandidates.first {
-                earlyP2PHash = candidate.infoHash
-                ElixorDiagnostics.shared.log(
-                    "P2P_EARLY_START hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) discovered_after=\(String(format: "%.2f", Date().timeIntervalSince(providerStartedAt)))"
-                )
+            if earlyP2PTask == nil, !earlyP2PCandidates.isEmpty {
+                let raceCandidates = Array(earlyP2PCandidates.prefix(5))
+                earlyP2PHash = raceCandidates.first?.infoHash
+                ElixorDiagnostics.shared.log("P2P_RACE_BEGIN candidates=\(raceCandidates.count) maxConcurrent=5")
                 earlyP2PTask = Task { @MainActor in
-                    let stream = await self.startP2PCandidate(candidate)
-                    if let stream {
-                        // Publish immediately when libtorrent has a playable
-                        // local URL; don't wait for slower provider searches.
-                        await onStream(stream)
-                    }
+                    let stream = await self.raceP2PCandidates(raceCandidates)
+                    if let stream { await onStream(stream) }
                     return stream
                 }
             }
@@ -327,18 +322,15 @@ final class ElixorPlaybackService {
             }
         }
 
-        // If the first swarm failed, try the remaining candidates sequentially.
-        // Never start multiple libtorrent sessions against the same cache root.
+        // If the early race found no viable swarm, try the next bounded group.
         if startedP2PHash == nil {
-            for candidate in p2pCandidates.prefix(10) where candidate.infoHash != earlyP2PHash {
-                if let stream = await startP2PCandidate(candidate) {
-                    if deliveredIDs.insert(stream.id).inserted {
-                        deliveredStreams.append(stream)
-                        await onStream(stream)
-                    }
-                    startedP2PHash = candidate.infoHash
-                    break
+            let fallbackCandidates = Array(p2pCandidates.filter { $0.infoHash != earlyP2PHash }.prefix(5))
+            if let stream = await raceP2PCandidates(fallbackCandidates) {
+                if deliveredIDs.insert(stream.id).inserted {
+                    deliveredStreams.append(stream)
+                    await onStream(stream)
                 }
+                startedP2PHash = stream.p2pInfoHash
             }
         }
 
@@ -379,6 +371,72 @@ final class ElixorPlaybackService {
         print("======================================")
 
         return sortedStreams
+    }
+
+    @MainActor
+    private func raceP2PCandidates(_ candidates: [ElixorTorrentCandidate]) async -> ElixorStreamCandidate? {
+        let ordered = Array(candidates.prefix(5))
+        guard !ordered.isEmpty else { return nil }
+        let sessions = ordered.map { _ in ElixorP2PPlaybackSession() }
+        var ready: [Int] = []
+        var firstReadyAt: Date?
+        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count)")
+
+        await withTaskGroup(of: Int.self) { group in
+            for (index, candidate) in ordered.enumerated() {
+                let session = sessions[index]
+                group.addTask { @MainActor in
+                    do {
+                        _ = try await session.start(infoHash: candidate.infoHash, displayName: candidate.streamName, fileIndex: candidate.fileIndex, sources: candidate.sources)
+                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_READY index=\(index) hash=\(candidate.infoHash.prefix(8))")
+                        return index
+                    } catch {
+                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_FAILED index=\(index) error=\(error.localizedDescription)")
+                        return -1
+                    }
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                return -2
+            }
+            while let result = await group.next() {
+                if result >= 0 {
+                    ready.append(result)
+                    if firstReadyAt == nil { firstReadyAt = Date() }
+                }
+                if result == -2 { break }
+            }
+            group.cancelAll()
+        }
+
+        guard let winnerIndex = ready.sorted(by: {
+            let l = qualityScore(ordered[$0].streamName), r = qualityScore(ordered[$1].streamName)
+            if l != r { return l > r }
+            return (ordered[$0].reportedSeeders ?? -1) > (ordered[$1].reportedSeeders ?? -1)
+        }).first else {
+            sessions.forEach { $0.stop() }
+            ElixorDiagnostics.shared.log("P2P_RACE_NO_WINNER candidates=\(ordered.count)")
+            return nil
+        }
+
+        ElixorP2PPlaybackSession.shared.adopt(sessions[winnerIndex])
+        for (index, session) in sessions.enumerated() where index != winnerIndex {
+            session.stop()
+            ElixorDiagnostics.shared.log("P2P_RACE_LOSER_CANCELLED index=\(index)")
+        }
+        let candidate = ordered[winnerIndex]
+        guard let url = ElixorP2PPlaybackSession.shared.activeURL else {
+            ElixorP2PPlaybackSession.shared.stop()
+            return nil
+        }
+        var stream = ElixorStreamCandidate(providerName: "P2P", streamName: candidate.streamName, url: url)
+        stream.p2pInfoHash = candidate.infoHash
+        stream.p2pFileIndex = candidate.fileIndex
+        stream.p2pSources = candidate.sources
+        stream.p2pReportedSeeders = candidate.reportedSeeders
+        ElixorDiagnostics.shared.log("P2P_RACE_WINNER hash=\(candidate.infoHash.prefix(8)) ready=\(ready.count)")
+        return stream
     }
 
     @MainActor
