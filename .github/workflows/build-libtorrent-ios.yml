@@ -1,0 +1,170 @@
+name: Build libtorrent for iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/p2p-libtorrent
+      - integration/current-ui-p2p
+    paths:
+      - ".github/workflows/build-libtorrent-ios.yml"
+      - "BuildSupport/libtorrent/**"
+
+permissions:
+  contents: read
+
+# Isolate this pipeline from other workflows so app builds cannot cancel it.
+concurrency:
+  group: libtorrent-framework-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-libtorrent:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Check out Elixor
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: brew install cmake ninja boost
+
+      - name: Report runner and toolchain
+        run: |
+          set -euo pipefail
+          echo "Runner: $(sw_vers -productVersion)"
+          xcodebuild -version
+          cmake --version
+          ninja --version
+          BOOST_PREFIX="$(brew --prefix boost)"
+          echo "Boost prefix: $BOOST_PREFIX"
+          test -d "$BOOST_PREFIX/include/boost"
+          echo "Boost headers: $BOOST_PREFIX/include/boost"
+
+      - name: Fetch pinned upstream libtorrent
+        run: |
+          set -euo pipefail
+          mkdir -p BuildSupport/libtorrent
+          # GitHub-hosted runners can occasionally lose DNS/network access to github.com.
+          # Retry the pinned upstream checkout instead of failing the entire framework build.
+          for attempt in 1 2 3 4 5; do
+            rm -rf BuildSupport/libtorrent/upstream
+            if git clone --depth 1 --branch v2.0.11 https://github.com/arvidn/libtorrent.git BuildSupport/libtorrent/upstream &&
+              git -C BuildSupport/libtorrent/upstream submodule update --init --depth 1 deps/try_signal; then
+              break
+            fi
+            rm -rf BuildSupport/libtorrent/upstream
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Unable to fetch libtorrent v2.0.11 and its required try_signal submodule after 5 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 15))
+            echo "Upstream or required submodule fetch failed; retrying in ${delay}s (attempt $((attempt + 1))/5)."
+            sleep "$delay"
+          done
+          test -f BuildSupport/libtorrent/upstream/CMakeLists.txt
+          test -f BuildSupport/libtorrent/upstream/deps/try_signal/try_signal.cpp
+
+      - name: Build iOS device and simulator static libraries
+        run: |
+          set -euo pipefail
+          SOURCE="$PWD/BuildSupport/libtorrent/upstream"
+          BOOST_PREFIX="$(brew --prefix boost)"
+          BOOST_INCLUDE="$BOOST_PREFIX/include"
+          BOOST_LIB="$BOOST_PREFIX/lib"
+
+          test -d "$BOOST_INCLUDE/boost"
+
+          build_slice() {
+            NAME="$1"
+            SDK="$2"
+            ARCHS="$3"
+            BUILD="$PWD/build-libtorrent-$NAME"
+            INSTALL="$PWD/install-libtorrent-$NAME"
+
+            cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+              -DCMAKE_SYSTEM_NAME=iOS \
+              -DCMAKE_OSX_SYSROOT="$SDK" \
+              -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+              -DCMAKE_CXX_STANDARD=17 \
+              -DCMAKE_INSTALL_PREFIX="$INSTALL" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBoost_ROOT="$BOOST_PREFIX" \
+              -DBoost_INCLUDE_DIR="$BOOST_INCLUDE" \
+              -DBoost_INCLUDE_DIRS="$BOOST_INCLUDE" \
+              -DBoost_LIBRARY_DIR_RELEASE="$BOOST_LIB" \
+              -DBoost_NO_BOOST_CMAKE=ON \
+              -DBUILD_SHARED_LIBS=OFF \
+              -Dbuild_tests=OFF \
+              -Dbuild_examples=OFF \
+              -Dbuild_tools=OFF \
+              -Dencryption=OFF
+
+            cmake --build "$BUILD" --config Release --parallel 3
+            cmake --install "$BUILD" --config Release
+            test -f "$INSTALL/lib/libtorrent-rasterbar.a"
+            test -d "$INSTALL/include/libtorrent"
+            test -f "$INSTALL/include/libtorrent/session.hpp"
+
+            # libtorrent's public headers include Boost headers. XCFramework
+            # consumers do not inherit Homebrew include paths, so ship the
+            # matching Boost headers alongside libtorrent in each slice.
+            mkdir -p "$INSTALL/include"
+            ditto "$BOOST_INCLUDE/boost" "$INSTALL/include/boost"
+            test -f "$INSTALL/include/boost/config.hpp"
+            echo "PASS: staged Boost headers for $NAME."
+          }
+
+          build_slice device iphoneos arm64
+          build_slice simulator iphonesimulator arm64
+
+      - name: Package and validate libtorrent XCFramework
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          xcodebuild -create-xcframework \
+            -library install-libtorrent-device/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-device/include \
+            -library install-libtorrent-simulator/lib/libtorrent-rasterbar.a \
+            -headers install-libtorrent-simulator/include \
+            -output artifacts/libtorrent-rasterbar.xcframework
+          plutil -lint artifacts/libtorrent-rasterbar.xcframework/Info.plist
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("artifacts/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+
+          libraries = info.get("AvailableLibraries", [])
+          assert libraries, "XCFramework contains no libraries"
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          found = set()
+
+          for item in libraries:
+              identifier = item["LibraryIdentifier"]
+              library = root / identifier / item["LibraryPath"]
+              assert library.is_file(), f"Missing library: {library}"
+              headers = root / identifier / item["HeadersPath"]
+              assert (headers / "boost/config.hpp").is_file(), f"Missing Boost headers in {identifier}"
+              assert (headers / "libtorrent/session.hpp").is_file(), f"Missing libtorrent headers in {identifier}: {headers / 'libtorrent/session.hpp'}"
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              print(f"{identifier}: {output.strip()}")
+              assert "arm64" in output, f"arm64 missing from {identifier}"
+              if identifier in required:
+                  found.add(identifier)
+
+          missing = required - found
+          assert not missing, f"Missing required platform slices: {sorted(missing)}"
+          print("Validated iOS device arm64 and iOS simulator arm64 slices.")
+          PY
+
+      - name: Upload native framework
+        uses: actions/upload-artifact@v4
+        with:
+          name: Elixor-libtorrent-ios-xcframework
+          path: artifacts/libtorrent-rasterbar.xcframework
+          retention-days: 30
