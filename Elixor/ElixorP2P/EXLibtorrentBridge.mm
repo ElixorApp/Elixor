@@ -376,21 +376,43 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 headers.assign(request, used);
                 const bool headOnly = headers.rfind("HEAD ", 0) == 0;
                 std::int64_t start = 0, end = fileSize - 1;
-                auto rangePos = headers.find("Range: bytes=");
-                if (rangePos == std::string::npos) rangePos = headers.find("range: bytes=");
+                const auto lowerHeaders = [&]() {
+                    std::string value = headers;
+                    std::transform(value.begin(), value.end(), value.begin(),
+                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    return value;
+                }();
+                const auto rangePos = lowerHeaders.find("range: bytes=");
                 if (rangePos != std::string::npos) {
-                    auto valueStart = headers.find("bytes=", rangePos) + 6;
-                    auto valueEnd = headers.find_first_of("\r\n", valueStart);
-                    std::string value = headers.substr(valueStart, valueEnd - valueStart);
-                    auto dash = value.find('-');
-                    if (dash != std::string::npos) {
-                        try {
-                            if (dash > 0) start = std::stoll(value.substr(0, dash));
+                    const auto valueStart = rangePos + std::strlen("range: bytes=");
+                    const auto valueEnd = headers.find_first_of("\r\n", valueStart);
+                    std::string value = headers.substr(valueStart,
+                        valueEnd == std::string::npos ? std::string::npos : valueEnd - valueStart);
+                    const auto dash = value.find('-');
+                    try {
+                        if (dash == std::string::npos) {
+                            start = 0;
+                            end = -1;
+                        } else if (dash == 0) {
+                            // RFC 7233 suffix range: bytes=-N means the final N bytes.
+                            const auto suffixLength = std::stoll(value.substr(1));
+                            if (suffixLength <= 0) {
+                                start = 0;
+                                end = -1;
+                            } else {
+                                start = std::max<std::int64_t>(0, fileSize - suffixLength);
+                                end = fileSize - 1;
+                            }
+                        } else {
+                            start = std::stoll(value.substr(0, dash));
                             if (dash + 1 < value.size()) end = std::stoll(value.substr(dash + 1));
-                        } catch (...) { start = 0; end = -1; }
+                        }
+                    } catch (...) {
+                        start = 0;
+                        end = -1;
                     }
                 }
-                if (start < 0 || end < start || start >= fileSize) {
+                if (fileSize <= 0 || start < 0 || end < start || start >= fileSize) {
                     const char *bad = "HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
                     sendAll(client, bad, std::strlen(bad)); return;
                 }
