@@ -319,7 +319,7 @@ struct ElixorPlayerView: View {
             signalPlaybackStartedIfNeeded(position: position)
             if position >= 0.25, !didLogStartupCompletion, let startupStartedAt {
                 didLogStartupCompletion = true
-                ElixorDiagnostics.shared.log("PLAYBACK_STARTUP_FIRST_PROGRESS elapsed=\(String(format: "%.1f", Date().timeIntervalSince(startupStartedAt)))s position=\(String(format: "%.2f", position))")
+                ElixorDiagnostics.shared.log("PLAYBACK_STARTUP_POSITION_PROGRESS elapsed=\(String(format: "%.1f", Date().timeIntervalSince(startupStartedAt)))s position=\(String(format: "%.2f", position))")
             }
             updateSkipSegmentVisibility(for: position)
             guard pendingResumePosition <= 15 || didApplyResumePosition else { return }
@@ -489,7 +489,7 @@ struct ElixorPlayerView: View {
     private func signalPlaybackStartedIfNeeded(position: Double) {
         guard position >= 0.25, !didSignalPlaybackStarted else { return }
         didSignalPlaybackStarted = true
-        ElixorDiagnostics.shared.log("NOW_PLAYING_DISMISSED reason=mpv_playback_progress position=\(String(format: "%.2f", position))")
+        ElixorDiagnostics.shared.log("NOW_PLAYING_DISMISSED reason=mpv_position_progress position=\(String(format: "%.2f", position))")
         onPlaybackStarted?()
     }
 
