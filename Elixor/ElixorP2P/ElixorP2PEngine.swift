@@ -251,7 +251,7 @@ private enum ElixorP2PCache {
 final class ElixorP2PPlaybackSession {
     static let shared = ElixorP2PPlaybackSession()
 
-    private let engine: ElixorP2PEngine
+    private var engine: ElixorP2PEngine
     private(set) var activeURL: URL?
     private var activeInfoHash: String?
     private var activeFileIndex: Int?
