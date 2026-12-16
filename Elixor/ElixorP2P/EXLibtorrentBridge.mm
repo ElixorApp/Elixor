@@ -178,7 +178,11 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
         }
         if (ready) return true;
         const auto waited = std::chrono::steady_clock::now() - waitStarted;
-        if (waited >= std::chrono::seconds(12)) {
+        // A sparse swarm can take longer than one short HTTP request window to
+        // deliver a sought-to piece. Closing at 12 seconds makes MPV see a
+        // truncated response, reconnect, and repeat the same wait. Keep the
+        // active range alive while libtorrent continues requesting its pieces.
+        if (waited >= std::chrono::seconds(45)) {
             const auto status = state->handle.status();
             const auto waitedMs = std::chrono::duration_cast<std::chrono::milliseconds>(waited).count();
             NSString *message = [NSString stringWithFormat:
@@ -352,7 +356,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 } readAheadCleanup{[state, client]() {
                     releaseReadAheadWindow(state, client);
                 }};
-                timeval timeout{15, 0};
+                timeval timeout{60, 0};
                 setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
                 setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
                 int noSigPipe = 1;
