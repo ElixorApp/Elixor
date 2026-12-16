@@ -75,7 +75,7 @@ enum ElixorP2PState: Equatable {
 @MainActor
 protocol ElixorP2PEngine: AnyObject {
     var state: ElixorP2PState { get }
-    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL
+    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?, timeout: TimeInterval) async throws -> URL
     func pause()
     func resume()
     func stop()
@@ -124,7 +124,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         ElixorP2PCache.cleanupAtProcessStart
     }
 
-    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
+    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?, timeout: TimeInterval) async throws -> URL {
         guard let magnetURL = magnet.magnetURI else { throw ElixorP2PError.invalidMagnet }
         await acquireStartupSlot()
         defer { releaseStartupSlot() }
@@ -153,7 +153,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
                     magnetURL.absoluteString,
                     savePath: root.path,
                     fileIndex: fileIndex ?? -1,
-                    timeout: 35
+                    timeout: timeout
                 )
             }.value
             guard activeHash == magnet.infoHash else { throw CancellationError() }
@@ -264,7 +264,8 @@ final class ElixorP2PPlaybackSession {
         infoHash: String,
         displayName: String,
         fileIndex: Int?,
-        sources: [String] = []
+        sources: [String] = [],
+        startupTimeout: TimeInterval = 35
     ) async throws -> URL {
         let descriptor = try ElixorMagnetDescriptor(
             infoHash: infoHash,
@@ -287,7 +288,7 @@ final class ElixorP2PPlaybackSession {
         }
 
         stop()
-        let url = try await engine.start(descriptor, fileIndex: fileIndex)
+        let url = try await engine.start(descriptor, fileIndex: fileIndex, timeout: startupTimeout)
         activeURL = url
         activeInfoHash = descriptor.infoHash
         activeFileIndex = normalizedFileIndex
@@ -322,7 +323,7 @@ final class ElixorP2PPlaybackSession {
 @MainActor
 final class UnavailableLibtorrentEngine: ElixorP2PEngine {
     private(set) var state: ElixorP2PState = .idle
-    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
+    func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?, timeout: TimeInterval) async throws -> URL {
         state = .failed(ElixorP2PError.engineUnavailable.localizedDescription)
         throw ElixorP2PError.engineUnavailable
     }
