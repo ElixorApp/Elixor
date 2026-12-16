@@ -118,9 +118,10 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         bridge.diagnosticHandler = { message in
             ElixorDiagnostics.shared.log(message)
         }
-        // A process may be terminated while a torrent is active. On the next
-        // launch no session can still own these files, so reclaim the cache.
-        ElixorP2PCache.removeAllInactive(except: nil)
+        // Run orphan cleanup once per process, not once per engine. Candidate
+        // probes use independent engines and must never delete one another's
+        // sparse torrent payloads while a startup race is in progress.
+        ElixorP2PCache.cleanupAtProcessStart
     }
 
     func start(_ magnet: ElixorMagnetDescriptor, fileIndex: Int?) async throws -> URL {
@@ -139,10 +140,8 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ElixorP2P", isDirectory: true)
             .appendingPathComponent(magnet.infoHash, isDirectory: true)
-        // Elixor runs one native torrent session at a time. Reclaim abandoned
-        // sessions before creating the next one so old sparse files cannot
-        // accumulate across repeated playback attempts.
-        ElixorP2PCache.removeAllInactive(except: nil)
+        // Each engine owns the cache directory for its info hash. Do not
+        // perform global cleanup here: other candidate probes may be active.
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         activeCacheRoot = root
 
@@ -204,6 +203,12 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
 /// All native torrent payloads are disposable cache data. Never touch app
 /// support, documents, downloads, viewing history, lists, or preferences here.
 private enum ElixorP2PCache {
+    // Static initialization runs once for this process. At that point no
+    // libtorrent session from a previous process can still own cached files.
+    // Keeping this out of NativeLibtorrentEngine.start() is essential when
+    // several independent candidates are probed concurrently.
+    static let cleanupAtProcessStart: Void = removeAllInactive(except: nil)
+
     static var root: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ElixorP2P", isDirectory: true)
