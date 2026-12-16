@@ -720,12 +720,21 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             }
             // A candidate can be filling an incomplete piece without yet
             // increasing contiguousReady. Treat real payload progress as life.
-            if (startupElapsed >= std::chrono::seconds(20) &&
-                contiguousReady < startupWindowPieces &&
-                readinessNow - lastDownloadProgressAt >= std::chrono::seconds(15)) {
+            // Fail over quickly when a swarm is not delivering the selected
+            // file's opening pieces. The previous 20s/15s gate could spend
+            // 35+ seconds on a one-peer candidate before the next source was tried.
+            // Keep the progress check (rather than peer count alone) so a slow but
+            // actively transferring peer is not rejected prematurely.
+            const auto noProgress = readinessNow - lastDownloadProgressAt;
+            const bool stalledStartup =
+                startupElapsed >= std::chrono::seconds(12) &&
+                noProgress >= std::chrono::seconds(8) &&
+                contiguousReady < startupWindowPieces;
+            if (stalledStartup) {
                 emitDiagnostic([NSString stringWithFormat:
-                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld downloaded=%lld peers=%d seeds=%d down=%dBps",
+                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps",
                     contiguousReady, startupWindowPieces, (long long)startupElapsed.count(),
+                    (long long)std::chrono::duration_cast<std::chrono::seconds>(noProgress).count(),
                     (long long)currentStatus.total_download,
                     currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate]);
                 if (error) *error = engineError(9,
