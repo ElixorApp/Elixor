@@ -379,8 +379,8 @@ final class ElixorPlaybackService {
         guard !ordered.isEmpty else { return nil }
         let sessions = ordered.map { _ in ElixorP2PPlaybackSession() }
         var ready: [Int] = []
-        var firstReadyAt: Date?
-        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count)")
+        var graceStarted = false
+        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\\(ordered.count)")
 
         await withTaskGroup(of: Int.self) { group in
             for (index, candidate) in ordered.enumerated() {
@@ -388,24 +388,40 @@ final class ElixorPlaybackService {
                 group.addTask { @MainActor in
                     do {
                         _ = try await session.start(infoHash: candidate.infoHash, displayName: candidate.streamName, fileIndex: candidate.fileIndex, sources: candidate.sources)
-                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_READY index=\(index) hash=\(candidate.infoHash.prefix(8))")
+                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_READY index=\\(index) hash=\\(candidate.infoHash.prefix(8))")
                         return index
                     } catch {
-                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_FAILED index=\(index) error=\(error.localizedDescription)")
+                        ElixorDiagnostics.shared.log("P2P_RACE_PROBE_FAILED index=\\(index) error=\\(error.localizedDescription)")
                         return -1
                     }
                 }
             }
+            // Hard cap the probe phase even if no candidate becomes ready.
             group.addTask {
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                try? await Task.sleep(nanoseconds: 18_000_000_000)
                 return -2
             }
+
             while let result = await group.next() {
                 if result >= 0 {
                     ready.append(result)
-                    if firstReadyAt == nil { firstReadyAt = Date() }
+                    if !graceStarted {
+                        graceStarted = true
+                        group.addTask {
+                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            return -3
+                        }
+                    }
                 }
-                if result == -2 { break }
+                if result == -2 || result == -3 {
+                    // Stop unfinished probes before leaving the task group;
+                    // otherwise structured concurrency would wait for their
+                    // full 35-second native startup timeout.
+                    for (index, session) in sessions.enumerated() where !ready.contains(index) {
+                        session.stop()
+                    }
+                    break
+                }
             }
             group.cancelAll()
         }
