@@ -537,6 +537,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     auto metadataReceivedAt = std::chrono::steady_clock::time_point{};
     auto lastDownloadProgressAt = std::chrono::steady_clock::time_point{};
     std::int64_t highestDownloadedBytes = 0;
+    auto lastContiguousProgressAt = std::chrono::steady_clock::time_point{};
+    int highestContiguousReady = 0;
     int lastLoggedContiguousReady = -1;
     auto lastReadinessLog = std::chrono::steady_clock::now() - std::chrono::seconds(5);
     state->diagnosticHandler = [self.diagnosticHandler copy];
@@ -578,6 +580,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
                 metadataReceivedAt = std::chrono::steady_clock::now();
+                lastContiguousProgressAt = metadataReceivedAt;
                 lastDownloadProgressAt = metadataReceivedAt;
             }
             const auto &files = metadata->files();
@@ -714,25 +717,30 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 highestDownloadedBytes = currentStatus.total_download;
                 lastDownloadProgressAt = readinessNow;
             }
-            // A candidate can be filling an incomplete piece without yet
-            // increasing contiguousReady. Treat real payload progress as life.
-            // Fail over quickly when a swarm is not delivering the selected
-            // file's opening pieces. The previous 20s/15s gate could spend
-            // 20+ seconds on a one-peer candidate before the next source was tried.
-            // Keep the progress check (rather than peer count alone) so a slow but
-            // actively transferring peer is not rejected prematurely.
-            const auto noProgress = readinessNow - lastDownloadProgressAt;
-            const bool stalledStartup =
-                startupElapsed >= std::chrono::seconds(8) &&
-                noProgress >= std::chrono::seconds(5) &&
-                contiguousReady < startupWindowPieces;
-            if (stalledStartup) {
+            // Payload arriving anywhere in the torrent is not useful startup
+            // progress. The old gate reset its timer when peers sent unrelated
+            // pieces, allowing 40+ MiB to arrive while the first required piece
+            // remained missing. Only contiguous pieces at the selected file's
+            // playback head count as progress.
+            if (contiguousReady > highestContiguousReady) {
+                highestContiguousReady = contiguousReady;
+                lastContiguousProgressAt = readinessNow;
+            }
+            const auto noContiguousProgress = readinessNow - lastContiguousProgressAt;
+            const bool startupWindowIncomplete = contiguousReady < startupWindowPieces;
+            const bool stalledStartup = startupWindowIncomplete &&
+                startupElapsed >= std::chrono::seconds(10) &&
+                noContiguousProgress >= std::chrono::seconds(8);
+            const bool startupHardLimit = startupWindowIncomplete &&
+                startupElapsed >= std::chrono::seconds(22);
+            if (stalledStartup || startupHardLimit) {
                 emitDiagnostic([NSString stringWithFormat:
-                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps",
+                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noContiguousProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps hardLimit=%d",
                     contiguousReady, startupWindowPieces, (long long)startupElapsed.count(),
-                    (long long)std::chrono::duration_cast<std::chrono::seconds>(noProgress).count(),
+                    (long long)std::chrono::duration_cast<std::chrono::seconds>(noContiguousProgress).count(),
                     (long long)currentStatus.total_download,
-                    currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate]);
+                    currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate,
+                    startupHardLimit ? 1 : 0]);
                 if (error) *error = engineError(9,
                     "Torrent peers stopped supplying sequential startup pieces; trying another source.");
                 return nil;

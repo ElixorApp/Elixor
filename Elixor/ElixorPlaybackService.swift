@@ -209,10 +209,10 @@ final class ElixorPlaybackService {
             let earlyP2PCandidates = uniqueBatchCandidates
                 .filter { !title.isTV || $0.fileIndex != nil }
                 .sorted {
-                    if $0.reportedSeeders != $1.reportedSeeders {
-                        return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
-                    }
-                    return qualityScore($0.streamName) > qualityScore($1.streamName)
+                    let qualityA = qualityScore($0.streamName)
+                    let qualityB = qualityScore($1.streamName)
+                    if qualityA != qualityB { return qualityA > qualityB }
+                    return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
                 }
             if earlyP2PTask == nil, let candidate = earlyP2PCandidates.first {
                 earlyP2PHash = candidate.infoHash
@@ -305,10 +305,10 @@ final class ElixorPlaybackService {
         let p2pCandidates = torrentCandidates
             .filter { !title.isTV || $0.fileIndex != nil }
             .sorted {
-                if $0.reportedSeeders != $1.reportedSeeders {
-                    return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
-                }
-                return qualityScore($0.streamName) > qualityScore($1.streamName)
+                let qualityA = qualityScore($0.streamName)
+                let qualityB = qualityScore($1.streamName)
+                if qualityA != qualityB { return qualityA > qualityB }
+                return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
             }
 
         ElixorDiagnostics.shared.log(
