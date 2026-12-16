@@ -166,6 +166,13 @@ struct ElixorStreamCandidate: Identifiable {
     var p2pSources: [String] = []
     var p2pReportedSeeders: Int? = nil
 
+    /// Placeholder magnet URLs identify an unverified torrent candidate; they are
+    /// never media URLs and must not be passed to MPV or download handlers.
+    var isPlayableSource: Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https", "file"].contains(scheme)
+    }
+
     var id: String {
         if let p2pInfoHash { return "P2P|" + p2pInfoHash.lowercased() + "|" + String(p2pFileIndex ?? -1) }
         return providerName + "|" + url.absoluteString

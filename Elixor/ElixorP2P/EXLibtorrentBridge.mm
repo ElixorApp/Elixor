@@ -698,10 +698,18 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                  lowerPath.rfind(".mov") == lowerPath.size() - 4);
 
             state->handle.set_sequential_download(false);
-            for (int offset = 0; offset < std::min(32, availablePieces); ++offset) {
+            // Keep startup urgency tightly bounded. A 32-piece priority window
+            // could mark up to 512 MiB urgent for 16 MiB-piece torrents even
+            // though readiness only requires the first verified piece.
+            const int startupPriorityPieces = std::min(2, availablePieces);
+            for (int offset = 0; offset < startupPriorityPieces; ++offset) {
                 state->handle.piece_priority(
                     lt::piece_index_t(firstPiece + offset), lt::download_priority_t{7});
             }
+            emitDiagnostic([NSString stringWithFormat:
+                @"P2P_STARTUP_PRIORITY_WINDOW first=%d count=%d maxBytes=%lld",
+                firstPiece, startupPriorityPieces,
+                (long long)startupPriorityPieces * pieceLength]);
             if (requiresTailMetadata && lastPiece > firstPiece + 7) {
                 state->handle.piece_priority(
                     lt::piece_index_t(lastPiece), lt::download_priority_t{7});

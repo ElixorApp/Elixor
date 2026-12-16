@@ -2958,20 +2958,26 @@ struct ElixorTitleDetailView: View {
             if !availableStreams.contains(where: { $0.id == stream.id }) {
                 availableStreams.append(stream)
             }
-            if !didSelectInitialStream {
+            if !didSelectInitialStream, stream.isPlayableSource {
                 didSelectInitialStream = true
                 streamURL = stream.url
                 showPlayer = true
+                ElixorDiagnostics.shared.log("EPISODE_INITIAL_SOURCE_ACCEPTED scheme=\(stream.url.scheme ?? "unknown") provider=\(stream.providerName)")
+            } else if !stream.isPlayableSource {
+                ElixorDiagnostics.shared.log("EPISODE_INITIAL_SOURCE_DEFERRED reason=unverified-p2p-placeholder hash=\(stream.p2pInfoHash?.prefix(8) ?? "none")")
             }
         }
 
         guard playbackRequestID == requestID else { return }
-        if streams.isEmpty && streamURL == nil {
-            ElixorDiagnostics.shared.log("EPISODE_STREAMS_EMPTY requested=\(episode.displayCode)")
+        if streamURL == nil {
+            let hasTorrentCandidates = streams.contains { $0.p2pInfoHash != nil }
+            ElixorDiagnostics.shared.log("EPISODE_NO_PLAYABLE_INITIAL_SOURCE requested=\(episode.displayCode) torrentCandidates=\(hasTorrentCandidates ? 1 : 0)")
             ElixorOrientation.set(.portrait)
             showPlayer = false
             playbackStartupDate = nil
-            playbackError = "No playable sources were found for \(episode.displayCode). Check your enabled providers."
+            playbackError = hasTorrentCandidates
+                ? "Torrent sources were found, but none became playable. Try another release or provider."
+                : "No playable sources were found for \(episode.displayCode). Check your enabled providers."
             playerDisplayTitle = nil
         }
     }
@@ -3031,16 +3037,22 @@ struct ElixorTitleDetailView: View {
                 availableStreams.append(stream)
             }
 
-            if streamURL == nil {
+            if streamURL == nil, stream.isPlayableSource {
                 streamURL = stream.url
                 showPlayer = true
+                ElixorDiagnostics.shared.log("MOVIE_INITIAL_SOURCE_ACCEPTED scheme=\(stream.url.scheme ?? "unknown") provider=\(stream.providerName)")
+            } else if !stream.isPlayableSource {
+                ElixorDiagnostics.shared.log("MOVIE_INITIAL_SOURCE_DEFERRED reason=unverified-p2p-placeholder hash=\(stream.p2pInfoHash?.prefix(8) ?? "none")")
             }
         }
 
-        if streams.isEmpty && streamURL == nil {
+        if streamURL == nil {
+            let hasTorrentCandidates = streams.contains { $0.p2pInfoHash != nil }
             ElixorOrientation.set(.portrait)
             showPlayer = false
-            playbackError = ElixorPlaybackError.noPlayableSources.localizedDescription
+            playbackError = hasTorrentCandidates
+                ? "Torrent sources were found, but none became playable. Try another release or provider."
+                : ElixorPlaybackError.noPlayableSources.localizedDescription
             playbackStartupDate = nil
         }
     }

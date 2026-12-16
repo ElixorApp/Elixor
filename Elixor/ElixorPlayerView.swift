@@ -37,6 +37,10 @@ struct ElixorPlayerView: View {
         guard let host = activeURL.host?.lowercased() else { return false }
         return host == "127.0.0.1" || host == "localhost"
     }
+    private var activeURLIsPlayable: Bool {
+        guard let scheme = activeURL.scheme?.lowercased() else { return false }
+        return ["http", "https", "file"].contains(scheme)
+    }
     @State private var attemptedSourceURLs: Set<String>
     @State private var waitingForAutomaticFallback = false
     @State private var automaticFallbackPendingLoad = false
@@ -141,8 +145,20 @@ struct ElixorPlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            MPVMetalSurface(url: url, controller: controller)
-                .ignoresSafeArea()
+            if activeURLIsPlayable {
+                MPVMetalSurface(url: url, controller: controller)
+                    .ignoresSafeArea()
+            } else {
+                VStack(spacing: 10) {
+                    ProgressView().tint(accent)
+                    Text("WAITING FOR A VERIFIED STREAM")
+                        .font(.system(size: 9, weight: .semibold))
+                        .tracking(1.8)
+                        .foregroundStyle(.white.opacity(0.68))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+            }
 
             Color.clear
                 .contentShape(Rectangle())

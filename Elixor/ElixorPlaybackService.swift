@@ -350,8 +350,10 @@ final class ElixorPlaybackService {
             stream.p2pReportedSeeders = candidate.reportedSeeders
             guard deliveredIDs.insert(stream.id).inserted else { continue }
             deliveredStreams.append(stream)
-            await onStream(stream)
-            ElixorDiagnostics.shared.log("P2P_CANDIDATE_UNVERIFIED hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) reportedSeeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") trackerHints=\(candidate.sources.filter { $0.lowercased().hasPrefix("tracker:") }.count)")
+            // Keep unverified candidates visible in the Sources list, but never
+            // publish them as the initial playback URL. The elixor-p2p scheme is
+            // an internal selection token, not a protocol MPV can open.
+            ElixorDiagnostics.shared.log("P2P_CANDIDATE_PLACEHOLDER hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) reportedSeeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") trackerHints=\(candidate.sources.filter { $0.lowercased().hasPrefix("tracker:") }.count)")
         }
 
         // MARK: Final Results
