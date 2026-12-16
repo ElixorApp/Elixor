@@ -228,13 +228,10 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
     if (pieceLength <= 0 || fileLastPiece < fileFirstPiece) return;
     const int first = std::max(fileFirstPiece,
         static_cast<int>(absoluteStart / pieceLength));
-    // Bound prefetch by bytes as well as piece count. This keeps large-piece
-    // torrents from silently reserving hundreds of MiB while still providing
-    // several pieces of runway on smaller-piece swarms.
-    // Keep up to 192 MiB of verified-piece runway, capped at 32 pieces.
-    // Large UHD pieces need more than the old 64 MiB / 8-piece window to
-    // absorb bitrate spikes and peer scheduling jitter without stalling MPV.
-    const int windowPieces = std::max(1, std::min(32, (192 * 1024 * 1024) / pieceLength));
+    // Keep the urgent window bounded. The old 32-piece window could mark
+    // 128 MiB of a 4 MiB-piece torrent as equally high priority, competing
+    // with the actual playhead after a seek. Eight pieces cap this at 32 MiB.
+    const int windowPieces = std::max(1, std::min(8, (32 * 1024 * 1024) / pieceLength));
     const int last = std::min(fileLastPiece, first + windowPieces - 1);
     std::vector<int> next;
     next.reserve(static_cast<size_t>(std::max(0, last - first + 1)));
@@ -294,7 +291,7 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
                    " peers=" + std::to_string(status.num_peers) +
                    " seeds=" + std::to_string(status.num_seeds) +
                    " downBps=" + std::to_string(status.download_rate) +
-                   " maxBytes=201326592");
+                   " maxBytes=33554432");
     }
 }
 
@@ -633,11 +630,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
-            // Use a bounded 32 MiB startup target instead of the previous 64 MiB
-            // gate. The HTTP bridge verifies every requested piece before serving it,
-            // and MPV's live range deadlines take over immediately after startup.
-            // Keep at least four opening pieces for a usable runway, while capping
-            // the count so small-piece torrents cannot create an excessive gate.
+            // Keep startup to one small verified runway (about 4 MiB), not the
+            // old 32 MiB prebuffer. The loopback HTTP server verifies each range
+            // on demand, and MPV's time-critical range deadlines take over once
+            // the file opens. Do not make a user download eight 4 MiB pieces first.
             if (pieceLength > 16 * 1024 * 1024) {
                 emitDiagnostic([NSString stringWithFormat:
                     @"P2P_CANDIDATE_REJECTED reason=piece-too-large pieceLength=%d maxPieceLength=%d",
@@ -646,9 +642,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     "This torrent uses pieces that are too large for reliable streaming.");
                 return nil;
             }
-            const int startupTargetBytes = 32 * 1024 * 1024;
+            const int startupTargetBytes = 4 * 1024 * 1024;
             const int requestedStartupPieces = std::max(
-                4, (startupTargetBytes + pieceLength - 1) / pieceLength);
+                1, (startupTargetBytes + pieceLength - 1) / pieceLength);
             const int startupWindowPieces = std::min(
                 availablePieces, std::min(64, requestedStartupPieces));
             NSString *mappingLog = [NSString stringWithFormat:
@@ -693,7 +689,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 startupDeadlinesApplied = true;
                 NSString *deadlineLog = [NSString stringWithFormat:
-                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d targetBytes=%d actualBytes=%lld minPieces=4 stepMs=%d",
+                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d targetBytes=%d actualBytes=%lld minPieces=1 stepMs=%d",
                     firstPiece, startupWindowPieces, startupTargetBytes,
                     (long long)startupWindowPieces * pieceLength, deadlineStepMs];
                 emitDiagnostic(deadlineLog);
@@ -722,13 +718,13 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             // increasing contiguousReady. Treat real payload progress as life.
             // Fail over quickly when a swarm is not delivering the selected
             // file's opening pieces. The previous 20s/15s gate could spend
-            // 35+ seconds on a one-peer candidate before the next source was tried.
+            // 20+ seconds on a one-peer candidate before the next source was tried.
             // Keep the progress check (rather than peer count alone) so a slow but
             // actively transferring peer is not rejected prematurely.
             const auto noProgress = readinessNow - lastDownloadProgressAt;
             const bool stalledStartup =
-                startupElapsed >= std::chrono::seconds(12) &&
-                noProgress >= std::chrono::seconds(8) &&
+                startupElapsed >= std::chrono::seconds(8) &&
+                noProgress >= std::chrono::seconds(5) &&
                 contiguousReady < startupWindowPieces;
             if (stalledStartup) {
                 emitDiagnostic([NSString stringWithFormat:

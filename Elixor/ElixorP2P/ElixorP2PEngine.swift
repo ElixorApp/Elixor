@@ -154,7 +154,7 @@ final class NativeLibtorrentEngine: ElixorP2PEngine {
                     magnetURL.absoluteString,
                     savePath: root.path,
                     fileIndex: fileIndex ?? -1,
-                    timeout: 75
+                    timeout: 35
                 )
             }.value
             guard activeHash == magnet.infoHash else { throw CancellationError() }
