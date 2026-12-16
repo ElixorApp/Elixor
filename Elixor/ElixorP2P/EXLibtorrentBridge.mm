@@ -232,10 +232,11 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
     if (pieceLength <= 0 || fileLastPiece < fileFirstPiece) return;
     const int first = std::max(fileFirstPiece,
         static_cast<int>(absoluteStart / pieceLength));
-    // Keep the urgent window bounded. The old 32-piece window could mark
-    // 128 MiB of a 4 MiB-piece torrent as equally high priority, competing
-    // with the actual playhead after a seek. Eight pieces cap this at 32 MiB.
-    const int windowPieces = std::max(1, std::min(8, (32 * 1024 * 1024) / pieceLength));
+    // Keep a useful but bounded runway ahead of the live playhead. A short
+    // eight-piece window repeatedly fell to one verified piece on 4 MiB-piece
+    // torrents; sixteen pieces provide up to 64 MiB without prioritizing the
+    // entire file or turning sparse storage into a sequential download.
+    const int windowPieces = std::max(1, std::min(16, (64 * 1024 * 1024) / pieceLength));
     const int last = std::min(fileLastPiece, first + windowPieces - 1);
     std::vector<int> next;
     next.reserve(static_cast<size_t>(std::max(0, last - first + 1)));
@@ -269,13 +270,12 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
             ++state->readAheadPieceDemands[piece];
             if (!state->handle.have_piece(lt::piece_index_t(piece))) {
                 state->handle.piece_priority(lt::piece_index_t(piece), lt::download_priority_t{7});
-                // Give future pieces staggered deadlines so libtorrent treats
-                // the runway as an ordered stream, not a flat set of equally
-                // urgent high-priority pieces. The active HTTP range can still
-                // override its current piece with an immediate deadline.
+                // Give future pieces staggered deadlines so the near edge
+                // stays ahead of distant look-ahead pieces. The active HTTP
+                // range can still override its current piece immediately.
                 const int windowOffset = piece - first;
                 state->handle.set_piece_deadline(
-                    lt::piece_index_t(piece), windowOffset * 750);
+                    lt::piece_index_t(piece), windowOffset * 1000);
             }
         }
         for (const int piece : next) {
@@ -295,7 +295,7 @@ void updateReadAheadWindow(const std::shared_ptr<EngineState> &state, int client
                    " peers=" + std::to_string(status.num_peers) +
                    " seeds=" + std::to_string(status.num_seeds) +
                    " downBps=" + std::to_string(status.download_rate) +
-                   " maxBytes=33554432");
+                   " maxBytes=67108864");
     }
 }
 
@@ -417,6 +417,23 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     sendAll(client, bad, std::strlen(bad)); return;
                 }
                 end = std::min(end, fileSize - 1);
+                // MPV can probe with an open-ended/full-file Range request
+                // (for example bytes=0-<file-size>). Treating that as one HTTP
+                // response makes a single client monopolize the worker and
+                // continually drag the scheduler toward a multi-gigabyte span.
+                // Return a valid bounded 206 response instead; MPV can request
+                // the next byte window when it actually needs it. This preserves
+                // HTTP Range semantics and prevents speculative full-file reads.
+                constexpr std::int64_t maxHTTPRangeBytes = 8 * 1024 * 1024;
+                const std::int64_t requestedEnd = end;
+                if (rangePos != std::string::npos && end - start + 1 > maxHTTPRangeBytes) {
+                    end = start + maxHTTPRangeBytes - 1;
+                    const std::string cappedEvent = "P2P_HTTP_RANGE_CAPPED requestedEnd=" +
+                        std::to_string(requestedEnd) + " servedEnd=" + std::to_string(end) +
+                        " maxBytes=" + std::to_string(maxHTTPRangeBytes);
+                    if (diagnostic) diagnostic(cappedEvent);
+                    NSLog(@"[ElixorP2P] %@", [NSString stringWithUTF8String:cappedEvent.c_str()]);
+                }
                 // Request the active playback edge plus a bounded look-ahead
                 // window before MPV waits for the requested bytes.
                 // The active HTTP range is the source of truth for time-critical
