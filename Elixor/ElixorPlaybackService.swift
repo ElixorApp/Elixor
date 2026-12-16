@@ -776,28 +776,42 @@ final class ElixorPlaybackService {
         return videoFiles.max { ($0.size ?? 0) < ($1.size ?? 0) }
     }
 
-    // MARK: - Playback-Aware Source Ranking
+    // MARK: - Source Quality Ranking
 
-    /// Rank for dependable playback on a phone, not maximum pixels on paper.
-    /// A 4K remux can be several times larger than a 1080p encode and commonly
-    /// has larger torrent pieces. That makes it a poor first P2P attempt on a
-    /// mobile connection even when its nominal resolution is higher. Keep UHD
-    /// candidates available in Sources, but try a compatible 1080p encode first.
-    /// Codec support remains part of the score; AV1 is penalized, not excluded.
+    /// Prefer the best advertised source quality instead of forcing 1080p.
+    /// This is a discovery-time quality score, not a claim about live swarm
+    /// health. Once a candidate is started, measured piece delivery and
+    /// playback-head progress must determine whether it is actually viable.
     private func qualityScore(_ value: String) -> Int {
         let name = value.lowercased()
 
         let resolutionScore: Int
-        if name.contains("1080") {
+        if name.contains("2160") || name.contains("4k") || name.contains("uhd") {
+            resolutionScore = 600
+        } else if name.contains("1080") {
             resolutionScore = 500
         } else if name.contains("720") {
             resolutionScore = 400
-        } else if name.contains("2160") || name.contains("4k") || name.contains("uhd") {
-            resolutionScore = 350
         } else if name.contains("480") {
             resolutionScore = 250
         } else {
             resolutionScore = 300
+        }
+
+        let sourceQualityAdjustment: Int
+        if name.contains("cam") || name.contains("hdcam") ||
+            name.contains("telesync") || name.contains("hdts") ||
+            name.contains("telecine") || name.contains("workprint") {
+            sourceQualityAdjustment = -500
+        } else if name.contains("blu-ray") || name.contains("bluray") ||
+                    name.contains("bdrip") || name.contains("brrip") ||
+                    name.contains("web-dl") || name.contains("webdl") {
+            sourceQualityAdjustment = 60
+        } else if name.contains("webrip") || name.contains("web rip") ||
+                    name.contains("hdtv") {
+            sourceQualityAdjustment = 35
+        } else {
+            sourceQualityAdjustment = 0
         }
 
         let codecAdjustment: Int
@@ -813,12 +827,13 @@ final class ElixorPlaybackService {
             codecAdjustment = 0
         }
 
-        // Remuxes and lossless Atmos releases are excellent archival sources,
-        // but are usually the least forgiving first choice for mobile P2P.
-        let streamingPenalty =
-            (name.contains("remux") ? 100 : 0) +
-            (name.contains("truehd") || name.contains("dts-hd") || name.contains("dts hd") ? 35 : 0)
+        // Prefer efficient encodes over enormous remuxes at equal source
+        // quality, but do not let this override a genuine resolution upgrade.
+        let sizePenalty =
+            (name.contains("remux") ? 45 : 0) +
+            (name.contains("truehd") || name.contains("dts-hd") ||
+             name.contains("dts hd") ? 20 : 0)
 
-        return resolutionScore + codecAdjustment - streamingPenalty
+        return resolutionScore + sourceQualityAdjustment + codecAdjustment - sizePenalty
     }
 }
