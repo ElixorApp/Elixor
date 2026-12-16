@@ -659,10 +659,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const int firstPiece = static_cast<int>(fileOffset / pieceLength);
             const int lastPiece = static_cast<int>((fileOffset + fileSize - 1) / pieceLength);
             const int availablePieces = lastPiece - firstPiece + 1;
-            // Keep startup to one small verified runway (about 4 MiB), not the
-            // old 32 MiB prebuffer. The loopback HTTP server verifies each range
-            // on demand, and MPV's time-critical range deadlines take over once
-            // the file opens. Do not make a user download eight 4 MiB pieces first.
+            // Open MPV after the first verified piece at the playback head.
+            // The loopback HTTP server verifies every subsequent range on demand
+            // and its time-critical deadlines pull the next bytes as MPV requests
+            // them. Requiring a multi-piece startup buffer delays first frame
+            // without guaranteeing that later seek/read ranges will be available.
             if (pieceLength > 16 * 1024 * 1024) {
                 emitDiagnostic([NSString stringWithFormat:
                     @"P2P_CANDIDATE_REJECTED reason=piece-too-large pieceLength=%d maxPieceLength=%d",
@@ -671,7 +672,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     "This torrent uses pieces that are too large for reliable streaming.");
                 return nil;
             }
-            const int startupTargetBytes = 4 * 1024 * 1024;
+            const int startupTargetBytes = 1 * 1024 * 1024;
             const int requestedStartupPieces = std::max(
                 1, (startupTargetBytes + pieceLength - 1) / pieceLength);
             const int startupWindowPieces = std::min(
@@ -718,7 +719,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 }
                 startupDeadlinesApplied = true;
                 NSString *deadlineLog = [NSString stringWithFormat:
-                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d targetBytes=%d actualBytes=%lld minPieces=1 stepMs=%d",
+                    @"P2P_STARTUP_DEADLINES_SET first=%d count=%d targetBytes=%d actualBytes=%lld readiness=first-verified-piece stepMs=%d",
                     firstPiece, startupWindowPieces, startupTargetBytes,
                     (long long)startupWindowPieces * pieceLength, deadlineStepMs];
                 emitDiagnostic(deadlineLog);
