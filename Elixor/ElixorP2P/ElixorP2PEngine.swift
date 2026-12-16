@@ -256,7 +256,7 @@ final class ElixorP2PPlaybackSession {
     private var activeInfoHash: String?
     private var activeFileIndex: Int?
 
-    private init() {
+    init() {
         engine = NativeLibtorrentEngine()
     }
 
@@ -293,6 +293,21 @@ final class ElixorP2PPlaybackSession {
         activeFileIndex = normalizedFileIndex
         ElixorDiagnostics.shared.log("P2P_PLAYBACK_READY hash=\(infoHash.prefix(8)) fileIndex=\(fileIndex.map(String.init) ?? "auto")")
         return url
+    }
+
+    func adopt(_ candidate: ElixorP2PPlaybackSession) {
+        guard candidate !== self, let url = candidate.activeURL,
+              let hash = candidate.activeInfoHash else { return }
+        stop()
+        engine = candidate.engine
+        activeURL = url
+        activeInfoHash = hash
+        activeFileIndex = candidate.activeFileIndex
+        candidate.engine = NativeLibtorrentEngine()
+        candidate.activeURL = nil
+        candidate.activeInfoHash = nil
+        candidate.activeFileIndex = nil
+        ElixorDiagnostics.shared.log("P2P_SESSION_ADOPTED hash=\(hash.prefix(8))")
     }
 
     func stop() {
