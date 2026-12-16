@@ -778,25 +778,26 @@ final class ElixorPlaybackService {
 
     // MARK: - Playback-Aware Source Ranking
 
-    /// Resolution still matters, but codec compatibility matters too.
-    /// AV1 hardware decoding is not available on every supported iPhone, so
-    /// an AV1 encode should not automatically outrank a slightly lower
-    /// resolution H.264 / HEVC source that VideoToolbox can decode efficiently.
-    /// AV1 is penalized, never excluded: software decoding remains a fallback.
+    /// Rank for dependable playback on a phone, not maximum pixels on paper.
+    /// A 4K remux can be several times larger than a 1080p encode and commonly
+    /// has larger torrent pieces. That makes it a poor first P2P attempt on a
+    /// mobile connection even when its nominal resolution is higher. Keep UHD
+    /// candidates available in Sources, but try a compatible 1080p encode first.
+    /// Codec support remains part of the score; AV1 is penalized, not excluded.
     private func qualityScore(_ value: String) -> Int {
         let name = value.lowercased()
 
         let resolutionScore: Int
-        if name.contains("2160") || name.contains("4k") {
+        if name.contains("1080") {
             resolutionScore = 500
-        } else if name.contains("1080") {
-            resolutionScore = 400
         } else if name.contains("720") {
-            resolutionScore = 300
+            resolutionScore = 400
+        } else if name.contains("2160") || name.contains("4k") || name.contains("uhd") {
+            resolutionScore = 350
         } else if name.contains("480") {
-            resolutionScore = 200
+            resolutionScore = 250
         } else {
-            resolutionScore = 100
+            resolutionScore = 300
         }
 
         let codecAdjustment: Int
@@ -812,6 +813,12 @@ final class ElixorPlaybackService {
             codecAdjustment = 0
         }
 
-        return resolutionScore + codecAdjustment
+        // Remuxes and lossless Atmos releases are excellent archival sources,
+        // but are usually the least forgiving first choice for mobile P2P.
+        let streamingPenalty =
+            (name.contains("remux") ? 100 : 0) +
+            (name.contains("truehd") || name.contains("dts-hd") || name.contains("dts hd") ? 35 : 0)
+
+        return resolutionScore + codecAdjustment - streamingPenalty
     }
 }
