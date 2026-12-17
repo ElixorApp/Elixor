@@ -591,7 +591,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
     }
 
     const auto deadline = std::chrono::steady_clock::now() +
-        std::chrono::seconds(static_cast<int>(std::max<NSTimeInterval>(10, timeout)));
+        std::chrono::seconds(static_cast<int>(std::max<NSTimeInterval>(3, timeout)));
     auto lastStatusLog = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     int selectedIndex = -1;
     std::string selectedRelativePath;
@@ -798,6 +798,32 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             }
             const auto noContiguousProgress = readinessNow - lastContiguousProgressAt;
             const bool startupWindowIncomplete = contiguousReady < startupWindowPieces;
+
+            // A connected swarm can still be useless for streaming when no peer
+            // owns the selected file's first piece. Detect that explicitly instead
+            // of spending the full probe timeout waiting for impossible progress.
+            std::vector<int> pieceAvailability;
+            state->handle.piece_availability(pieceAvailability);
+            const int firstPieceAvailability =
+                firstPiece >= 0 && firstPiece < static_cast<int>(pieceAvailability.size())
+                    ? pieceAvailability[static_cast<size_t>(firstPiece)] : -1;
+            if (startupWindowIncomplete &&
+                startupElapsed >= std::chrono::seconds(3) &&
+                currentStatus.num_peers > 0 &&
+                firstPieceAvailability == 0) {
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_STARTUP_PIECE_UNAVAILABLE piece=%d peers=%d availability=0 downloaded=%lld",
+                    firstPiece, currentStatus.num_peers, (long long)currentStatus.total_download]);
+                if (error) *error = engineError(11,
+                    "Connected peers do not have the selected file's opening piece; trying another source.");
+                return nil;
+            }
+            if (startupElapsed.count() == 0 || startupElapsed.count() % 2 == 0) {
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_STARTUP_PIECE_AVAILABILITY piece=%d peersWithPiece=%d peers=%d",
+                    firstPiece, firstPieceAvailability, currentStatus.num_peers]);
+            }
+
             const bool stalledStartup = startupWindowIncomplete &&
                 startupElapsed >= std::chrono::seconds(5) &&
                 noContiguousProgress >= std::chrono::seconds(4);

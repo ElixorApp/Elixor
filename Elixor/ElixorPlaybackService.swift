@@ -30,8 +30,8 @@ final class ElixorPlaybackService {
     private let readinessAttempts = 4
     // Probe a broader, ranked shortlist. Availability tests run two at a time
     // and fail quickly when the playback-head pieces are not arriving.
-    private let maximumAutomaticP2PAttempts = 20
-    private let p2pProbeTimeout: TimeInterval = 8
+    private let maximumAutomaticP2PAttempts = 8
+    private let p2pProbeTimeout: TimeInterval = 6
 
     // MARK: - Main Playback Search
 
@@ -298,14 +298,20 @@ final class ElixorPlaybackService {
                 let relevanceA = titleRelevanceScore($0.streamName, requestedTitle: title.displayTitle)
                 let relevanceB = titleRelevanceScore($1.streamName, requestedTitle: title.displayTitle)
                 if relevanceA != relevanceB { return relevanceA > relevanceB }
+                let seedersA = $0.reportedSeeders ?? -1
+                let seedersB = $1.reportedSeeders ?? -1
+                if seedersA != seedersB { return seedersA > seedersB }
                 let qualityA = qualityScore($0.streamName)
                 let qualityB = qualityScore($1.streamName)
-                if qualityA != qualityB { return qualityA > qualityB }
-                return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
+                return qualityA > qualityB
             }
-        let automaticCandidates = deduplicateReleaseFamilies(p2pCandidates)
+        // Do not collapse candidates into synthetic "release families": provider
+        // release strings contain inconsistent group/edition tokens, so the old
+        // normalizer treated virtually every hash as a different family anyway.
+        // Keep the complete ranked list for fallback and cap only the startup probes.
+        let automaticCandidates = p2pCandidates
         ElixorDiagnostics.shared.log(
-            "P2P_RANKING_COMPLETE discovered=\(p2pCandidates.count) families=\(automaticCandidates.count) shortlist=\(min(maximumAutomaticP2PAttempts, automaticCandidates.count))"
+            "P2P_RANKING_COMPLETE discovered=\(p2pCandidates.count) shortlist=\(min(maximumAutomaticP2PAttempts, automaticCandidates.count)) ordering=title-seeders-quality"
         )
 
         let ineligibleP2PCount = torrentCandidates.count - p2pCandidates.count
@@ -421,7 +427,7 @@ final class ElixorPlaybackService {
             }
             // Hard cap the probe phase even if no candidate becomes ready.
             group.addTask {
-                try? await Task.sleep(nanoseconds: 9_000_000_000)
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
                 return -2
             }
 
@@ -439,7 +445,7 @@ final class ElixorPlaybackService {
                 if result == -2 || result == -3 {
                     // Stop unfinished probes before leaving the task group;
                     // otherwise structured concurrency would wait for the
-                    // bounded 14-second native startup timeout.
+                    // bounded native startup timeout.
                     for (index, session) in sessions.enumerated() where !ready.contains(index) {
                         session.stop()
                     }
@@ -896,44 +902,6 @@ final class ElixorPlaybackService {
         var score = allTitleTokensMatched ? 1_500 : matchedCount > 0 ? 500 : 0
         if isCollection { score -= 2_000 }
         return score - unrelatedPenalty
-    }
-
-    /// Keep a maximum of two encodes per release family in the automatic
-    /// startup queue. The complete candidate list remains available to Sources.
-    /// This avoids spending every probe on the same release in different
-    /// resolutions while preserving a fallback encode if the best one is dead.
-    private func deduplicateReleaseFamilies(
-        _ candidates: [ElixorTorrentCandidate]
-    ) -> [ElixorTorrentCandidate] {
-        let technicalTokens: Set<String> = [
-            "2160p", "2160", "4k", "uhd", "1080p", "1080", "720p", "720",
-            "480p", "480", "x264", "x265", "h264", "h265", "hevc", "av1",
-            "bluray", "bdrip", "brrip", "webrip", "webdl", "web", "rip",
-            "hdr", "hdr10", "dv", "dolby", "vision", "remux", "proper",
-            "repack", "aac", "ac3", "eac3", "dts", "truehd", "atmos",
-            "10bit", "8bit", "yify", "rarbg"
-        ]
-        var familyCounts: [String: Int] = [:]
-        var result: [ElixorTorrentCandidate] = []
-        for candidate in candidates {
-            let tokens = candidate.streamName.lowercased()
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }
-            let familyTokens = tokens.filter {
-                !technicalTokens.contains($0) &&
-                !($0.count == 4 && Int($0) != nil)
-            }
-            let family = familyTokens.joined(separator: " ")
-            let key = family.count >= 8 ? family : candidate.infoHash
-            let count = familyCounts[key, default: 0]
-            guard count < 2 else { continue }
-            familyCounts[key] = count + 1
-            result.append(candidate)
-        }
-        ElixorDiagnostics.shared.log(
-            "P2P_RELEASE_FAMILIES input=\(candidates.count) retained=\(result.count) maxPerFamily=2"
-        )
-        return result
     }
 
     /// Prefer the best advertised source quality instead of forcing 1080p.
