@@ -242,7 +242,7 @@ final class StreamProviderService {
 
     // MARK: Saved Providers
 
-    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v3"
+    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v4"
 
     /// A small curated starter set. These are public Stremio manifests that
     /// return stream metadata/hashes; Elixor still resolves torrent hashes
@@ -273,6 +273,16 @@ final class StreamProviderService {
             id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1005")!,
             name: "Jackettio",
             manifestURL: "https://jackettio.elfhosted.com/manifest.json"
+        ),
+        StreamAddon(
+            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1006")!,
+            name: "Public Domain Movies",
+            manifestURL: "https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json"
+        ),
+        StreamAddon(
+            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1007")!,
+            name: "Internet Archive Movies & Shows",
+            manifestURL: "https://archive-addon.onrender.com/manifest.json"
         )
     ]
 
