@@ -351,7 +351,7 @@ final class ElixorPlaybackService {
         // starting their downloads. A user selection starts only that one
         // session, preserving the single-session cache and scheduler model.
         var publishedPlaceholderCount = 0
-        for candidate in p2pCandidates.prefix(10) where candidate.infoHash != startedP2PHash {
+        for candidate in p2pCandidates.prefix(50) where candidate.infoHash != startedP2PHash {
             guard let placeholderURL = URL(string: "elixor-p2p://\(candidate.infoHash)") else { continue }
             var stream = ElixorStreamCandidate(
                 providerName: "P2P · \(candidate.providerName)",
