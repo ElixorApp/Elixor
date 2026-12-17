@@ -739,7 +739,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             // Keep startup urgency tightly bounded. A 32-piece priority window
             // could mark up to 512 MiB urgent for 16 MiB-piece torrents even
             // though readiness only requires the first verified piece.
-            const int startupPriorityPieces = std::min(2, availablePieces);
+            const int startupPriorityPieces = startupWindowPieces;
             for (int offset = 0; offset < startupPriorityPieces; ++offset) {
                 state->handle.piece_priority(
                     lt::piece_index_t(firstPiece + offset), lt::download_priority_t{7});
@@ -789,10 +789,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 lastDownloadProgressAt = readinessNow;
             }
             // Payload arriving anywhere in the torrent is not useful startup
-            // progress. The old gate reset its timer when peers sent unrelated
-            // pieces, allowing 40+ MiB to arrive while the first required piece
-            // remained missing. Only contiguous pieces at the selected file's
-            // playback head count as progress.
+            // progress. Only verified contiguous pieces at the selected file's
+            // playback head count. Fast rejection here lets the Swift fallback
+            // queue move to the next ranked swarm instead of waiting 14 seconds.
             if (contiguousReady > highestContiguousReady) {
                 highestContiguousReady = contiguousReady;
                 lastContiguousProgressAt = readinessNow;
@@ -800,10 +799,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
             const auto noContiguousProgress = readinessNow - lastContiguousProgressAt;
             const bool startupWindowIncomplete = contiguousReady < startupWindowPieces;
             const bool stalledStartup = startupWindowIncomplete &&
-                startupElapsed >= std::chrono::seconds(10) &&
-                noContiguousProgress >= std::chrono::seconds(8);
+                startupElapsed >= std::chrono::seconds(5) &&
+                noContiguousProgress >= std::chrono::seconds(4);
             const bool startupHardLimit = startupWindowIncomplete &&
-                startupElapsed >= std::chrono::seconds(22);
+                startupElapsed >= std::chrono::seconds(9);
             if (stalledStartup || startupHardLimit) {
                 emitDiagnostic([NSString stringWithFormat:
                     @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noContiguousProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps hardLimit=%d",

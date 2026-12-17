@@ -28,9 +28,10 @@ final class ElixorPlaybackService {
 
     private let maximumCandidates = 15
     private let readinessAttempts = 4
-    // Keep native startup bounded while automatically moving past dead swarms.
-    // Two candidates are probed at a time; at most ten are attempted per search.
-    private let maximumAutomaticP2PAttempts = 10
+    // Probe a broader, ranked shortlist. Availability tests run two at a time
+    // and fail quickly when the playback-head pieces are not arriving.
+    private let maximumAutomaticP2PAttempts = 20
+    private let p2pProbeTimeout: TimeInterval = 8
 
     // MARK: - Main Playback Search
 
@@ -51,8 +52,6 @@ final class ElixorPlaybackService {
         var deferredTorrentCandidates: [ElixorTorrentCandidate] = []
         var earlyTorrentTask: Task<[ElixorStreamCandidate], Never>?
         var earlyTorrentCandidateCount = 0
-        var earlyP2PTask: Task<ElixorStreamCandidate?, Never>?
-        var earlyP2PAttemptedHashes = Set<String>()
 
         print("======================================")
         print("ELIXOR: Starting optimized playback search")
@@ -218,30 +217,9 @@ final class ElixorPlaybackService {
                 )
             }
 
-            // Start native P2P as soon as the first usable hash arrives. Provider
-            // discovery continues independently while libtorrent resolves metadata
-            // and waits for the selected file's first playable data.
-            let earlyP2PCandidates = uniqueBatchCandidates
-                .filter { !title.isTV || $0.fileIndex != nil }
-                .sorted {
-                    let relevanceA = titleRelevanceScore($0.streamName, requestedTitle: title.displayTitle)
-                    let relevanceB = titleRelevanceScore($1.streamName, requestedTitle: title.displayTitle)
-                    if relevanceA != relevanceB { return relevanceA > relevanceB }
-                    let qualityA = qualityScore($0.streamName)
-                    let qualityB = qualityScore($1.streamName)
-                    if qualityA != qualityB { return qualityA > qualityB }
-                    return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
-                }
-            if earlyP2PTask == nil, !earlyP2PCandidates.isEmpty {
-                let raceCandidates = Array(earlyP2PCandidates.prefix(2))
-                earlyP2PAttemptedHashes.formUnion(raceCandidates.map { $0.infoHash })
-                ElixorDiagnostics.shared.log("P2P_RACE_BEGIN candidates=\(raceCandidates.count) maxConcurrent=2 automaticAttemptCap=\(maximumAutomaticP2PAttempts)")
-                earlyP2PTask = Task { @MainActor in
-                    let stream = await self.raceP2PCandidates(raceCandidates)
-                    if let stream { await onStream(stream) }
-                    return stream
-                }
-            }
+            // Wait for all provider batches before choosing native P2P candidates.
+            // This prevents the first fast scraper's collection pack from winning
+            // before better exact-title results arrive from the other providers.
 
             // Don't wait for every slower scraper before starting TorBox cache
             // resolution. Kick off a small first wave as soon as the first
@@ -312,9 +290,8 @@ final class ElixorPlaybackService {
         }
 
         // MARK: Native P2P discovery
-        // The first candidate has already been started while provider discovery
-        // was still running. Collect its result now, then fall back through the
-        // remaining bounded candidates only if that early swarm was unavailable.
+        // Rank only after every provider has returned so a fast provider cannot
+        // lock startup onto a poor first-batch candidate.
         let p2pCandidates = torrentCandidates
             .filter { !title.isTV || $0.fileIndex != nil }
             .sorted {
@@ -326,6 +303,10 @@ final class ElixorPlaybackService {
                 if qualityA != qualityB { return qualityA > qualityB }
                 return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
             }
+        let automaticCandidates = deduplicateReleaseFamilies(p2pCandidates)
+        ElixorDiagnostics.shared.log(
+            "P2P_RANKING_COMPLETE discovered=\(p2pCandidates.count) families=\(automaticCandidates.count) shortlist=\(min(maximumAutomaticP2PAttempts, automaticCandidates.count))"
+        )
 
         let ineligibleP2PCount = torrentCandidates.count - p2pCandidates.count
         ElixorDiagnostics.shared.log(
@@ -333,62 +314,37 @@ final class ElixorPlaybackService {
         )
 
         var startedP2PHash: String?
-        if let earlyP2PTask {
-            let earlyStream = await earlyP2PTask.value
-            if let earlyStream {
-                if deliveredIDs.insert(earlyStream.id).inserted {
-                    deliveredStreams.append(earlyStream)
-                    await onStream(earlyStream)
+        let fallbackCandidates = Array(automaticCandidates.prefix(maximumAutomaticP2PAttempts))
+        if !fallbackCandidates.isEmpty {
+            for batchStart in stride(from: 0, to: fallbackCandidates.count, by: 2) {
+                let batchEnd = min(batchStart + 2, fallbackCandidates.count)
+                let batch = Array(fallbackCandidates[batchStart..<batchEnd])
+                let attemptStart = batchStart + 1
+                ElixorDiagnostics.shared.log(
+                    "P2P_AUTO_FALLBACK_BATCH startAttempt=\(attemptStart) count=\(batch.count) totalCap=\(maximumAutomaticP2PAttempts) timeout=\(Int(p2pProbeTimeout))s"
+                )
+
+                if let stream = await raceP2PCandidates(batch) {
+                    if deliveredIDs.insert(stream.id).inserted {
+                        deliveredStreams.append(stream)
+                        await onStream(stream)
+                    }
+                    startedP2PHash = stream.p2pInfoHash
+                    ElixorDiagnostics.shared.log(
+                        "P2P_AUTO_FALLBACK_WINNER hash=\(stream.p2pInfoHash?.prefix(8) ?? "unknown") attemptsThrough=\(attemptStart + batch.count - 1)"
+                    )
+                    break
                 }
-                startedP2PHash = earlyStream.p2pInfoHash
+                ElixorDiagnostics.shared.log(
+                    "P2P_AUTO_FALLBACK_BATCH_FAILED attempted=\(attemptStart + batch.count - 1) remaining=\(max(0, automaticCandidates.count - attemptStart - batch.count + 1))"
+                )
             }
         }
 
-        // Automatically advance through additional swarms when the early race
-        // cannot produce a verified startup window. Keep only two native sessions
-        // active at once and cap total attempts so a dead catalogue cannot stall
-        // playback indefinitely.
         if startedP2PHash == nil {
-            let remainingAttemptBudget = max(0, maximumAutomaticP2PAttempts - earlyP2PAttemptedHashes.count)
-            let fallbackCandidates = Array(
-                p2pCandidates
-                    .filter { !earlyP2PAttemptedHashes.contains($0.infoHash) }
-                    .prefix(remainingAttemptBudget)
+            ElixorDiagnostics.shared.log(
+                "P2P_AUTO_FALLBACK_EXHAUSTED attempted=\(fallbackCandidates.count) eligible=\(p2pCandidates.count) families=\(automaticCandidates.count)"
             )
-
-            if !fallbackCandidates.isEmpty {
-                for batchStart in stride(from: 0, to: fallbackCandidates.count, by: 2) {
-                    let batchEnd = min(batchStart + 2, fallbackCandidates.count)
-                    let batch = Array(fallbackCandidates[batchStart..<batchEnd])
-                    let attemptStart = earlyP2PAttemptedHashes.count + 1
-                    ElixorDiagnostics.shared.log(
-                        "P2P_AUTO_FALLBACK_BATCH startAttempt=\(attemptStart) count=\(batch.count) totalCap=\(maximumAutomaticP2PAttempts)"
-                    )
-
-                    if let stream = await raceP2PCandidates(batch) {
-                        if deliveredIDs.insert(stream.id).inserted {
-                            deliveredStreams.append(stream)
-                            await onStream(stream)
-                        }
-                        startedP2PHash = stream.p2pInfoHash
-                        ElixorDiagnostics.shared.log(
-                            "P2P_AUTO_FALLBACK_WINNER hash=\(stream.p2pInfoHash?.prefix(8) ?? "unknown")"
-                        )
-                        break
-                    }
-
-                    earlyP2PAttemptedHashes.formUnion(batch.map { $0.infoHash })
-                    ElixorDiagnostics.shared.log(
-                        "P2P_AUTO_FALLBACK_BATCH_FAILED attempted=\(earlyP2PAttemptedHashes.count) remaining=\(max(0, p2pCandidates.count - earlyP2PAttemptedHashes.count))"
-                    )
-                }
-            }
-
-            if startedP2PHash == nil {
-                ElixorDiagnostics.shared.log(
-                    "P2P_AUTO_FALLBACK_EXHAUSTED attempted=\(earlyP2PAttemptedHashes.count) eligible=\(p2pCandidates.count)"
-                )
-            }
         }
 
         // Expose the other discovered torrent releases in Sources without
@@ -447,14 +403,14 @@ final class ElixorPlaybackService {
         let sessions = ordered.map { _ in ElixorP2PPlaybackSession() }
         var ready: [Int] = []
         var graceStarted = false
-        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count) probeTimeout=14s maxConcurrent=2")
+        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count) probeTimeout=\(Int(p2pProbeTimeout))s maxConcurrent=2")
 
         await withTaskGroup(of: Int.self) { group in
             for (index, candidate) in ordered.enumerated() {
                 let session = sessions[index]
                 group.addTask { @MainActor in
                     do {
-                        _ = try await session.start(infoHash: candidate.infoHash, displayName: candidate.streamName, fileIndex: candidate.fileIndex, sources: candidate.sources, startupTimeout: 14)
+                        _ = try await session.start(infoHash: candidate.infoHash, displayName: candidate.streamName, fileIndex: candidate.fileIndex, sources: candidate.sources, startupTimeout: self.p2pProbeTimeout)
                         ElixorDiagnostics.shared.log("P2P_RACE_PROBE_READY index=\(index) hash=\(candidate.infoHash.prefix(8))")
                         return index
                     } catch {
@@ -465,7 +421,7 @@ final class ElixorPlaybackService {
             }
             // Hard cap the probe phase even if no candidate becomes ready.
             group.addTask {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                try? await Task.sleep(nanoseconds: 9_000_000_000)
                 return -2
             }
 
@@ -919,27 +875,65 @@ final class ElixorPlaybackService {
 
     // MARK: - Source Quality Ranking
 
-    /// Exact title relevance must outrank resolution. Without this, a 4K
-    /// franchise collection can beat a correctly named standalone movie.
+    /// Exact token matching avoids substring false positives and makes title
+    /// relevance more important than resolution or reported swarm size.
     private func titleRelevanceScore(_ candidate: String, requestedTitle: String) -> Int {
-        let normalizedCandidate = candidate.lowercased()
+        let candidateTokens = Set(candidate.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+            .filter { !$0.isEmpty })
         let requestedTokens = requestedTitle.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { $0.count > 2 }
 
         guard !requestedTokens.isEmpty else { return 0 }
-
-        let matchedCount = requestedTokens.filter { normalizedCandidate.contains($0) }.count
+        let matchedCount = requestedTokens.filter { candidateTokens.contains($0) }.count
         let allTitleTokensMatched = matchedCount == requestedTokens.count
-        let collectionTerms = ["collection", "complete", "complete pack", "franchise", "phase 1", "phase 2", "phase 3", "mcu"]
-        let isCollection = collectionTerms.contains { normalizedCandidate.contains($0) }
+        let collectionTerms: Set<String> = ["collection", "complete", "franchise", "pack", "mcu"]
+        let isCollection = !candidateTokens.isDisjoint(with: collectionTerms) ||
+            candidateTokens.contains("phase")
+        let unrelatedPenalty = matchedCount == 0 ? 250 : 0
 
-        var score = allTitleTokensMatched ? 1_000 : matchedCount > 0 ? 400 : 0
-        if isCollection { score -= 1_500 }
-        return score
+        var score = allTitleTokensMatched ? 1_500 : matchedCount > 0 ? 500 : 0
+        if isCollection { score -= 2_000 }
+        return score - unrelatedPenalty
+    }
+
+    /// Keep a maximum of two encodes per release family in the automatic
+    /// startup queue. The complete candidate list remains available to Sources.
+    /// This avoids spending every probe on the same release in different
+    /// resolutions while preserving a fallback encode if the best one is dead.
+    private func deduplicateReleaseFamilies(
+        _ candidates: [ElixorTorrentCandidate]
+    ) -> [ElixorTorrentCandidate] {
+        let technicalTokens: Set<String> = [
+            "2160p", "2160", "4k", "uhd", "1080p", "1080", "720p", "720",
+            "480p", "480", "x264", "x265", "h264", "h265", "hevc", "av1",
+            "bluray", "bdrip", "brrip", "webrip", "webdl", "web", "rip",
+            "hdr", "hdr10", "dv", "dolby", "vision", "remux", "proper",
+            "repack", "aac", "ac3", "eac3", "dts", "truehd", "atmos",
+            "10bit", "8bit", "yify", "rarbg"
+        ]
+        var familyCounts: [String: Int] = [:]
+        var result: [ElixorTorrentCandidate] = []
+        for candidate in candidates {
+            let tokens = candidate.streamName.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+            let familyTokens = tokens.filter {
+                !technicalTokens.contains($0) &&
+                !($0.count == 4 && Int($0) != nil)
+            }
+            let family = familyTokens.joined(separator: " ")
+            let key = family.count >= 8 ? family : candidate.infoHash
+            let count = familyCounts[key, default: 0]
+            guard count < 2 else { continue }
+            familyCounts[key] = count + 1
+            result.append(candidate)
+        }
+        ElixorDiagnostics.shared.log(
+            "P2P_RELEASE_FAMILIES input=\(candidates.count) retained=\(result.count) maxPerFamily=2"
+        )
+        return result
     }
 
     /// Prefer the best advertised source quality instead of forcing 1080p.
