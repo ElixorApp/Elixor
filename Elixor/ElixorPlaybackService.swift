@@ -396,12 +396,14 @@ final class ElixorPlaybackService {
 
     @MainActor
     private func raceP2PCandidates(_ candidates: [ElixorTorrentCandidate]) async -> ElixorStreamCandidate? {
-        let ordered = Array(candidates.prefix(5))
+        // Two probes preserve a small fallback chance without creating the teardown
+        // cost of five independent native sessions on the startup critical path.
+        let ordered = Array(candidates.prefix(2))
         guard !ordered.isEmpty else { return nil }
         let sessions = ordered.map { _ in ElixorP2PPlaybackSession() }
         var ready: [Int] = []
         var graceStarted = false
-        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count) probeTimeout=14s")
+        ElixorDiagnostics.shared.log("P2P_RACE_LAUNCH candidates=\(ordered.count) probeTimeout=14s maxConcurrent=2")
 
         await withTaskGroup(of: Int.self) { group in
             for (index, candidate) in ordered.enumerated() {
@@ -429,7 +431,7 @@ final class ElixorPlaybackService {
                     if !graceStarted {
                         graceStarted = true
                         group.addTask {
-                            try? await Task.sleep(nanoseconds: 1_250_000_000)
+                            try? await Task.sleep(nanoseconds: 300_000_000)
                             return -3
                         }
                     }
