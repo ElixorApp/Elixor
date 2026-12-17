@@ -203,6 +203,31 @@ final class ElixorPlaybackService {
                 .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
             torrentCandidates.append(contentsOf: uniqueBatchCandidates)
 
+            // Publish newly discovered P2P options immediately. This keeps the
+            // Sources panel live while other providers are still searching and
+            // while the selected source is already playing. These are discovery
+            // entries only: tapping one still performs the normal native P2P
+            // startup/verification path, so discovery never opens a competing
+            // libtorrent playback session.
+            for candidate in uniqueBatchCandidates {
+                guard let placeholderURL = URL(string: "elixor-p2p://\\(candidate.infoHash)") else { continue }
+                var stream = ElixorStreamCandidate(
+                    providerName: "P2P · \\(candidate.providerName)",
+                    streamName: candidate.streamName,
+                    url: placeholderURL
+                )
+                stream.p2pInfoHash = candidate.infoHash
+                stream.p2pFileIndex = candidate.fileIndex
+                stream.p2pSources = candidate.sources
+                stream.p2pReportedSeeders = candidate.reportedSeeders
+                guard deliveredIDs.insert(stream.id).inserted else { continue }
+                deliveredStreams.append(stream)
+                await onStream(stream)
+                ElixorDiagnostics.shared.log(
+                    "P2P_CANDIDATE_PUBLISHED hash=\\(candidate.infoHash.prefix(8)) provider=\\(candidate.providerName) state=discovered"
+                )
+            }
+
             // Start native P2P as soon as the first usable hash arrives. Provider
             // discovery continues independently while libtorrent resolves metadata
             // and waits for the selected file's first playable data.
