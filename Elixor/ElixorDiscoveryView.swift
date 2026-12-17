@@ -3063,6 +3063,19 @@ struct ElixorTitleDetailView: View {
             }
         }
 
+        // Merge completed discovery results after the progressive callback. This is
+        // where movie playback receives the unverified P2P source choices.
+        var mergedSourceIDs = Set(availableStreams.map(\.id))
+        var appendedPlaceholderCount = 0
+        for stream in streams where mergedSourceIDs.insert(stream.id).inserted {
+            availableStreams.append(stream)
+            if !stream.isPlayableSource {
+                appendedPlaceholderCount += 1
+                ElixorDiagnostics.shared.log("SOURCE_UI_PLACEHOLDER_APPENDED count=\(availableStreams.count) hash=\(stream.p2pInfoHash?.prefix(10) ?? "none") title=\(stream.streamName.prefix(100))")
+            }
+        }
+        ElixorDiagnostics.shared.log("SOURCE_UI_DISCOVERY_MERGED total=\(availableStreams.count) placeholdersAdded=\(appendedPlaceholderCount)")
+
         if streamURL == nil {
             let hasTorrentCandidates = streams.contains { $0.p2pInfoHash != nil }
             ElixorOrientation.set(.portrait)
