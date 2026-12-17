@@ -28,6 +28,9 @@ final class ElixorPlaybackService {
 
     private let maximumCandidates = 15
     private let readinessAttempts = 4
+    // Keep native startup bounded while automatically moving past dead swarms.
+    // Two candidates are probed at a time; at most ten are attempted per search.
+    private let maximumAutomaticP2PAttempts = 10
 
     // MARK: - Main Playback Search
 
@@ -49,7 +52,7 @@ final class ElixorPlaybackService {
         var earlyTorrentTask: Task<[ElixorStreamCandidate], Never>?
         var earlyTorrentCandidateCount = 0
         var earlyP2PTask: Task<ElixorStreamCandidate?, Never>?
-        var earlyP2PHash: String?
+        var earlyP2PAttemptedHashes = Set<String>()
 
         print("======================================")
         print("ELIXOR: Starting optimized playback search")
@@ -227,9 +230,9 @@ final class ElixorPlaybackService {
                     return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
                 }
             if earlyP2PTask == nil, !earlyP2PCandidates.isEmpty {
-                let raceCandidates = Array(earlyP2PCandidates.prefix(5))
-                earlyP2PHash = raceCandidates.first?.infoHash
-                ElixorDiagnostics.shared.log("P2P_RACE_BEGIN candidates=\(raceCandidates.count) maxConcurrent=5")
+                let raceCandidates = Array(earlyP2PCandidates.prefix(2))
+                earlyP2PAttemptedHashes.formUnion(raceCandidates.map { $0.infoHash })
+                ElixorDiagnostics.shared.log("P2P_RACE_BEGIN candidates=\(raceCandidates.count) maxConcurrent=2 automaticAttemptCap=\(maximumAutomaticP2PAttempts)")
                 earlyP2PTask = Task { @MainActor in
                     let stream = await self.raceP2PCandidates(raceCandidates)
                     if let stream { await onStream(stream) }
@@ -335,15 +338,50 @@ final class ElixorPlaybackService {
             }
         }
 
-        // If the early race found no viable swarm, try the next bounded group.
+        // Automatically advance through additional swarms when the early race
+        // cannot produce a verified startup window. Keep only two native sessions
+        // active at once and cap total attempts so a dead catalogue cannot stall
+        // playback indefinitely.
         if startedP2PHash == nil {
-            let fallbackCandidates = Array(p2pCandidates.filter { $0.infoHash != earlyP2PHash }.prefix(5))
-            if let stream = await raceP2PCandidates(fallbackCandidates) {
-                if deliveredIDs.insert(stream.id).inserted {
-                    deliveredStreams.append(stream)
-                    await onStream(stream)
+            let remainingAttemptBudget = max(0, maximumAutomaticP2PAttempts - earlyP2PAttemptedHashes.count)
+            let fallbackCandidates = Array(
+                p2pCandidates
+                    .filter { !earlyP2PAttemptedHashes.contains($0.infoHash) }
+                    .prefix(remainingAttemptBudget)
+            )
+
+            if !fallbackCandidates.isEmpty {
+                for batchStart in stride(from: 0, to: fallbackCandidates.count, by: 2) {
+                    let batchEnd = min(batchStart + 2, fallbackCandidates.count)
+                    let batch = Array(fallbackCandidates[batchStart..<batchEnd])
+                    let attemptStart = earlyP2PAttemptedHashes.count + 1
+                    ElixorDiagnostics.shared.log(
+                        "P2P_AUTO_FALLBACK_BATCH startAttempt=\(attemptStart) count=\(batch.count) totalCap=\(maximumAutomaticP2PAttempts)"
+                    )
+
+                    if let stream = await raceP2PCandidates(batch) {
+                        if deliveredIDs.insert(stream.id).inserted {
+                            deliveredStreams.append(stream)
+                            await onStream(stream)
+                        }
+                        startedP2PHash = stream.p2pInfoHash
+                        ElixorDiagnostics.shared.log(
+                            "P2P_AUTO_FALLBACK_WINNER hash=\(stream.p2pInfoHash?.prefix(8) ?? "unknown")"
+                        )
+                        break
+                    }
+
+                    earlyP2PAttemptedHashes.formUnion(batch.map { $0.infoHash })
+                    ElixorDiagnostics.shared.log(
+                        "P2P_AUTO_FALLBACK_BATCH_FAILED attempted=\(earlyP2PAttemptedHashes.count) remaining=\(max(0, p2pCandidates.count - earlyP2PAttemptedHashes.count))"
+                    )
                 }
-                startedP2PHash = stream.p2pInfoHash
+            }
+
+            if startedP2PHash == nil {
+                ElixorDiagnostics.shared.log(
+                    "P2P_AUTO_FALLBACK_EXHAUSTED attempted=\(earlyP2PAttemptedHashes.count) eligible=\(p2pCandidates.count)"
+                )
             }
         }
 
