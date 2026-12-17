@@ -242,7 +242,7 @@ final class StreamProviderService {
 
     // MARK: Saved Providers
 
-    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v4"
+    private let recommendedSourcesSeedKey = "com.elixor.streamAddons.recommendedSeeded.v5"
 
     /// A small curated starter set. These are public Stremio manifests that
     /// return stream metadata/hashes; Elixor still resolves torrent hashes
@@ -274,16 +274,6 @@ final class StreamProviderService {
             name: "Jackettio",
             manifestURL: "https://jackettio.elfhosted.com/manifest.json"
         ),
-        StreamAddon(
-            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1006")!,
-            name: "Public Domain Movies",
-            manifestURL: "https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json"
-        ),
-        StreamAddon(
-            id: UUID(uuidString: "D1C8A6B1-42D8-4D52-9B6B-0B1A7A2C1007")!,
-            name: "Internet Archive Movies & Shows",
-            manifestURL: "https://archive-addon.onrender.com/manifest.json"
-        )
     ]
 
     func getAddons() -> [StreamAddon] {
@@ -291,6 +281,19 @@ final class StreamProviderService {
         var addons = savedData.flatMap {
             try? JSONDecoder().decode([StreamAddon].self, from: $0)
         } ?? []
+
+        // Remove the two temporary public-domain add-ons from existing installs
+        // as well as from the bundled recommendations. Preserve the original
+        // five providers and any other user-added sources.
+        let removedManifestURLs: Set<String> = [
+            "https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json",
+            "https://archive-addon.onrender.com/manifest.json"
+        ]
+        let originalCount = addons.count
+        addons.removeAll { removedManifestURLs.contains($0.manifestURL) }
+        if addons.count != originalCount {
+            saveAddons(addons)
+        }
 
         // Seed once, preserving every source the user already configured.
         // The one-time marker also means a user can remove a bundled source
