@@ -224,6 +224,9 @@ final class ElixorPlaybackService {
             let earlyP2PCandidates = uniqueBatchCandidates
                 .filter { !title.isTV || $0.fileIndex != nil }
                 .sorted {
+                    let relevanceA = titleRelevanceScore($0.streamName, requestedTitle: title.displayTitle)
+                    let relevanceB = titleRelevanceScore($1.streamName, requestedTitle: title.displayTitle)
+                    if relevanceA != relevanceB { return relevanceA > relevanceB }
                     let qualityA = qualityScore($0.streamName)
                     let qualityB = qualityScore($1.streamName)
                     if qualityA != qualityB { return qualityA > qualityB }
@@ -315,6 +318,9 @@ final class ElixorPlaybackService {
         let p2pCandidates = torrentCandidates
             .filter { !title.isTV || $0.fileIndex != nil }
             .sorted {
+                let relevanceA = titleRelevanceScore($0.streamName, requestedTitle: title.displayTitle)
+                let relevanceB = titleRelevanceScore($1.streamName, requestedTitle: title.displayTitle)
+                if relevanceA != relevanceB { return relevanceA > relevanceB }
                 let qualityA = qualityScore($0.streamName)
                 let qualityB = qualityScore($1.streamName)
                 if qualityA != qualityB { return qualityA > qualityB }
@@ -912,6 +918,29 @@ final class ElixorPlaybackService {
     }
 
     // MARK: - Source Quality Ranking
+
+    /// Exact title relevance must outrank resolution. Without this, a 4K
+    /// franchise collection can beat a correctly named standalone movie.
+    private func titleRelevanceScore(_ candidate: String, requestedTitle: String) -> Int {
+        let normalizedCandidate = candidate.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let requestedTokens = requestedTitle.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 2 }
+
+        guard !requestedTokens.isEmpty else { return 0 }
+
+        let matchedCount = requestedTokens.filter { normalizedCandidate.contains($0) }.count
+        let allTitleTokensMatched = matchedCount == requestedTokens.count
+        let collectionTerms = ["collection", "complete", "complete pack", "franchise", "phase 1", "phase 2", "phase 3", "mcu"]
+        let isCollection = collectionTerms.contains { normalizedCandidate.contains($0) }
+
+        var score = allTitleTokensMatched ? 1_000 : matchedCount > 0 ? 400 : 0
+        if isCollection { score -= 1_500 }
+        return score
+    }
 
     /// Prefer the best advertised source quality instead of forcing 1080p.
     /// This is a discovery-time quality score, not a claim about live swarm
