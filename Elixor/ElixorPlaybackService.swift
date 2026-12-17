@@ -210,9 +210,9 @@ final class ElixorPlaybackService {
             // startup/verification path, so discovery never opens a competing
             // libtorrent playback session.
             for candidate in uniqueBatchCandidates {
-                guard let placeholderURL = URL(string: "elixor-p2p://\\(candidate.infoHash)") else { continue }
+                guard let placeholderURL = URL(string: "elixor-p2p://\(candidate.infoHash)") else { continue }
                 var stream = ElixorStreamCandidate(
-                    providerName: "P2P · \\(candidate.providerName)",
+                    providerName: "P2P · \(candidate.providerName)",
                     streamName: candidate.streamName,
                     url: placeholderURL
                 )
@@ -224,7 +224,7 @@ final class ElixorPlaybackService {
                 deliveredStreams.append(stream)
                 await onStream(stream)
                 ElixorDiagnostics.shared.log(
-                    "P2P_CANDIDATE_PUBLISHED hash=\\(candidate.infoHash.prefix(8)) provider=\\(candidate.providerName) state=discovered"
+                    "P2P_CANDIDATE_PUBLISHED hash=\(candidate.infoHash.prefix(8)) provider=\(candidate.providerName) state=discovered"
                 )
             }
 
