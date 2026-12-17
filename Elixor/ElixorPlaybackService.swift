@@ -198,10 +198,22 @@ final class ElixorPlaybackService {
                 )
             }
 
+            let duplicateHashCount = newCandidates.filter { processedHashes.contains($0.infoHash.lowercased()) }.count
             let uniqueBatchCandidates = newCandidates
                 .filter { processedHashes.insert($0.infoHash.lowercased()).inserted }
                 .sorted { qualityScore($0.streamName) > qualityScore($1.streamName) }
             torrentCandidates.append(contentsOf: uniqueBatchCandidates)
+            let batchDirectCount = directStreams.count
+            let batchPlaceholderCount = batch.filter { $0.1.isPlaceholderResult }.count
+            let batchHashlessCount = batch.filter { !$0.1.isPlaceholderResult && $0.1.normalizedInfoHash == nil && $0.1.directURL == nil }.count
+            ElixorDiagnostics.shared.log(
+                "SOURCE_DISCOVERY_BATCH index=\(providerBatchCount) raw=\(batch.count) direct=\(batchDirectCount) hashCandidates=\(newCandidates.count) uniqueHashes=\(uniqueBatchCandidates.count) duplicateHashes=\(duplicateHashCount) placeholders=\(batchPlaceholderCount) unusable=\(batchHashlessCount)"
+            )
+            for candidate in uniqueBatchCandidates {
+                ElixorDiagnostics.shared.log(
+                    "SOURCE_DISCOVERY_CANDIDATE hash=\(candidate.infoHash.prefix(10)) provider=\(candidate.providerName) fileIndex=\(candidate.fileIndex.map(String.init) ?? "none") seeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") title=\(candidate.streamName.prefix(100))"
+                )
+            }
 
             // Start native P2P as soon as the first usable hash arrives. Provider
             // discovery continues independently while libtorrent resolves metadata
@@ -306,8 +318,9 @@ final class ElixorPlaybackService {
                 return ($0.reportedSeeders ?? -1) > ($1.reportedSeeders ?? -1)
             }
 
+        let ineligibleP2PCount = torrentCandidates.count - p2pCandidates.count
         ElixorDiagnostics.shared.log(
-            "P2P_CANDIDATES_READY unique=\(torrentCandidates.count) eligible=\(p2pCandidates.count) debridSources=\(deliveredStreams.count)"
+            "P2P_CANDIDATES_READY unique=\(torrentCandidates.count) eligible=\(p2pCandidates.count) ineligible=\(ineligibleP2PCount) debridSources=\(deliveredStreams.count)"
         )
 
         var startedP2PHash: String?
@@ -337,6 +350,7 @@ final class ElixorPlaybackService {
         // Expose the other discovered torrent releases in Sources without
         // starting their downloads. A user selection starts only that one
         // session, preserving the single-session cache and scheduler model.
+        var publishedPlaceholderCount = 0
         for candidate in p2pCandidates.prefix(10) where candidate.infoHash != startedP2PHash {
             guard let placeholderURL = URL(string: "elixor-p2p://\(candidate.infoHash)") else { continue }
             var stream = ElixorStreamCandidate(
@@ -350,6 +364,7 @@ final class ElixorPlaybackService {
             stream.p2pReportedSeeders = candidate.reportedSeeders
             guard deliveredIDs.insert(stream.id).inserted else { continue }
             deliveredStreams.append(stream)
+            publishedPlaceholderCount += 1
             // Keep unverified candidates visible in the Sources list, but never
             // publish them as the initial playback URL. The elixor-p2p scheme is
             // an internal selection token, not a protocol MPV can open.
@@ -357,6 +372,10 @@ final class ElixorPlaybackService {
         }
 
         // MARK: Final Results
+
+        ElixorDiagnostics.shared.log(
+            "SOURCE_DISCOVERY_COMPLETE title=\(title.displayTitle) providerBatches=\(providerBatchCount) uniqueHashes=\(torrentCandidates.count) eligibleHashes=\(p2pCandidates.count) publishedP2PPlaceholders=\(publishedPlaceholderCount) deliveredTotal=\(deliveredStreams.count) playable=\(deliveredStreams.filter { $0.isPlayableSource }.count)"
+        )
 
         let sortedStreams = deliveredStreams.sorted {
             qualityScore($0.streamName) > qualityScore($1.streamName)
