@@ -3033,8 +3033,11 @@ struct ElixorTitleDetailView: View {
         let streams = await ElixorPlaybackService.shared.findStreams(
             for: currentTitle
         ) { stream in
-            if !availableStreams.contains(where: { $0.id == stream.id }) {
+            let alreadyPresent = availableStreams.contains(where: { $0.id == stream.id })
+            ElixorDiagnostics.shared.log("SOURCE_UI_RECEIVED provider=\(stream.providerName) playable=\(stream.isPlayableSource) duplicate=\(alreadyPresent) hash=\(stream.p2pInfoHash?.prefix(10) ?? "none") title=\(stream.streamName.prefix(100))")
+            if !alreadyPresent {
                 availableStreams.append(stream)
+                ElixorDiagnostics.shared.log("SOURCE_UI_APPENDED count=\(availableStreams.count) provider=\(stream.providerName) hash=\(stream.p2pInfoHash?.prefix(10) ?? "none")")
             }
 
             if streamURL == nil, stream.isPlayableSource {
