@@ -710,11 +710,14 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     "This torrent uses pieces that are too large for reliable streaming.");
                 return nil;
             }
-            const int startupTargetBytes = 1 * 1024 * 1024;
-            const int requestedStartupPieces = std::max(
-                1, (startupTargetBytes + pieceLength - 1) / pieceLength);
-            const int startupWindowPieces = std::min(
-                availablePieces, std::min(64, requestedStartupPieces));
+            // Startup readiness is intentionally one verified piece at the
+            // selected file's first byte. Requiring a 1 MiB window silently
+            // becomes a two-piece gate on common 512 KiB torrents; the second
+            // piece can be unavailable even while the first is streamable.
+            // MPV's verified HTTP range reader requests and verifies every
+            // subsequent piece on demand, so startup must not wait for it.
+            const int startupWindowPieces = std::min(availablePieces, 1);
+            const int startupTargetBytes = std::min(pieceLength, 1 * 1024 * 1024);
             NSString *mappingLog = [NSString stringWithFormat:
                 @"P2P_FILE_PIECE_MAP index=%d offset=%lld size=%lld pieceLength=%d firstPiece=%d lastPiece=%d totalPieces=%d",
                 selectedIndex, (long long)fileOffset, (long long)fileSize, pieceLength,
