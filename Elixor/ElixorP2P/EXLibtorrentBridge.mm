@@ -60,6 +60,9 @@ struct EngineState {
     void (^diagnosticHandler)(NSString *) = nil;
     int scheduledFirstPiece{-1};
     int scheduledLastPiece{-1};
+    // Small MPV byte-range probes (notably MP4 tail-index reads) are exact
+    // demand only. They must not create a competing forward read-ahead window.
+    std::atomic_int playbackAnchorPiece{-1};
     std::atomic_int httpListener{-1};
     std::thread httpThread;
 };
@@ -473,8 +476,26 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto absoluteEnd = torrentFileOffset + chunkEnd;
                     const int firstFilePiece = static_cast<int>(torrentFileOffset / pieceLength);
                     const int lastFilePiece = static_cast<int>((torrentFileOffset + fileSize - 1) / pieceLength);
-                    updateReadAheadWindow(state, client, absoluteStart, pieceLength,
-                                          firstFilePiece, lastFilePiece, diagnostic);
+                    // MPV issues tiny isolated reads for headers, index atoms and
+                    // stream inspection. Scheduling a 64 MiB runway from one of
+                    // those probes (especially a tail probe) competes with the
+                    // actual playback head. Exact range demand is still handled
+                    // below by waitForVerifiedRange; only substantive reads move
+                    // the adaptive forward window.
+                    constexpr std::int64_t minReadAheadTriggerBytes = 256 * 1024;
+                    if (length > minReadAheadTriggerBytes) {
+                        state->playbackAnchorPiece.store(static_cast<int>(absoluteStart / pieceLength));
+                        updateReadAheadWindow(state, client, absoluteStart, pieceLength,
+                                              firstFilePiece, lastFilePiece, diagnostic);
+                    } else if (diagnostic) {
+                        const int anchor = state->playbackAnchorPiece.load();
+                        if (anchor >= 0 && std::abs(static_cast<int>(absoluteStart / pieceLength) - anchor) > 2) {
+                            diagnostic("P2P_METADATA_PROBE_ISOLATED piece=" +
+                                       std::to_string(static_cast<int>(absoluteStart / pieceLength)) +
+                                       " playbackAnchor=" + std::to_string(anchor) +
+                                       " bytes=" + std::to_string(length));
+                        }
+                    }
                     const auto waitStarted = std::chrono::steady_clock::now();
                     if (!waitForVerifiedRange(state, absoluteStart, absoluteEnd, pieceLength, firstFilePiece, client)) { ok = false; break; }
                     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -727,10 +748,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 @"P2P_STARTUP_PRIORITY_WINDOW first=%d count=%d maxBytes=%lld",
                 firstPiece, startupPriorityPieces,
                 (long long)startupPriorityPieces * pieceLength]);
-            if (requiresTailMetadata && lastPiece > firstPiece + 7) {
-                state->handle.piece_priority(
-                    lt::piece_index_t(lastPiece), lt::download_priority_t{7});
-            }
+            // MPV's exact tail-index range is verified on demand. Do not let
+            // an eager tail priority compete with the initial playback window.
 
             // libtorrent's streaming deadlines make the opening pieces time-critical.
             // Piece priority alone is only a preference and can lose to other queued
@@ -798,8 +817,9 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 return nil;
             }
             const bool headReady = contiguousReady == startupWindowPieces;
-            const bool tailReady = !requiresTailMetadata ||
-                state->handle.have_piece(lt::piece_index_t(lastPiece));
+            // The HTTP range worker verifies MP4 tail metadata when MPV asks
+            // for it; waiting for it here delays player startup unnecessarily.
+            const bool tailReady = true;
             if (contiguousReady != lastLoggedContiguousReady ||
                 readinessNow - lastReadinessLog >= std::chrono::seconds(5)) {
                 emitDiagnostic([NSString stringWithFormat:
@@ -816,9 +836,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 for (int offset = 0; offset < std::min(32, availablePieces); ++offset) {
                     state->handle.piece_priority(
                         lt::piece_index_t(firstPiece + offset), lt::download_priority_t{4});
-                }
-                if (requiresTailMetadata) {
-                    state->handle.piece_priority(lt::piece_index_t(lastPiece), lt::download_priority_t{4});
                 }
                 NSLog(@"[ElixorP2P] STARTUP_WINDOW_READY first=%d pieces=%d tailRequired=%d",
                       firstPiece, startupWindowPieces, requiresTailMetadata ? 1 : 0);
