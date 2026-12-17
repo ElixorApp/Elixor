@@ -590,14 +590,8 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         _state = state;
     }
 
-    const auto startupBeganAt = std::chrono::steady_clock::now();
-    auto startupElapsedMs = [&]() -> long long {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - startupBeganAt).count();
-    };
-    const auto deadline = startupBeganAt +
+    const auto deadline = std::chrono::steady_clock::now() +
         std::chrono::seconds(static_cast<int>(std::max<NSTimeInterval>(10, timeout)));
-    emitP2PDiagnostic(state, @"P2P_STARTUP_PHASE phase=magnet-accepted elapsedMs=0");
     auto lastStatusLog = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     int selectedIndex = -1;
     std::string selectedRelativePath;
@@ -646,7 +640,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         auto metadata = state->handle.torrent_file();
         if (metadata) {
             if (!metadataLogged) {
-                emitDiagnostic([NSString stringWithFormat:@"P2P_STARTUP_PHASE phase=metadata-received elapsedMs=%lld", startupElapsedMs()]);
                 emitDiagnostic(@"P2P_METADATA_RECEIVED");
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
@@ -687,7 +680,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 NSString *selectedName = [NSString stringWithUTF8String:selectedRelativePath.c_str()] ?: @"unknown";
                 NSString *selectionLog = [NSString stringWithFormat:@"P2P_FILE_SELECTED index=%d name=%@ bytes=%lld", selectedIndex, selectedName, (long long)files.file_size(lt::file_index_t(selectedIndex))];
                 emitDiagnostic(selectionLog);
-                emitDiagnostic([NSString stringWithFormat:@"P2P_STARTUP_PHASE phase=file-selected elapsedMs=%lld", startupElapsedMs()]);
                 NSLog(@"[ElixorP2P] %@", selectionLog);
             }
 
@@ -838,7 +830,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 lastReadinessLog = readinessNow;
             }
             if (headReady && tailReady) {
-                emitDiagnostic([NSString stringWithFormat:@"P2P_STARTUP_PHASE phase=first-piece-verified elapsedMs=%lld", startupElapsedMs()]);
                 emitDiagnostic(@"P2P_STARTUP_WINDOW_READY");
                 // Startup priorities are temporary. Once MPV takes over, its
                 // live range readers own the high-priority sliding window.
@@ -872,7 +863,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 if (startVerifiedHTTPServer(state, fullPath, fileOffset, fileSize, pieceLength,
                                             metadata->num_pieces(), &httpPort, httpDiagnostic) >= 0) {
                     NSString *streamURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/stream", httpPort];
-                    emitDiagnostic([NSString stringWithFormat:@"P2P_STARTUP_PHASE phase=verified-http-ready elapsedMs=%lld", startupElapsedMs()]);
                     emitDiagnostic([NSString stringWithFormat:@"P2P_VERIFIED_HTTP_READY port=%d bytes=%lld", httpPort, (long long)fileSize]);
                     NSLog(@"[ElixorP2P] VERIFIED_HTTP_READY %@", streamURL);
                     return streamURL;
@@ -881,7 +871,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 return nil;
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
     const lt::torrent_status finalStatus = state->handle.status();
