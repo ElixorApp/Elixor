@@ -1889,31 +1889,44 @@ private struct ElixorNowPlayingView: View {
     let title: String
     let backdropURL: URL?
     let statusText: String
+    let streams: [ElixorStreamCandidate]
+    let isConnecting: Bool
     let onSkip: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasRevealed = false
     @State private var titleRuleRevealed = false
-        
+
     private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
     private let ivory = Color(red: 0.96, green: 0.94, blue: 0.88)
+
+    private var providerCount: Int {
+        Set(streams.map { $0.providerName }.filter { !$0.isEmpty }).count
+    }
+
+    private var activeStage: Int {
+        if isConnecting { return 2 }
+        return streams.isEmpty ? 0 : 1
+    }
+
+    private let stages: [(String, String)] = [
+        ("SEARCH", "magnifyingglass"),
+        ("SELECT", "square.stack.3d.up"),
+        ("CONNECT", "link"),
+        ("PLAY", "play.fill")
+    ]
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Color.black
-
                 if let backdropURL {
                     AsyncImage(url: backdropURL) { phase in
                         if let image = phase.image {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .scaleEffect(hasRevealed || reduceMotion ? 1.0 : 1.055)
-                                .overlay(Color.black.opacity(0.48))
+                            image.resizable().scaledToFill()
+                                .scaleEffect(hasRevealed || reduceMotion ? 1.0 : 1.045)
+                                .overlay(Color.black.opacity(0.50))
                                 .transition(.opacity)
-                                .opacity(1)
-                                .animation(.easeInOut(duration: 0.5), value: phase.image != nil)
                         } else {
                             Color.black
                         }
@@ -1924,86 +1937,141 @@ private struct ElixorNowPlayingView: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.58), location: 0),
-                        .init(color: .black.opacity(0.12), location: 0.42),
-                        .init(color: .black.opacity(0.42), location: 0.72),
-                        .init(color: .black.opacity(0.88), location: 1)
+                        .init(color: .black.opacity(0.68), location: 0),
+                        .init(color: .black.opacity(0.24), location: 0.46),
+                        .init(color: .black.opacity(0.86), location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .center, spacing: 9) {
+                    HStack {
                         Image("ElixorWordmark")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 142, height: 34)
+                            .resizable().scaledToFit()
+                            .frame(width: 140, height: 34)
                             .blendMode(.screen)
                             .accessibilityLabel("Elixor")
                         Spacer()
                         Button(action: onSkip) {
-                            Text("SKIP")
-                                .font(.system(size: 9, weight: .semibold))
-                                .tracking(1.5)
-                                .foregroundStyle(ivory.opacity(0.76))
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 9)
-                                .background(.black.opacity(0.24), in: Capsule())
-                                .overlay(Capsule().stroke(.white.opacity(0.20), lineWidth: 0.7))
+                            HStack(spacing: 7) {
+                                Text("SKIP")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .tracking(1.5)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(ivory)
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .background(.black.opacity(0.28), in: Capsule())
+                            .overlay(Capsule().stroke(gold.opacity(0.62), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Skip animation")
+                        .accessibilityLabel("Skip opening screen")
                     }
-                    .padding(.top, max(geometry.safeAreaInsets.top + 14, 30))
+                    .padding(.top, max(geometry.safeAreaInsets.top + 14, 28))
 
-                    Spacer()
+                    Spacer(minLength: 10)
 
-                    VStack(alignment: .leading, spacing: 13) {
-                        Text("NOW PLAYING")
-                            .font(.system(size: 9, weight: .semibold))
-                            .tracking(3.1)
-                            .foregroundStyle(gold)
-                            .opacity(hasRevealed || reduceMotion ? 1 : 0)
+                    HStack(alignment: .center, spacing: 38) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            Text("NOW PLAYING")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(3.2)
+                                .foregroundStyle(gold)
 
-                        Rectangle()
-                            .fill(gold.opacity(0.9))
-                            .frame(width: titleRuleRevealed || reduceMotion ? 54 : 0, height: 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Rectangle()
+                                .fill(gold.opacity(0.95))
+                                .frame(width: titleRuleRevealed || reduceMotion ? 58 : 0, height: 1)
 
-                        Text(title)
-                            .font(.system(size: 34, weight: .regular, design: .serif))
-                            .foregroundStyle(ivory)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.72)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .opacity(hasRevealed || reduceMotion ? 1 : 0)
-                            .offset(y: hasRevealed || reduceMotion ? 0 : 12)
+                            Text(title)
+                                .font(.system(size: 39, weight: .regular, design: .serif))
+                                .foregroundStyle(ivory)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.68)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .opacity(hasRevealed || reduceMotion ? 1 : 0)
+                                .offset(y: hasRevealed || reduceMotion ? 0 : 10)
 
-                        HStack(spacing: 9) {
-                            Circle()
-                                .fill(gold)
-                                .frame(width: 5, height: 5)
-                                .shadow(color: gold.opacity(0.65), radius: 5)
-                            Text(statusText)
-                                .font(.system(size: 10, weight: .medium))
-                                .tracking(0.8)
-                                .foregroundStyle(ivory.opacity(0.72))
-                                .contentTransition(.opacity)
+                            HStack(spacing: 8) {
+                                Circle().fill(gold).frame(width: 6, height: 6)
+                                    .shadow(color: gold.opacity(0.7), radius: 5)
+                                Text(statusText)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .tracking(0.5)
+                                    .foregroundStyle(ivory.opacity(0.84))
+                                    .contentTransition(.opacity)
+                            }
+                            .padding(.top, 3)
                         }
-                        .opacity(hasRevealed || reduceMotion ? 1 : 0)
-                        .padding(.top, 2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 54)
-                    // Keep the Now Playing title inside the central safe column.
-                    // This view intentionally ignores the system safe area for its
-                    // full-screen artwork, so GeometryReader insets can be zero in
-                    // landscape even when the Dynamic Island occupies the edge.
-                    .padding(.horizontal, 110)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer(minLength: max(geometry.safeAreaInsets.bottom + 18, 34))
+                        VStack(spacing: 17) {
+                            HStack(spacing: 0) {
+                                ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
+                                    VStack(spacing: 7) {
+                                        ZStack {
+                                            Circle().fill(index == activeStage ? gold.opacity(0.16) : .black.opacity(0.30))
+                                            Circle().stroke(
+                                                index <= activeStage ? gold : .white.opacity(0.28),
+                                                lineWidth: index == activeStage ? 2 : 1
+                                            )
+                                            Image(systemName: stage.1)
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundStyle(index <= activeStage ? gold : ivory.opacity(0.52))
+                                        }
+                                        .frame(width: 36, height: 36)
+
+                                        Text(stage.0)
+                                            .font(.system(size: 8, weight: .bold))
+                                            .tracking(1.0)
+                                            .foregroundStyle(index == activeStage ? gold : ivory.opacity(0.58))
+                                    }
+                                    .frame(maxWidth: .infinity)
+
+                                    if index < stages.count - 1 {
+                                        Rectangle()
+                                            .fill(index < activeStage ? gold.opacity(0.85) : .white.opacity(0.22))
+                                            .frame(height: 1)
+                                            .frame(maxWidth: 22)
+                                            .offset(y: -11)
+                                    }
+                                }
+                            }
+
+                            HStack {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(isConnecting ? "CONNECTING TO SOURCE" : (streams.isEmpty ? "DISCOVERING SOURCES" : "SOURCES DISCOVERED"))
+                                        .font(.system(size: 9, weight: .bold))
+                                        .tracking(1.1)
+                                        .foregroundStyle(gold)
+                                    Text(providerCount > 0 ? "\(providerCount) providers responding" : "Checking enabled providers")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(ivory.opacity(0.72))
+                                }
+                                Spacer(minLength: 8)
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("SOURCES")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .tracking(1.0)
+                                        .foregroundStyle(ivory.opacity(0.55))
+                                    Text("\(streams.count)")
+                                        .font(.system(size: 25, weight: .semibold, design: .serif))
+                                        .foregroundStyle(gold)
+                                        .contentTransition(.numericText())
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(.black.opacity(0.44), in: RoundedRectangle(cornerRadius: 13))
+                            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.15), lineWidth: 1))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .padding(.horizontal, max(geometry.size.width * 0.065, 38))
+
+                    Spacer(minLength: max(geometry.safeAreaInsets.bottom + 18, 30))
                 }
                 .padding(.leading, max(geometry.safeAreaInsets.leading, 27) + 14)
                 .padding(.trailing, max(geometry.safeAreaInsets.trailing, 27) + 14)
@@ -2017,12 +2085,8 @@ private struct ElixorNowPlayingView: View {
                     hasRevealed = true
                     titleRuleRevealed = true
                 } else {
-                    withAnimation(.easeOut(duration: 1.15)) {
-                        hasRevealed = true
-                    }
-                    withAnimation(.easeOut(duration: 0.7).delay(0.28)) {
-                        titleRuleRevealed = true
-                    }
+                    withAnimation(.easeOut(duration: 1.0)) { hasRevealed = true }
+                    withAnimation(.easeOut(duration: 0.7).delay(0.25)) { titleRuleRevealed = true }
                 }
             }
         }
@@ -2030,7 +2094,6 @@ private struct ElixorNowPlayingView: View {
         .accessibilityElement(children: .contain)
     }
 }
-
 
 // Presents the Now Playing opening immediately, then hands off to the MPV player.
 struct ElixorPlaybackLaunchView: View {
@@ -2081,6 +2144,8 @@ struct ElixorPlaybackLaunchView: View {
                     title: title,
                     backdropURL: historyTitle?.backdropURL ?? openingArtworkURL,
                     statusText: url == nil ? "Finding your stream" : "Connecting to your stream",
+                    streams: streams,
+                    isConnecting: url != nil,
                     onSkip: { finishOpening(force: true) }
                 )
                 .transition(.opacity)
