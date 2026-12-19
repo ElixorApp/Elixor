@@ -590,8 +590,12 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         _state = state;
     }
 
-    const auto deadline = std::chrono::steady_clock::now() +
-        std::chrono::seconds(static_cast<int>(std::max<NSTimeInterval>(3, timeout)));
+    // Metadata and first-piece verification are separate startup phases.
+    const auto startupStartedAt = std::chrono::steady_clock::now();
+    const auto metadataDeadline = startupStartedAt +
+        std::chrono::seconds(std::min(15, static_cast<int>(std::max<NSTimeInterval>(3, timeout))));
+    auto startupDeadline = metadataDeadline;
+    bool startupDeadlineSet = false;
     auto lastStatusLog = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     int selectedIndex = -1;
     std::string selectedRelativePath;
@@ -610,7 +614,10 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         emitP2PDiagnostic(state, message);
     };
 
-    while (std::chrono::steady_clock::now() < deadline) {
+    while (true) {
+        const auto loopNow = std::chrono::steady_clock::now();
+        if (!metadataLogged && loopNow >= metadataDeadline) break;
+        if (metadataLogged && startupDeadlineSet && loopNow >= startupDeadline) break;
         if (state->stopped.load()) {
             if (error) *error = engineError(4, "Torrent operation was stopped.");
             return nil;
@@ -644,8 +651,11 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                 NSLog(@"[ElixorP2P] METADATA_RECEIVED");
                 metadataLogged = true;
                 metadataReceivedAt = std::chrono::steady_clock::now();
+                startupDeadline = metadataReceivedAt + std::chrono::seconds(25);
+                startupDeadlineSet = true;
                 lastContiguousProgressAt = metadataReceivedAt;
                 lastDownloadProgressAt = metadataReceivedAt;
+                emitDiagnostic(@"P2P_STARTUP_PHASE metadata=complete pieceBudgetSeconds=25");
             }
             const auto &files = metadata->files();
             const int count = files.num_files();
@@ -788,8 +798,13 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     readinessNow - metadataReceivedAt);
             const auto currentStatus = state->handle.status();
             if (currentStatus.total_download > highestDownloadedBytes) {
+                const auto delta = currentStatus.total_download - highestDownloadedBytes;
                 highestDownloadedBytes = currentStatus.total_download;
                 lastDownloadProgressAt = readinessNow;
+                emitDiagnostic([NSString stringWithFormat:
+                    @"P2P_STARTUP_DOWNLOAD_PROGRESS bytes=%lld delta=%lld peers=%d down=%dBps",
+                    (long long)highestDownloadedBytes, (long long)delta,
+                    currentStatus.num_peers, currentStatus.download_rate]);
             }
             // Payload arriving anywhere in the torrent is not useful startup
             // progress. Only verified contiguous pieces at the selected file's
@@ -827,16 +842,17 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     firstPiece, firstPieceAvailability, currentStatus.num_peers]);
             }
 
+            const auto noPayloadProgress = readinessNow - lastDownloadProgressAt;
             const bool stalledStartup = startupWindowIncomplete &&
-                startupElapsed >= std::chrono::seconds(5) &&
-                noContiguousProgress >= std::chrono::seconds(4);
+                startupElapsed >= std::chrono::seconds(10) &&
+                noPayloadProgress >= std::chrono::seconds(10);
             const bool startupHardLimit = startupWindowIncomplete &&
-                startupElapsed >= std::chrono::seconds(9);
+                startupElapsed >= std::chrono::seconds(25);
             if (stalledStartup || startupHardLimit) {
                 emitDiagnostic([NSString stringWithFormat:
-                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noContiguousProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps hardLimit=%d",
+                    @"P2P_STARTUP_STALLED contiguous=%d required=%d elapsed=%lld noPayloadProgress=%lld downloaded=%lld peers=%d seeds=%d down=%dBps hardLimit=%d",
                     contiguousReady, startupWindowPieces, (long long)startupElapsed.count(),
-                    (long long)std::chrono::duration_cast<std::chrono::seconds>(noContiguousProgress).count(),
+                    (long long)std::chrono::duration_cast<std::chrono::seconds>(noPayloadProgress).count(),
                     (long long)currentStatus.total_download,
                     currentStatus.num_peers, currentStatus.num_seeds, currentStatus.download_rate,
                     startupHardLimit ? 1 : 0]);
@@ -911,7 +927,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
         [NSString stringWithUTF8String:finalStatus.errc.message().c_str()] ?: @"none"];
     emitDiagnostic(timeoutLog);
     NSLog(@"[ElixorP2P] %@", timeoutLog);
-    if (error) *error = engineError(6, "Timed out waiting for torrent metadata and the selected file's startup window.");
+    if (error) *error = engineError(6, metadataLogged ? "Timed out waiting for the selected file's first verified piece." : "Timed out waiting for torrent metadata.");
     return nil;
 }
 

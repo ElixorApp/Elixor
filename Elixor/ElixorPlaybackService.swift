@@ -31,7 +31,7 @@ final class ElixorPlaybackService {
     // Probe a broader, ranked shortlist. Availability tests run two at a time
     // and fail quickly when the playback-head pieces are not arriving.
     private let maximumAutomaticP2PAttempts = 8
-    private let p2pProbeTimeout: TimeInterval = 6
+    private let p2pProbeTimeout: TimeInterval = 42
 
     // MARK: - Main Playback Search
 
@@ -425,9 +425,9 @@ final class ElixorPlaybackService {
                     }
                 }
             }
-            // Hard cap the probe phase even if no candidate becomes ready.
+            // Hard cap the probe phase after the native metadata + first-piece budget, with a small teardown margin.
             group.addTask {
-                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                try? await Task.sleep(nanoseconds: 43_000_000_000)
                 return -2
             }
 
