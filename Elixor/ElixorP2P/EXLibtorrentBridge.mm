@@ -163,7 +163,10 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
         }
     };
     refreshUrgentRange();
-    auto lastRefresh = std::chrono::steady_clock::now();
+    // Apply the urgent deadline once when this HTTP range becomes active.
+    // Re-stamping it every 500 ms lets concurrent MPV range workers continually
+    // overwrite one another's deadlines and can keep libtorrent chasing the
+    // newest request instead of completing pieces already in flight.
     const auto waitStarted = std::chrono::steady_clock::now();
     while (!state->stopped.load()) {
         if (!clientConnected()) {
@@ -195,13 +198,8 @@ bool waitForVerifiedRange(const std::shared_ptr<EngineState> &state,
             emitP2PDiagnostic(state, message);
             return false;
         }
-        // Reassert the exact bytes MPV is blocked on. A different HTTP worker
-        // may have moved the adaptive look-ahead window since this wait began.
-        const auto now = std::chrono::steady_clock::now();
-        if (now - lastRefresh >= std::chrono::milliseconds(500)) {
-            refreshUrgentRange();
-            lastRefresh = now;
-        }
+        // Keep this range's original deadline stable while libtorrent downloads
+        // it. Demand references prevent another worker's cleanup from clearing it.
         std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
     return false;
@@ -476,6 +474,16 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     const auto absoluteEnd = torrentFileOffset + chunkEnd;
                     const int firstFilePiece = static_cast<int>(torrentFileOffset / pieceLength);
                     const int lastFilePiece = static_cast<int>((torrentFileOffset + fileSize - 1) / pieceLength);
+                    // Slide the forward window as bytes are actually delivered,
+                    // not just once at the beginning of an MPV range. MPV's
+                    // bounded 8 MiB responses can span several pieces; advancing
+                    // here keeps the runway attached to the live read position.
+                    constexpr std::int64_t minReadAheadTriggerBytes = 256 * 1024;
+                    if (length > minReadAheadTriggerBytes) {
+                        state->playbackAnchorPiece.store(static_cast<int>(absoluteStart / pieceLength));
+                        updateReadAheadWindow(state, client, absoluteStart, pieceLength,
+                                              firstFilePiece, lastFilePiece, diagnostic);
+                    }
                     // MPV issues tiny isolated reads for headers, index atoms and
                     // stream inspection. Scheduling a 64 MiB runway from one of
                     // those probes (especially a tail probe) competes with the
@@ -483,11 +491,7 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     // below by waitForVerifiedRange; only substantive reads move
                     // the adaptive forward window.
                     constexpr std::int64_t minReadAheadTriggerBytes = 256 * 1024;
-                    if (length > minReadAheadTriggerBytes) {
-                        state->playbackAnchorPiece.store(static_cast<int>(absoluteStart / pieceLength));
-                        updateReadAheadWindow(state, client, absoluteStart, pieceLength,
-                                              firstFilePiece, lastFilePiece, diagnostic);
-                    } else if (diagnostic) {
+                    if (length <= minReadAheadTriggerBytes && diagnostic) {
                         const int anchor = state->playbackAnchorPiece.load();
                         if (anchor >= 0 && std::abs(static_cast<int>(absoluteStart / pieceLength) - anchor) > 2) {
                             diagnostic("P2P_METADATA_PROBE_ISOLATED piece=" +
