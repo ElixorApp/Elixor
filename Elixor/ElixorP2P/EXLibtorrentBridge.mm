@@ -490,7 +490,6 @@ int startVerifiedHTTPServer(const std::shared_ptr<EngineState> &state,
                     // actual playback head. Exact range demand is still handled
                     // below by waitForVerifiedRange; only substantive reads move
                     // the adaptive forward window.
-                    constexpr std::int64_t minReadAheadTriggerBytes = 256 * 1024;
                     if (length <= minReadAheadTriggerBytes && diagnostic) {
                         const int anchor = state->playbackAnchorPiece.load();
                         if (anchor >= 0 && std::abs(static_cast<int>(absoluteStart / pieceLength) - anchor) > 2) {
