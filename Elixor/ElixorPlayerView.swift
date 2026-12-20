@@ -2371,21 +2371,29 @@ private struct ElixorNowPlayingView: View {
                                                     .opacity(0.85)
                                             }
                                         } else {
-                                            if !reduceMotion {
-                                                Circle()
-                                                    .stroke(gold.opacity(0.34), lineWidth: 1)
-                                                    .scaleEffect(discoveryPulse ? 1.55 : 0.82)
-                                                    .opacity(discoveryPulse ? 0 : 0.66)
-                                                Circle()
-                                                    .stroke(ivory.opacity(0.18), lineWidth: 0.8)
-                                                    .scaleEffect(discoveryPulse ? 1.95 : 1.02)
-                                                    .opacity(discoveryPulse ? 0 : 0.48)
-                                                Circle()
-                                                    .stroke(gold.opacity(0.20), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
-                                                    .scaleEffect(secondaryDiscoveryPulse ? 2.12 : 1.18)
-                                                    .opacity(secondaryDiscoveryPulse ? 0 : 0.54)
+                                            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                                                let time = timeline.date.timeIntervalSinceReferenceDate
+                                                ZStack {
+                                                    ForEach(0..<3, id: \.self) { ring in
+                                                        let cycle = (time / (ring == 0 ? 1.75 : (ring == 1 ? 2.25 : 2.8)) + Double(ring) / 3.0).truncatingRemainder(dividingBy: 1.0)
+                                                        Circle()
+                                                            .stroke(ring == 1 ? ivory.opacity(0.36) : gold.opacity(ring == 0 ? 0.62 : 0.34), style: StrokeStyle(lineWidth: ring == 2 ? 0.8 : 1.15, dash: ring == 2 ? [2, 3] : []))
+                                                            .scaleEffect(0.72 + cycle * 1.48)
+                                                            .opacity(0.92 * (1.0 - cycle))
+                                                    }
+                                                }
+                                                .frame(width: 44, height: 44)
                                             }
-                                            Image(systemName: "magnifyingglass")
+                                            .frame(width: 44, height: 44)
+                                            .allowsHitTesting(false)
+                                            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                                                let time = timeline.date.timeIntervalSinceReferenceDate
+                                                Image(systemName: "magnifyingglass")
+                                                    .font(.system(size: 17, weight: .semibold))
+                                                    .foregroundStyle(gold)
+                                                    .scaleEffect(reduceMotion ? 1.0 : 1.0 + (sin(time * 2.4) + 1.0) * 0.055)
+                                                    .shadow(color: gold.opacity(0.92), radius: reduceMotion ? 6 : 9 + (sin(time * 2.4) + 1.0) * 4)
+                                            }
                                                 .font(.system(size: 17, weight: .semibold))
                                                 .foregroundStyle(gold)
                                                 .scaleEffect(discoveryPulse && !reduceMotion ? 1.12 : 1.0)
@@ -2393,17 +2401,20 @@ private struct ElixorNowPlayingView: View {
                                         }
 
                                         if !reduceMotion {
-                                            ZStack {
-                                                Circle()
-                                                    .stroke(gold.opacity(0.42), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
-                                                    .frame(width: 35, height: 35)
-                                                Circle()
-                                                    .fill(ivory)
-                                                    .frame(width: 4, height: 4)
-                                                    .shadow(color: gold, radius: 4)
-                                                    .offset(y: -17.5)
+                                            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                                                let angle = timeline.date.timeIntervalSinceReferenceDate * 1.15
+                                                ZStack {
+                                                    Circle()
+                                                        .stroke(gold.opacity(0.42), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                                                        .frame(width: 35, height: 35)
+                                                    Circle()
+                                                        .fill(ivory)
+                                                        .frame(width: 4, height: 4)
+                                                        .shadow(color: gold, radius: 4)
+                                                        .offset(y: -17.5)
+                                                }
+                                                .rotationEffect(.radians(angle))
                                             }
-                                            .rotationEffect(.degrees(orbitRotation))
                                         }
                                     }
                                     .frame(width: 44, height: 44)
@@ -2444,14 +2455,18 @@ private struct ElixorNowPlayingView: View {
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(ivory.opacity(0.66))
                                     Spacer()
-                                    HStack(spacing: 4) {
-                                        ForEach(0..<5, id: \.self) { index in
-                                            Capsule()
-                                                .fill(gold.opacity(providerBarWave ? [0.62, 0.86, 1.0, 0.86, 0.62][index] : [0.20, 0.38, 0.62, 0.38, 0.20][index]))
-                                                .frame(width: 2.5, height: CGFloat(providerBarWave ? [8, 13, 15, 13, 8][index] : [4, 7, 10, 7, 4][index]))
-                                                .shadow(color: gold.opacity(providerBarWave ? 0.48 : 0.12), radius: providerBarWave ? 4 : 1)
-                                                .animation(.easeInOut(duration: 0.48).delay(Double(index) * 0.075), value: providerBarWave)
+                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                                        let time = timeline.date.timeIntervalSinceReferenceDate
+                                        HStack(alignment: .center, spacing: 4) {
+                                            ForEach(0..<5, id: \.self) { index in
+                                                let wave = reduceMotion ? 0.35 : (sin(time * 5.2 - Double(index) * 0.78) + 1.0) / 2.0
+                                                Capsule()
+                                                    .fill(gold.opacity(0.24 + wave * 0.76))
+                                                    .frame(width: 2.5, height: 4 + wave * 11)
+                                                    .shadow(color: gold.opacity(wave * 0.62), radius: 1 + wave * 4)
+                                            }
                                         }
+                                        .frame(height: 15)
                                     }
                                     .frame(height: 15)
                                     Text(isConnecting ? "CONNECTING" : (streams.isEmpty ? "SEARCHING" : "AVAILABLE"))
