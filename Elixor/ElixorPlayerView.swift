@@ -1323,12 +1323,17 @@ struct ElixorPlayerView: View {
                             controller.seek(to: max(0, controller.position - 10))
                             revealControls()
                         } label: {
-                            Image(systemName: "gobackward.10")
-                                .font(.system(size: 25, weight: .medium))
-                                .foregroundStyle(.white)
-                                .frame(width: 58, height: 58)
-                                .background(.black.opacity(0.34), in: Circle())
-                                .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                            VStack(spacing: 4) {
+                                Image(systemName: "gobackward.10")
+                                    .font(.system(size: 23, weight: .medium))
+                                Text("10 SEC")
+                                    .font(.system(size: 7, weight: .bold))
+                                    .tracking(1.0)
+                            }
+                            .foregroundStyle(.white.opacity(0.94))
+                            .frame(width: 58, height: 58)
+                            .background(.white.opacity(0.075), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Rewind 10 seconds")
@@ -1342,19 +1347,21 @@ struct ElixorPlayerView: View {
                             revealControls()
                         } label: {
                             Image(systemName: controller.paused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 23, weight: .bold))
+                                .font(.system(size: 22, weight: .bold))
                                 .foregroundStyle(Color(red: 0.12, green: 0.105, blue: 0.08))
-                                .frame(width: 70, height: 70)
+                                .frame(width: 66, height: 66)
                                 .background(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.96, green: 0.83, blue: 0.58), accent, Color(red: 0.66, green: 0.49, blue: 0.25)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
+                                    RadialGradient(
+                                        colors: [Color(red: 1.0, green: 0.90, blue: 0.69), accent, Color(red: 0.62, green: 0.45, blue: 0.23)],
+                                        center: .init(x: 0.35, y: 0.25),
+                                        startRadius: 2,
+                                        endRadius: 52
                                     ),
                                     in: Circle()
                                 )
-                                .overlay(Circle().stroke(.white.opacity(0.62), lineWidth: 1))
-                                .shadow(color: accent.opacity(0.28), radius: 24, y: 0)
+                                .overlay(Circle().stroke(.white.opacity(0.76), lineWidth: 1))
+                                .overlay(Circle().stroke(accent.opacity(0.62), lineWidth: 5).padding(-6).blur(radius: 5))
+                                .shadow(color: accent.opacity(0.42), radius: 22, y: 2)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(controller.paused ? "Play" : "Pause")
@@ -1364,18 +1371,31 @@ struct ElixorPlayerView: View {
                             if let historyTitle { watchHistory.recordForwardSkip(for: historyTitle) }
                             revealControls()
                         } label: {
-                            Image(systemName: "goforward.10")
-                                .font(.system(size: 25, weight: .medium))
-                                .foregroundStyle(.white)
-                                .frame(width: 58, height: 58)
-                                .background(.black.opacity(0.34), in: Circle())
-                                .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                            VStack(spacing: 4) {
+                                Image(systemName: "goforward.10")
+                                    .font(.system(size: 23, weight: .medium))
+                                Text("10 SEC")
+                                    .font(.system(size: 7, weight: .bold))
+                                    .tracking(1.0)
+                            }
+                            .foregroundStyle(.white.opacity(0.94))
+                            .frame(width: 58, height: 58)
+                            .background(.white.opacity(0.075), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Forward 10 seconds")
                     }
+                    .padding(.horizontal, 27)
+                    .padding(.vertical, 15)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(
+                        LinearGradient(colors: [accent.opacity(0.48), .white.opacity(0.14), accent.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1
+                    ))
+                    .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 8)
                 }
 
                 Spacer(minLength: 12)
@@ -1393,9 +1413,14 @@ struct ElixorPlayerView: View {
                             revealControls()
                         }
                     )
-                    .frame(height: 24)
+                    .frame(height: 30)
 
                     HStack {
+                        Text("ELIXOR • NOW PLAYING")
+                            .font(.system(size: 8, weight: .bold))
+                            .tracking(1.5)
+                            .foregroundStyle(accent.opacity(0.9))
+                        Spacer()
                         Text(time(controller.position))
                         Spacer()
                         Text(showTimeRemaining
@@ -1406,7 +1431,7 @@ struct ElixorPlayerView: View {
                     .foregroundStyle(.white.opacity(0.76))
 
                     Rectangle()
-                        .fill(.white.opacity(0.10))
+                        .fill(LinearGradient(colors: [.clear, accent.opacity(0.32), .white.opacity(0.12), .clear], startPoint: .leading, endPoint: .trailing))
                         .frame(height: 1)
 
                     HStack(spacing: 14) {
@@ -1475,9 +1500,30 @@ struct ElixorPlayerView: View {
                     }
                 }
                 // Floating controls sit directly over the picture; no opaque dock.
-                .padding(.horizontal, 30)
-                .padding(.top, 8)
-                .padding(.bottom, 25)
+                .padding(.horizontal, 24)
+                .padding(.top, 15)
+                .padding(.bottom, 17)
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.64), Color(red: 0.075, green: 0.067, blue: 0.052).opacity(0.58)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(
+                                    LinearGradient(colors: [accent.opacity(0.46), .white.opacity(0.15), accent.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: 1
+                                )
+                        }
+                        .shadow(color: .black.opacity(0.34), radius: 28, y: 12)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 20)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2005,14 +2051,18 @@ private struct ElixorNowPlayingView: View {
     @State private var titleRuleRevealed = false
     @State private var displayedStreamCount = 0
     @State private var discoveryPulse = false
+    @State private var scanRotation = 0.0
+    @State private var signalWave = false
     @State private var countAnimationTask: Task<Void, Never>?
 
     private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
     private let ivory = Color(red: 0.96, green: 0.94, blue: 0.88)
 
-    private var providerCount: Int {
-        Set(streams.map { $0.providerName }.filter { !$0.isEmpty }).count
+    private var providerNames: [String] {
+        Array(Set(streams.map { $0.providerName }.filter { !$0.isEmpty })).sorted()
     }
+
+    private var providerCount: Int { providerNames.count }
 
     private var activeStage: Int {
         if isConnecting { return 2 }
@@ -2231,19 +2281,36 @@ private struct ElixorNowPlayingView: View {
                             VStack(alignment: .leading, spacing: 14) {
                                 HStack(alignment: .top, spacing: 12) {
                                     ZStack {
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(gold.opacity(0.12))
-                                        if !isConnecting && !reduceMotion {
+                                        RoundedRectangle(cornerRadius: 13)
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [gold.opacity(0.22), gold.opacity(0.045)],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                )
+                                            )
+                                        RoundedRectangle(cornerRadius: 13)
+                                            .stroke(gold.opacity(0.28), lineWidth: 1)
+                                        if !reduceMotion {
                                             Circle()
-                                                .stroke(gold.opacity(0.32), lineWidth: 1)
-                                                .scaleEffect(discoveryPulse ? 1.55 : 0.82)
-                                                .opacity(discoveryPulse ? 0 : 0.7)
+                                                .stroke(gold.opacity(0.42), lineWidth: 1)
+                                                .scaleEffect(discoveryPulse ? 1.72 : 0.78)
+                                                .opacity(discoveryPulse ? 0 : 0.72)
+                                            Circle()
+                                                .trim(from: 0.04, to: 0.34)
+                                                .stroke(
+                                                    AngularGradient(colors: [gold.opacity(0.02), gold, ivory.opacity(0.92)], center: .center),
+                                                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                                                )
+                                                .rotationEffect(.degrees(scanRotation))
                                         }
                                         Image(systemName: isConnecting ? "point.3.connected.trianglepath.dotted" : "dot.radiowaves.left.and.right")
                                             .font(.system(size: 17, weight: .semibold))
                                             .foregroundStyle(gold)
+                                            .shadow(color: gold.opacity(0.7), radius: 8)
                                     }
-                                    .frame(width: 40, height: 40)
+                                    .frame(width: 44, height: 44)
+                                    .shadow(color: gold.opacity(0.16), radius: 13)
 
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(isConnecting ? "ESTABLISHING CONNECTION" : (streams.isEmpty ? "DISCOVERING SOURCES" : "SOURCES READY"))
@@ -2276,14 +2343,44 @@ private struct ElixorNowPlayingView: View {
                                     Image(systemName: "server.rack")
                                         .font(.system(size: 10, weight: .semibold))
                                         .foregroundStyle(gold.opacity(0.9))
-                                    Text(providerCount > 0 ? "\(providerCount) providers responding" : "Checking enabled providers")
+                                    Text(providerCount > 0 ? "\(providerCount) providers returned results" : "Contacting enabled providers")
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(ivory.opacity(0.66))
                                     Spacer()
+                                    HStack(spacing: 4) {
+                                        ForEach(0..<5, id: \.self) { index in
+                                            Capsule()
+                                                .fill(gold.opacity(signalWave ? [0.35, 0.58, 0.92, 0.58, 0.35][index] : [0.18, 0.34, 0.55, 0.34, 0.18][index]))
+                                                .frame(width: 2.5, height: CGFloat([5, 9, 13, 9, 5][index]))
+                                        }
+                                    }
+                                    .frame(height: 15)
                                     Text(isConnecting ? "CONNECTING" : (streams.isEmpty ? "SEARCHING" : "AVAILABLE"))
                                         .font(.system(size: 8, weight: .bold))
                                         .tracking(1.0)
                                         .foregroundStyle(isConnecting ? gold : ivory.opacity(0.48))
+                                }
+
+                                if !providerNames.isEmpty {
+                                    HStack(spacing: 6) {
+                                        ForEach(Array(providerNames.prefix(4).enumerated()), id: \.offset) { _, name in
+                                            Text(name.uppercased())
+                                                .font(.system(size: 7, weight: .bold))
+                                                .tracking(0.7)
+                                                .foregroundStyle(ivory.opacity(0.78))
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 5)
+                                                .background(gold.opacity(0.10), in: Capsule())
+                                                .overlay(Capsule().stroke(gold.opacity(0.20), lineWidth: 1))
+                                        }
+                                        if providerNames.count > 4 {
+                                            Text("+\(providerNames.count - 4)")
+                                                .font(.system(size: 7, weight: .bold))
+                                                .foregroundStyle(gold)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
                                 }
                             }
                             .padding(.horizontal, 17)
@@ -2348,6 +2445,12 @@ private struct ElixorNowPlayingView: View {
                     withAnimation(.easeOut(duration: 0.7).delay(0.25)) { titleRuleRevealed = true }
                     withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                         discoveryPulse = true
+                    }
+                    withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false)) {
+                        scanRotation = 360
+                    }
+                    withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) {
+                        signalWave = true
                     }
                     animateSourceCount(to: streams.count)
                 }
