@@ -1506,50 +1506,6 @@ struct ElixorPlayerView: View {
                 .padding(.bottom, 18)
             }
 
-            if isIntroSkipVisible || isCreditsSkipVisible {
-                Button {
-                    if isCreditsSkipVisible {
-                        didSkipCredits = true
-                        ElixorDiagnostics.shared.log("CREDITS_SKIP_TAP current=\(String(format: "%.1f", controller.position)) duration=\(String(format: "%.1f", controller.duration)) next=\(nextEpisode?.displayCode ?? "none") requested=\(didRequestNextEpisode)")
-                        if nextEpisode != nil {
-                            requestNextEpisode()
-                        } else {
-                            let current = controller.position
-                            let duration = controller.duration
-                            let destination = duration > 1 ? max(0, duration - 0.5) : current
-                            if duration > 1 && destination > current + 0.25 {
-                                controller.seek(to: destination)
-                                ElixorDiagnostics.shared.log("CREDITS_SKIP_SEEK target=\(String(format: "%.1f", destination)) current=\(String(format: "%.1f", current))")
-                            } else {
-                                ElixorDiagnostics.shared.log("CREDITS_SKIP_ALREADY_AT_END current=\(String(format: "%.1f", current)) duration=\(String(format: "%.1f", duration))")
-                            }
-                            withAnimation(.easeInOut(duration: 0.18)) { isCreditsSkipVisible = false }
-                            revealControls()
-                        }
-                    } else {
-                        if let target = introSegment?.endSeconds { controller.seek(to: target + 0.25) }
-                        withAnimation(.easeInOut(duration: 0.18)) { isIntroSkipVisible = false }
-                        revealControls()
-                    }
-                } label: {
-                    Label(
-                        isIntroSkipVisible ? "Skip Intro" : (nextEpisode == nil ? "Skip Credits" : "Skip Credits · Play Next"),
-                        systemImage: "forward.end.fill"
-                    )
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color(red: 0.12, green: 0.105, blue: 0.08))
-                    .padding(.horizontal, 17)
-                    .padding(.vertical, 11)
-                    .background(LinearGradient(colors: [Color(red: 0.96, green: 0.83, blue: 0.58), accent], startPoint: .top, endPoint: .bottom), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 24)
-                .padding(.bottom, 128)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-                .zIndex(15)
-            }
-        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
         .opacity((controller.error != nil || (controlsVisible && controller.loadedFileCount > 0)) && !showSources && !showSubtitles && !showSubtitleSettings && !showSubtitleTracks && !showPlayerSettings && !showAudioPanel ? 1 : 0)
