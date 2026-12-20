@@ -1401,7 +1401,7 @@ struct ElixorPlayerView: View {
                 Spacer(minLength: 12)
 
                 // Unified playback dock: timeline, timecode and all secondary controls.
-                VStack(spacing: 12) {
+                VStack(spacing: 6) {
                     CinematicTimeline(
                         value: isScrubbing ? scrubValue : controller.position,
                         duration: max(controller.duration, 1),
@@ -1413,34 +1413,25 @@ struct ElixorPlayerView: View {
                             revealControls()
                         }
                     )
-                    .frame(height: 30)
+                    .frame(height: 17)
 
                     HStack {
-                        Text("ELIXOR • NOW PLAYING")
-                            .font(.system(size: 8, weight: .bold))
-                            .tracking(1.5)
-                            .foregroundStyle(accent.opacity(0.9))
-                        Spacer()
                         Text(time(controller.position))
                         Spacer()
                         Text(showTimeRemaining
                              ? "−" + time(max(0, controller.duration - controller.position))
                              : time(controller.duration))
                     }
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.76))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.68))
 
-                    Rectangle()
-                        .fill(LinearGradient(colors: [.clear, accent.opacity(0.32), .white.opacity(0.12), .clear], startPoint: .leading, endPoint: .trailing))
-                        .frame(height: 1)
-
-                    HStack(spacing: 14) {
+                    HStack(spacing: 10) {
                         HStack(spacing: 9) {
                             Image(systemName: systemVolume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(accent)
                             SystemVolumeSlider(value: $systemVolume)
-                                .frame(width: 92, height: 24)
+                                .frame(width: 68, height: 20)
                                 .accessibilityLabel("iPhone volume")
                         }
 
@@ -1450,8 +1441,8 @@ struct ElixorPlayerView: View {
                             Label("Audio & Subs", systemImage: "waveform")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .frame(height: 38)
+                                .padding(.horizontal, 11)
+                                .frame(height: 31)
                                 .background(.white.opacity(0.075), in: Capsule())
                                 .overlay(Capsule().stroke(accent.opacity(0.34), lineWidth: 1))
                         }
@@ -1470,8 +1461,8 @@ struct ElixorPlayerView: View {
                             Label(controller.videoDisplayMode.capitalized, systemImage: "aspectratio")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 13)
-                                .frame(height: 38)
+                                .padding(.horizontal, 10)
+                                .frame(height: 31)
                                 .background(.white.opacity(0.075), in: Capsule())
                                 .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
                         }
@@ -1488,7 +1479,7 @@ struct ElixorPlayerView: View {
                                   ? "iphone.landscape" : "iphone")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 38, height: 38)
+                                .frame(width: 32, height: 32)
                                 .background(.white.opacity(0.075), in: Circle())
                                 .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 1))
                         }
@@ -1500,11 +1491,11 @@ struct ElixorPlayerView: View {
                     }
                 }
                 // Floating controls sit directly over the picture; no opaque dock.
-                .padding(.horizontal, 24)
-                .padding(.top, 15)
-                .padding(.bottom, 17)
+                .padding(.horizontal, 19)
+                .padding(.top, 9)
+                .padding(.bottom, 10)
                 .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [Color.black.opacity(0.64), Color(red: 0.075, green: 0.067, blue: 0.052).opacity(0.58)],
@@ -2051,7 +2042,6 @@ private struct ElixorNowPlayingView: View {
     @State private var titleRuleRevealed = false
     @State private var displayedStreamCount = 0
     @State private var discoveryPulse = false
-    @State private var scanRotation = 0.0
     @State private var signalWave = false
     @State private var countAnimationTask: Task<Void, Never>?
 
@@ -2291,23 +2281,71 @@ private struct ElixorNowPlayingView: View {
                                             )
                                         RoundedRectangle(cornerRadius: 13)
                                             .stroke(gold.opacity(0.28), lineWidth: 1)
-                                        if !reduceMotion {
+                                        if isConnecting {
+                                            // Elixor Signal Core: a small connected network, not a generic spinner.
+                                            Path { path in
+                                                path.move(to: CGPoint(x: 22, y: 22))
+                                                path.addLine(to: CGPoint(x: 10, y: 11))
+                                                path.move(to: CGPoint(x: 22, y: 22))
+                                                path.addLine(to: CGPoint(x: 34, y: 11))
+                                                path.move(to: CGPoint(x: 22, y: 22))
+                                                path.addLine(to: CGPoint(x: 10, y: 33))
+                                                path.move(to: CGPoint(x: 22, y: 22))
+                                                path.addLine(to: CGPoint(x: 34, y: 33))
+                                            }
+                                            .stroke(gold.opacity(0.72), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+                                            .frame(width: 44, height: 44)
+
                                             Circle()
-                                                .stroke(gold.opacity(0.42), lineWidth: 1)
-                                                .scaleEffect(discoveryPulse ? 1.72 : 0.78)
-                                                .opacity(discoveryPulse ? 0 : 0.72)
+                                                .fill(gold.opacity(0.12))
+                                                .frame(width: 29, height: 29)
+                                                .overlay(Circle().stroke(gold.opacity(0.30), lineWidth: 1))
+                                                .scaleEffect(signalWave && !reduceMotion ? 1.12 : 0.92)
+
                                             Circle()
-                                                .trim(from: 0.04, to: 0.34)
-                                                .stroke(
-                                                    AngularGradient(colors: [gold.opacity(0.02), gold, ivory.opacity(0.92)], center: .center),
-                                                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                                                .fill(
+                                                    RadialGradient(colors: [ivory, gold, gold.opacity(0.72)], center: .center, startRadius: 0, endRadius: 6)
                                                 )
-                                                .rotationEffect(.degrees(scanRotation))
+                                                .frame(width: 8, height: 8)
+                                                .shadow(color: gold.opacity(0.95), radius: 7)
+
+                                            ForEach(0..<4, id: \.self) { node in
+                                                Circle()
+                                                    .fill(gold)
+                                                    .frame(width: 5, height: 5)
+                                                    .overlay(Circle().stroke(ivory.opacity(0.75), lineWidth: 0.7))
+                                                    .shadow(color: gold.opacity(0.8), radius: 4)
+                                                    .offset(
+                                                        x: node.isMultiple(of: 2) ? -12 : 12,
+                                                        y: node < 2 ? -11 : 11
+                                                    )
+                                            }
+
+                                            if !reduceMotion {
+                                                Circle()
+                                                    .fill(ivory)
+                                                    .frame(width: 3, height: 3)
+                                                    .shadow(color: ivory, radius: 5)
+                                                    .offset(x: signalWave ? 8 : -8, y: signalWave ? -7 : 7)
+                                                    .opacity(0.95)
+                                                Circle()
+                                                    .fill(gold)
+                                                    .frame(width: 2.5, height: 2.5)
+                                                    .offset(x: signalWave ? -8 : 8, y: signalWave ? 7 : -7)
+                                                    .opacity(0.85)
+                                            }
+                                        } else {
+                                            if !reduceMotion {
+                                                Circle()
+                                                    .stroke(gold.opacity(0.42), lineWidth: 1)
+                                                    .scaleEffect(discoveryPulse ? 1.72 : 0.78)
+                                                    .opacity(discoveryPulse ? 0 : 0.72)
+                                            }
+                                            Image(systemName: "dot.radiowaves.left.and.right")
+                                                .font(.system(size: 17, weight: .semibold))
+                                                .foregroundStyle(gold)
+                                                .shadow(color: gold.opacity(0.7), radius: 8)
                                         }
-                                        Image(systemName: isConnecting ? "point.3.connected.trianglepath.dotted" : "dot.radiowaves.left.and.right")
-                                            .font(.system(size: 17, weight: .semibold))
-                                            .foregroundStyle(gold)
-                                            .shadow(color: gold.opacity(0.7), radius: 8)
                                     }
                                     .frame(width: 44, height: 44)
                                     .shadow(color: gold.opacity(0.16), radius: 13)
@@ -2446,10 +2484,7 @@ private struct ElixorNowPlayingView: View {
                     withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                         discoveryPulse = true
                     }
-                    withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false)) {
-                        scanRotation = 360
-                    }
-                    withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) {
+                    withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
                         signalWave = true
                     }
                     animateSourceCount(to: streams.count)
