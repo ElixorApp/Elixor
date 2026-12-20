@@ -6,7 +6,7 @@ Elixor combines application code with third-party services and native media comp
 
 | Component | Role | Source / version policy |
 |---|---|---|
-| MPVKit | iOS playback integration | Built from the upstream MPVKit source branch referenced by the build workflow; record the resolved commit for each release. |
+| MPVKit | iOS playback integration | Built from NuvioMedia/MPVKit at pinned commit `${sha}`; update the pin deliberately in both app and framework workflows. |
 | FFmpeg | Media demuxing, decoding, and filtering | Built as part of the custom media stack; consult the MPVKit build workflow for enabled configuration. |
 | XcodeGen | Generates the Xcode project from project configuration | Installed by the app build workflow or locally. |
 | libtorrent | Optional native BitTorrent engine | Included as an experimental capability in v1.1; pinned to upstream v2.0.11 in the dedicated workflow. Framework availability remains build- and target-dependent. |

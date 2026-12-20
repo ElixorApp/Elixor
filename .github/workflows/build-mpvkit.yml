@@ -22,9 +22,13 @@ jobs:
         run: |
           brew install pkg-config wget meson ninja nasm sdl2 cmake
 
-      - name: Clone Nuvio MPVKit source
+      - name: Clone pinned Nuvio MPVKit source
         run: |
-          git clone --depth 1 --branch Nuvio https://github.com/NuvioMedia/MPVKit.git MPVKit
+          git init MPVKit
+          git -C MPVKit remote add origin https://github.com/NuvioMedia/MPVKit.git
+          git -C MPVKit fetch --no-tags --depth=1 origin 635f0d7096c4c35993bbcb0a0aaa3050e61fb54b
+          git -C MPVKit checkout --detach FETCH_HEAD
+          test "$(git -C MPVKit rev-parse HEAD)" = "635f0d7096c4c35993bbcb0a0aaa3050e61fb54b"
           cd MPVKit
           git rev-parse HEAD
 

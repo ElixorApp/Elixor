@@ -1,13 +1,6 @@
-# Canonical integrated build: current Elixor 1.0 UI + native libtorrent P2P.
-# Ensure the build includes the complete restored subtitle probe source set.
-# Trigger a fresh app build against the latest successful custom MPVKit artifact.
+# Canonical integrated Elixor iOS build: SwiftUI app, custom MPVKit/FFmpeg, and optional native libtorrent.
+# Upstream MPVKit is pinned to a verified commit so builds do not silently change with branch movement.
 name: Build Elixor for iOS
-
-# Rebuild Elixor 2.0 against the latest successful custom MPVKit artifact
-# THEATER RESTART: single centered landscape theater/now-playing animation; retain cinematic title-details branch as build source
-# THEATER HANDOFF FIX: re-check initial readiness and dismiss only after the full camera push..
-# Rebuild with repository-level TMDB token secret injection enabled
-# Includes active-profile settings refresh
 
 on:
   workflow_dispatch:
@@ -196,7 +189,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p Vendor
-          git clone --depth 1 --branch Nuvio https://github.com/NuvioMedia/MPVKit.git Vendor/MPVKit
+          git init Vendor/MPVKit
+          git -C Vendor/MPVKit remote add origin https://github.com/NuvioMedia/MPVKit.git
+          git -C Vendor/MPVKit fetch --no-tags --depth=1 origin 635f0d7096c4c35993bbcb0a0aaa3050e61fb54b
+          git -C Vendor/MPVKit checkout --detach FETCH_HEAD
+          test "$(git -C Vendor/MPVKit rev-parse HEAD)" = "635f0d7096c4c35993bbcb0a0aaa3050e61fb54b"
+          echo "PASS: checked out MPVKit 635f0d7096c4c35993bbcb0a0aaa3050e61fb54b."
 
           python3 - <<'PY'
           from pathlib import Path
