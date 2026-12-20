@@ -22,9 +22,9 @@ The iOS build uses a custom MPVKit integration with FFmpeg components. The exact
 
 ## Peer-to-peer work
 
-The development branch contains a separate P2P engine boundary. Its purpose is to keep torrent lifecycle state separate from debrid-provider and player concerns. The safe fallback explicitly reports that the native engine is unavailable when the libtorrent framework is not included.
+The app contains a separate P2P engine boundary. Its purpose is to keep torrent lifecycle state separate from debrid-provider and player concerns. The safe fallback explicitly reports that the native engine is unavailable when the libtorrent framework is not included.
 
-**P2P is experimental development work.** Do not describe it as a supported release feature until the native framework is built, integrated, tested on device, and included in release notes.
+**The v1.1 release includes experimental P2P support.** Keep it labelled experimental until device, network, lifecycle, buffering, cancellation, and recovery behavior have been validated broadly enough to make stronger compatibility claims.
 
 ## Design principles
 

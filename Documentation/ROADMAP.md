@@ -4,7 +4,7 @@ This roadmap distinguishes shipped product behavior from work that is still bein
 
 ## Release baseline
 
-The public v1 release is distributed as an unsigned IPA inside a ZIP archive for sideloading. It is not distributed through the Apple App Store.
+The public v1.1 release is distributed as an unsigned IPA for sideloading. It is not distributed through the Apple App Store. The release includes experimental native P2P playback; consult the release notes for the exact build contents.
 
 ## Active engineering areas
 
@@ -14,9 +14,9 @@ The public v1 release is distributed as an unsigned IPA inside a ZIP archive for
 - **Native P2P:** build and validate the pinned libtorrent iOS XCFramework, integrate it behind an explicit engine boundary, and test lifecycle, buffering, file selection, cancellation, and device behavior.
 - **Platform refinement:** validate layout and playback behavior across supported iPhone and iPad configurations before making compatibility claims.
 
-## P2P release gate
+## P2P stability gate
 
-P2P should remain marked experimental until all of the following are true:
+P2P is included experimentally in v1.1. It should remain marked experimental until all of the following are true:
 
 1. The libtorrent framework builds for the required device and simulator architectures.
 2. The framework is integrated into the app target and packaged correctly.

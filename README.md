@@ -74,7 +74,7 @@ Current engineering priorities include:
 - Developing a native libtorrent integration behind a separate P2P engine boundary.
 - Validating device and platform behavior before making compatibility claims.
 
-**Peer-to-peer playback is experimental development work.** It should not be considered available in a public release unless the release notes explicitly identify it as included and supported.
+**Peer-to-peer playback is included as an experimental capability in v1.1.** Availability and reliability depend on the bundled native framework, device, network, and source. Treat it as experimental rather than a guaranteed playback path.
 
 For the current engineering direction, see the [roadmap](Documentation/ROADMAP.md).
 
