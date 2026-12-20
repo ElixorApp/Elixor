@@ -2152,22 +2152,9 @@ private struct ElixorNowPlayingView: View {
                             Image("ElixorWordmark")
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: 132, height: 34)
+                                .frame(width: 148, height: 38)
                                 .blendMode(.screen)
                                 .accessibilityLabel("Elixor")
-                            Rectangle()
-                                .fill(.white.opacity(0.22))
-                                .frame(width: 1, height: 23)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("CINEMA")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .tracking(2.0)
-                                    .foregroundStyle(ivory.opacity(0.86))
-                                Text("YOUR NEXT FRAME")
-                                    .font(.system(size: 7, weight: .medium))
-                                    .tracking(1.3)
-                                    .foregroundStyle(ivory.opacity(0.48))
-                            }
                         }
 
                         Spacer()
@@ -2214,19 +2201,6 @@ private struct ElixorNowPlayingView: View {
                                 .opacity(hasRevealed || reduceMotion ? 1 : 0)
                                 .offset(y: hasRevealed || reduceMotion ? 0 : 12)
 
-                            HStack(spacing: 9) {
-                                Circle()
-                                    .fill(gold)
-                                    .frame(width: 7, height: 7)
-                                    .shadow(color: gold.opacity(0.75), radius: 7)
-                                Text(statusText.uppercased())
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .tracking(1.0)
-                                    .foregroundStyle(ivory.opacity(0.86))
-                                    .lineLimit(1)
-                                    .contentTransition(.opacity)
-                            }
-                            .padding(.top, 4)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.trailing, 12)
