@@ -2305,6 +2305,7 @@ private struct ElixorNowPlayingView: View {
                                 }
                             }
                             .padding(.horizontal, 5)
+                            .animation(.spring(response: 0.48, dampingFraction: 0.78), value: activeStage)
 
                             VStack(alignment: .leading, spacing: 14) {
                                 HStack(alignment: .top, spacing: 12) {
@@ -2557,18 +2558,10 @@ private struct ElixorNowPlayingView: View {
                 }
             }
             .onChange(of: streams.count) { newCount in
-                withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) {
-                    titleRuleRevealed.toggle()
-                }
                 if reduceMotion {
                     displayedStreamCount = newCount
                 } else {
                     animateSourceCount(to: newCount)
-                }
-            }
-            .onChange(of: isConnecting) { _ in
-                withAnimation(.spring(response: 0.52, dampingFraction: 0.76)) {
-                    titleRuleRevealed.toggle()
                 }
             }
             .onDisappear {
