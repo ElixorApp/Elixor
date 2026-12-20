@@ -13,7 +13,6 @@ Build/
 *.xcarchive/
 xcuserdata/
 .swiftpm/
-Package.resolved
 
 # Generated XcodeGen project
 Elixor.xcodeproj/
@@ -23,6 +22,10 @@ Vendor/
 mpvkit-artifact/
 artifacts/
 Payload/
+BuildSupport/libtorrent/upstream/
+build-libtorrent-*/
+install-libtorrent-*/
+mpvkit-build.log
 
 # macOS
 .DS_Store
