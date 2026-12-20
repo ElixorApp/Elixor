@@ -1400,51 +1400,55 @@ struct ElixorPlayerView: View {
 
                 Spacer(minLength: 12)
 
-                // Unified playback dock: timeline, timecode and all secondary controls.
-                VStack(spacing: 6) {
-                    CinematicTimeline(
-                        value: isScrubbing ? scrubValue : controller.position,
-                        duration: max(controller.duration, 1),
-                        isScrubbing: $isScrubbing,
-                        onPreview: { scrubValue = $0 },
-                        onSeek: { target in
-                            scrubValue = target
-                            controller.seek(to: target)
-                            revealControls()
-                        }
-                    )
-                    .frame(height: 17)
-
-                    HStack {
+                // Cinematic control rail: timeline, timecodes and actions share one compact surface.
+                VStack(spacing: 7) {
+                    HStack(spacing: 12) {
                         Text(time(controller.position))
-                        Spacer()
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.76))
+                            .frame(minWidth: 42, alignment: .leading)
+
+                        CinematicTimeline(
+                            value: isScrubbing ? scrubValue : controller.position,
+                            duration: max(controller.duration, 1),
+                            isScrubbing: $isScrubbing,
+                            onPreview: { scrubValue = $0 },
+                            onSeek: { target in
+                                scrubValue = target
+                                controller.seek(to: target)
+                                revealControls()
+                            }
+                        )
+                        .frame(height: 16)
+
                         Text(showTimeRemaining
                              ? "−" + time(max(0, controller.duration - controller.position))
                              : time(controller.duration))
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.76))
+                            .frame(minWidth: 48, alignment: .trailing)
                     }
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.68))
 
-                    HStack(spacing: 10) {
-                        HStack(spacing: 9) {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 7) {
                             Image(systemName: systemVolume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(accent)
                             SystemVolumeSlider(value: $systemVolume)
-                                .frame(width: 68, height: 20)
+                                .frame(width: 58, height: 18)
                                 .accessibilityLabel("iPhone volume")
                         }
 
-                        Spacer(minLength: 4)
+                        Spacer(minLength: 8)
 
                         Button { revealControls(); showAudioPanel = true } label: {
                             Label("Audio & Subs", systemImage: "waveform")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 11)
-                                .frame(height: 31)
-                                .background(.white.opacity(0.075), in: Capsule())
-                                .overlay(Capsule().stroke(accent.opacity(0.34), lineWidth: 1))
+                                .padding(.horizontal, 10)
+                                .frame(height: 29)
+                                .background(.white.opacity(0.055), in: Capsule())
+                                .overlay(Capsule().stroke(accent.opacity(0.28), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
 
@@ -1459,12 +1463,12 @@ struct ElixorPlayerView: View {
                             revealControls()
                         } label: {
                             Label(controller.videoDisplayMode.capitalized, systemImage: "aspectratio")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .frame(height: 31)
-                                .background(.white.opacity(0.075), in: Capsule())
-                                .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
+                                .padding(.horizontal, 9)
+                                .frame(height: 29)
+                                .background(.white.opacity(0.055), in: Capsule())
+                                .overlay(Capsule().stroke(.white.opacity(0.13), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Aspect ratio: \(controller.videoDisplayMode). Tap to cycle Fit, Fill, Stretch")
@@ -1477,11 +1481,11 @@ struct ElixorPlayerView: View {
                         } label: {
                             Image(systemName: ElixorOrientation.currentMask == .landscape
                                   ? "iphone.landscape" : "iphone")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 32, height: 32)
-                                .background(.white.opacity(0.075), in: Circle())
-                                .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 1))
+                                .frame(width: 29, height: 29)
+                                .background(.white.opacity(0.055), in: Circle())
+                                .overlay(Circle().stroke(.white.opacity(0.13), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(
@@ -1490,33 +1494,22 @@ struct ElixorPlayerView: View {
                         )
                     }
                 }
-                // Floating controls sit directly over the picture; no opaque dock.
-                .padding(.horizontal, 16)
-                .padding(.top, 7)
-                .padding(.bottom, 8)
-                .frame(maxWidth: 980)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 9)
+                .frame(maxWidth: 760)
                 .background {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.43), Color(red: 0.075, green: 0.067, blue: 0.052).opacity(0.32)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .background(.ultraThinMaterial.opacity(0.62), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(.black.opacity(0.24))
+                        .background(.ultraThinMaterial.opacity(0.38), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .stroke(
-                                    LinearGradient(colors: [accent.opacity(0.32), .white.opacity(0.10), accent.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    lineWidth: 1
-                                )
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .stroke(.white.opacity(0.13), lineWidth: 0.8)
                         }
-                        .shadow(color: .black.opacity(0.24), radius: 20, y: 8)
+                        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 18)
-                .padding(.bottom, 14)
+                .padding(.bottom, 10)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2047,6 +2040,7 @@ private struct ElixorNowPlayingView: View {
     @State private var signalWave = false
     @State private var ambientDrift = false
     @State private var stageTravel = false
+    @State private var scanSweep = false
     @State private var countAnimationTask: Task<Void, Never>?
 
     private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
@@ -2288,7 +2282,7 @@ private struct ElixorNowPlayingView: View {
                                                 Capsule()
                                                     .fill(index < activeStage ? gold.opacity(0.62) : .white.opacity(0.18))
                                                     .frame(height: 1)
-                                                if index == activeStage - 1 && !reduceMotion {
+                                                if index == activeStage && !reduceMotion {
                                                     Capsule()
                                                         .fill(
                                                             LinearGradient(
@@ -2297,8 +2291,9 @@ private struct ElixorNowPlayingView: View {
                                                                 endPoint: .trailing
                                                             )
                                                         )
-                                                        .frame(width: 13, height: 2)
-                                                        .offset(x: stageTravel ? 17 : -13)
+                                                        .frame(width: 15, height: 2)
+                                                        .offset(x: scanSweep ? 25 : -15)
+                                                        .shadow(color: gold.opacity(0.8), radius: 4)
                                                 }
                                             }
                                             .frame(height: 2)
@@ -2350,7 +2345,7 @@ private struct ElixorNowPlayingView: View {
                                                     RadialGradient(colors: [ivory, gold, gold.opacity(0.72)], center: .center, startRadius: 0, endRadius: 6)
                                                 )
                                                 .frame(width: 8, height: 8)
-                                                .shadow(color: gold.opacity(0.95), radius: 7)
+                                                .shadow(color: gold.opacity(0.95), radius: signalWave ? 11 : 5)
 
                                             ForEach(0..<4, id: \.self) { node in
                                                 Circle()
@@ -2384,7 +2379,7 @@ private struct ElixorNowPlayingView: View {
                                                     .scaleEffect(discoveryPulse ? 1.72 : 0.78)
                                                     .opacity(discoveryPulse ? 0 : 0.72)
                                             }
-                                            Image(systemName: "dot.radiowaves.left.and.right")
+                                            Image(systemName: "magnifyingglass")
                                                 .font(.system(size: 17, weight: .semibold))
                                                 .foregroundStyle(gold)
                                                 .shadow(color: gold.opacity(0.7), radius: 8)
@@ -2479,12 +2474,31 @@ private struct ElixorNowPlayingView: View {
                                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                                             .stroke(
                                                 LinearGradient(
-                                                    colors: [gold.opacity(0.42), .white.opacity(0.12), gold.opacity(0.12)],
+                                                    colors: [gold.opacity(0.48), .white.opacity(0.13), gold.opacity(0.16)],
                                                     startPoint: .topLeading,
                                                     endPoint: .bottomTrailing
                                                 ),
                                                 lineWidth: 1
                                             )
+                                    }
+                                    .overlay {
+                                        GeometryReader { cardGeometry in
+                                            if !reduceMotion {
+                                                Capsule()
+                                                    .fill(
+                                                        LinearGradient(
+                                                            colors: [.clear, gold.opacity(0.04), ivory.opacity(0.30), gold.opacity(0.08), .clear],
+                                                            startPoint: .leading,
+                                                            endPoint: .trailing
+                                                        )
+                                                    )
+                                                    .frame(width: max(90, cardGeometry.size.width * 0.24), height: 1.5)
+                                                    .shadow(color: gold.opacity(0.42), radius: 5)
+                                                    .offset(x: scanSweep ? cardGeometry.size.width + 20 : -120, y: cardGeometry.size.height * 0.34)
+                                            }
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                        .allowsHitTesting(false)
                                     }
                             }
                             .shadow(color: .black.opacity(0.24), radius: 24, y: 12)
@@ -2536,14 +2550,25 @@ private struct ElixorNowPlayingView: View {
                     withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
                         stageTravel = true
                     }
+                    withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) {
+                        scanSweep = true
+                    }
                     animateSourceCount(to: streams.count)
                 }
             }
             .onChange(of: streams.count) { newCount in
+                withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) {
+                    titleRuleRevealed.toggle()
+                }
                 if reduceMotion {
                     displayedStreamCount = newCount
                 } else {
                     animateSourceCount(to: newCount)
+                }
+            }
+            .onChange(of: isConnecting) { _ in
+                withAnimation(.spring(response: 0.52, dampingFraction: 0.76)) {
+                    titleRuleRevealed.toggle()
                 }
             }
             .onDisappear {
