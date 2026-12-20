@@ -1386,14 +1386,14 @@ struct ElixorPlayerView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Forward 10 seconds")
                     }
-                    .padding(.horizontal, 27)
-                    .padding(.vertical, 15)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 21)
+                    .padding(.vertical, 11)
+                    .background(.black.opacity(0.22), in: Capsule())
                     .overlay(Capsule().stroke(
-                        LinearGradient(colors: [accent.opacity(0.48), .white.opacity(0.14), accent.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        LinearGradient(colors: [accent.opacity(0.34), .white.opacity(0.10), accent.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1
                     ))
-                    .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
+                    .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
@@ -1491,30 +1491,32 @@ struct ElixorPlayerView: View {
                     }
                 }
                 // Floating controls sit directly over the picture; no opaque dock.
-                .padding(.horizontal, 19)
-                .padding(.top, 9)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 16)
+                .padding(.top, 7)
+                .padding(.bottom, 8)
+                .frame(maxWidth: 980)
                 .background {
-                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color.black.opacity(0.64), Color(red: 0.075, green: 0.067, blue: 0.052).opacity(0.58)],
+                                colors: [Color.black.opacity(0.43), Color(red: 0.075, green: 0.067, blue: 0.052).opacity(0.32)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .background(.ultraThinMaterial.opacity(0.62), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
                                 .stroke(
-                                    LinearGradient(colors: [accent.opacity(0.46), .white.opacity(0.15), accent.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    LinearGradient(colors: [accent.opacity(0.32), .white.opacity(0.10), accent.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing),
                                     lineWidth: 1
                                 )
                         }
-                        .shadow(color: .black.opacity(0.34), radius: 28, y: 12)
+                        .shadow(color: .black.opacity(0.24), radius: 20, y: 8)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 14)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2043,6 +2045,8 @@ private struct ElixorNowPlayingView: View {
     @State private var displayedStreamCount = 0
     @State private var discoveryPulse = false
     @State private var signalWave = false
+    @State private var ambientDrift = false
+    @State private var stageTravel = false
     @State private var countAnimationTask: Task<Void, Never>?
 
     private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
@@ -2098,7 +2102,8 @@ private struct ElixorNowPlayingView: View {
                         if let image = phase.image {
                             image.resizable()
                                 .scaledToFill()
-                                .scaleEffect(hasRevealed || reduceMotion ? 1.015 : 1.055)
+                                .scaleEffect(ambientDrift && !reduceMotion ? 1.045 : (hasRevealed || reduceMotion ? 1.015 : 1.055))
+                                .offset(x: ambientDrift && !reduceMotion ? -8 : 8, y: ambientDrift && !reduceMotion ? 4 : -4)
                                 .transition(.opacity)
                         } else {
                             Color.black
@@ -2129,6 +2134,25 @@ private struct ElixorNowPlayingView: View {
                     startRadius: 12,
                     endRadius: geometry.size.width * 0.62
                 )
+
+                // Sparse, slow-moving gold motes add depth without competing with artwork.
+                GeometryReader { particleGeometry in
+                    ZStack {
+                        ForEach(0..<7, id: \.self) { index in
+                            Circle()
+                                .fill(gold.opacity([0.10, 0.07, 0.12, 0.08, 0.09, 0.06, 0.11][index]))
+                                .frame(width: CGFloat([2.0, 2.5, 1.8, 2.2, 1.7, 2.4, 1.9][index]))
+                                .position(
+                                    x: particleGeometry.size.width * [0.12, 0.28, 0.48, 0.63, 0.76, 0.88, 0.94][index],
+                                    y: particleGeometry.size.height * [0.32, 0.71, 0.22, 0.78, 0.38, 0.62, 0.27][index]
+                                )
+                                .offset(y: ambientDrift ? -13 : 13)
+                                .blur(radius: 0.6)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
                     // Brand rail.
@@ -2247,7 +2271,10 @@ private struct ElixorNowPlayingView: View {
                                                 }
                                             }
                                             .frame(width: 39, height: 39)
-                                            .shadow(color: index == activeStage ? gold.opacity(0.13) : .clear, radius: 12)
+                                            .scaleEffect(index == activeStage && stageTravel && !reduceMotion ? 1.045 : 1)
+                                            .shadow(color: index == activeStage ? gold.opacity(0.22) : .clear, radius: 14)
+                                            .animation(.easeInOut(duration: 0.55), value: activeStage)
+                                            .animation(.easeInOut(duration: 1.25), value: stageTravel)
 
                                             Text(stage.0)
                                                 .font(.system(size: 8, weight: .bold))
@@ -2257,11 +2284,27 @@ private struct ElixorNowPlayingView: View {
                                         .frame(maxWidth: .infinity)
 
                                         if index < stages.count - 1 {
-                                            Rectangle()
-                                                .fill(index < activeStage ? gold.opacity(0.76) : .white.opacity(0.18))
-                                                .frame(height: 1)
-                                                .frame(maxWidth: 28)
-                                                .offset(y: -11)
+                                            ZStack(alignment: .leading) {
+                                                Capsule()
+                                                    .fill(index < activeStage ? gold.opacity(0.62) : .white.opacity(0.18))
+                                                    .frame(height: 1)
+                                                if index == activeStage - 1 && !reduceMotion {
+                                                    Capsule()
+                                                        .fill(
+                                                            LinearGradient(
+                                                                colors: [.clear, ivory, gold, .clear],
+                                                                startPoint: .leading,
+                                                                endPoint: .trailing
+                                                            )
+                                                        )
+                                                        .frame(width: 13, height: 2)
+                                                        .offset(x: stageTravel ? 17 : -13)
+                                                }
+                                            }
+                                            .frame(height: 2)
+                                            .frame(maxWidth: 28)
+                                            .clipped()
+                                            .offset(y: -11)
                                         }
                                     }
                                 }
@@ -2486,6 +2529,12 @@ private struct ElixorNowPlayingView: View {
                     }
                     withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
                         signalWave = true
+                    }
+                    withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
+                        ambientDrift = true
+                    }
+                    withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
+                        stageTravel = true
                     }
                     animateSourceCount(to: streams.count)
                 }
