@@ -1,0 +1,74 @@
+name: Publish Elixor 1.1 from verified build 812
+
+on:
+  push:
+    branches:
+      - feature/multi-debrid-providers
+    paths:
+      - ".github/workflows/publish-v1.1.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the exact successful build 812 IPA artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run download 50690049553 --repo ElixorApp/Elixor --name Elixor-unsigned-IPA --dir artifact
+          test -s artifact/Elixor-unsigned.ipa
+
+      - name: Set v1.1 release version and preserve build 812
+        run: |
+          set -euo pipefail
+          mkdir unpacked
+          unzip -q artifact/Elixor-unsigned.ipa -d unpacked
+          APP_INFO="unpacked/Payload/Elixor.app/Info.plist"
+          test -s "$APP_INFO"
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          path = Path("unpacked/Payload/Elixor.app/Info.plist")
+          with path.open("rb") as stream:
+              info = plistlib.load(stream)
+          info["CFBundleShortVersionString"] = "1.1"
+          info["CFBundleVersion"] = "812"
+          with path.open("wb") as stream:
+              plistlib.dump(info, stream, fmt=plistlib.FMT_BINARY, sort_keys=False)
+          with path.open("rb") as stream:
+              check = plistlib.load(stream)
+          assert check["CFBundleShortVersionString"] == "1.1"
+          assert check["CFBundleVersion"] == "812"
+          print("Verified Elixor 1.1 (812) bundle metadata.")
+          PY
+          cd unpacked
+          zip -qryy ../Elixor-v1.1-build812-unsigned.ipa Payload
+          cd ..
+          unzip -t Elixor-v1.1-build812-unsigned.ipa >/dev/null
+          sha256sum Elixor-v1.1-build812-unsigned.ipa > Elixor-v1.1-build812-unsigned.ipa.sha256
+
+      - name: Publish GitHub Release v1.1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view v1.1 --repo ElixorApp/Elixor >/dev/null 2>&1; then
+            echo "::error::Release v1.1 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create v1.1 \
+            Elixor-v1.1-build812-unsigned.ipa \
+            Elixor-v1.1-build812-unsigned.ipa.sha256 \
+            --repo ElixorApp/Elixor \
+            --target "$GITHUB_SHA" \
+            --title "Elixor 1.1" \
+            --notes "Elixor v1.1 — Build 812.
+
+          Built from source commit e51d8c1f140aa3faab3b0291f4cab1736866ba1a (the successful Build 812 run). Includes the English-first torrent audio-language ranking changes.
+
+          This is an unsigned IPA for sideloading with AltStore, SideStore, or Sideloadly. The bundle version is set to 1.1 (812). See the attached SHA-256 checksum."
