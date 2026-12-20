@@ -1318,7 +1318,7 @@ struct ElixorPlayerView: View {
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.14), lineWidth: 1))
                     .padding(.horizontal, 28)
                 } else {
-                    HStack(spacing: 34) {
+                    HStack(spacing: 27) {
                         Button {
                             controller.seek(to: max(0, controller.position - 10))
                             revealControls()
@@ -1347,21 +1347,15 @@ struct ElixorPlayerView: View {
                             revealControls()
                         } label: {
                             Image(systemName: controller.paused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(Color(red: 0.12, green: 0.105, blue: 0.08))
-                                .frame(width: 66, height: 66)
-                                .background(
-                                    RadialGradient(
-                                        colors: [Color(red: 1.0, green: 0.90, blue: 0.69), accent, Color(red: 0.62, green: 0.45, blue: 0.23)],
-                                        center: .init(x: 0.35, y: 0.25),
-                                        startRadius: 2,
-                                        endRadius: 52
-                                    ),
-                                    in: Circle()
-                                )
-                                .overlay(Circle().stroke(.white.opacity(0.76), lineWidth: 1))
-                                .overlay(Circle().stroke(accent.opacity(0.62), lineWidth: 5).padding(-6).blur(radius: 5))
-                                .shadow(color: accent.opacity(0.42), radius: 22, y: 2)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.96))
+                                .frame(width: 54, height: 54)
+                                .background(.black.opacity(0.48), in: Circle())
+                                .overlay(Circle().fill(.ultraThinMaterial.opacity(0.36)))
+                                .overlay(Circle().stroke(accent.opacity(0.48), lineWidth: 1))
+                                .overlay(Circle().stroke(.white.opacity(0.10), lineWidth: 0.7).padding(3))
+                                .shadow(color: .black.opacity(0.30), radius: 12, y: 4)
+                                .shadow(color: accent.opacity(0.13), radius: 8)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(controller.paused ? "Play" : "Pause")
@@ -2376,9 +2370,13 @@ private struct ElixorNowPlayingView: View {
                                         } else {
                                             if !reduceMotion {
                                                 Circle()
-                                                    .stroke(gold.opacity(0.42), lineWidth: 1)
-                                                    .scaleEffect(discoveryPulse ? 1.72 : 0.78)
-                                                    .opacity(discoveryPulse ? 0 : 0.72)
+                                                    .stroke(gold.opacity(0.34), lineWidth: 1)
+                                                    .scaleEffect(discoveryPulse ? 1.55 : 0.82)
+                                                    .opacity(discoveryPulse ? 0 : 0.66)
+                                                Circle()
+                                                    .stroke(ivory.opacity(0.18), lineWidth: 0.8)
+                                                    .scaleEffect(discoveryPulse ? 1.95 : 1.02)
+                                                    .opacity(discoveryPulse ? 0 : 0.48)
                                             }
                                             Image(systemName: "magnifyingglass")
                                                 .font(.system(size: 17, weight: .semibold))
@@ -2483,23 +2481,16 @@ private struct ElixorNowPlayingView: View {
                                             )
                                     }
                                     .overlay {
-                                        GeometryReader { cardGeometry in
-                                            if !reduceMotion {
-                                                Capsule()
-                                                    .fill(
-                                                        LinearGradient(
-                                                            colors: [.clear, gold.opacity(0.04), ivory.opacity(0.30), gold.opacity(0.08), .clear],
-                                                            startPoint: .leading,
-                                                            endPoint: .trailing
-                                                        )
-                                                    )
-                                                    .frame(width: max(90, cardGeometry.size.width * 0.24), height: 1.5)
-                                                    .shadow(color: gold.opacity(0.42), radius: 5)
-                                                    .offset(x: scanSweep ? cardGeometry.size.width + 20 : -120, y: cardGeometry.size.height * 0.34)
-                                            }
-                                        }
-                                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                        .allowsHitTesting(false)
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .fill(
+                                                RadialGradient(
+                                                    colors: [gold.opacity(0.055), .clear],
+                                                    center: .topLeading,
+                                                    startRadius: 4,
+                                                    endRadius: 230
+                                                )
+                                            )
+                                            .allowsHitTesting(false)
                                     }
                             }
                             .shadow(color: .black.opacity(0.24), radius: 24, y: 12)
@@ -2550,9 +2541,6 @@ private struct ElixorNowPlayingView: View {
                     }
                     withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
                         stageTravel = true
-                    }
-                    withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) {
-                        scanSweep = true
                     }
                     animateSourceCount(to: streams.count)
                 }
