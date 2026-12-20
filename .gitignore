@@ -1,0 +1,39 @@
+# Xcode / Swift
+DerivedData/
+build/
+Build/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.app/
+*.dSYM/
+*.dSYM.zip
+*.xcarchive/
+xcuserdata/
+.swiftpm/
+Package.resolved
+
+# Generated XcodeGen project
+Elixor.xcodeproj/
+
+# CI-downloaded native dependencies and generated frameworks
+Vendor/
+mpvkit-artifact/
+artifacts/
+Payload/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor / local environment
+*.swp
+*.swo
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example

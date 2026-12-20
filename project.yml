@@ -24,18 +24,6 @@ settings:
       - "-lc++"
       - "-framework"
       - "SystemConfiguration"
-    SWIFT_OBJC_BRIDGING_HEADER: "Elixor/ElixorP2P/Elixor-Bridging-Header.h"
-    CLANG_CXX_LANGUAGE_STANDARD: "c++17"
-    CLANG_CXX_LIBRARY: "libc++"
-    HEADER_SEARCH_PATHS:
-      - "$(inherited)"
-      - "$(SRCROOT)/Vendor/Libtorrent/libtorrent-rasterbar.xcframework/ios-arm64/Headers"
-      - "$(SRCROOT)/Vendor/Libtorrent/libtorrent-rasterbar.xcframework/ios-arm64-simulator/Headers"
-    OTHER_LDFLAGS:
-      - "$(inherited)"
-      - "-lc++"
-      - "-framework"
-      - "SystemConfiguration"
 
 targets:
   Elixor:
