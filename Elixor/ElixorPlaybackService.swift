@@ -213,7 +213,7 @@ final class ElixorPlaybackService {
             )
             for candidate in uniqueBatchCandidates {
                 ElixorDiagnostics.shared.log(
-                    "SOURCE_DISCOVERY_CANDIDATE hash=\(candidate.infoHash.prefix(10)) provider=\(candidate.providerName) fileIndex=\(candidate.fileIndex.map(String.init) ?? "none") seeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") title=\(candidate.streamName.prefix(100))"
+                    "SOURCE_DISCOVERY_CANDIDATE hash=\(candidate.infoHash.prefix(10)) provider=\(candidate.providerName) fileIndex=\(candidate.fileIndex.map(String.init) ?? "none") seeders=\(candidate.reportedSeeders.map(String.init) ?? "unknown") audioPreference=\(audioLanguagePreferenceScore(candidate.streamName)) title=\(candidate.streamName.prefix(100))"
                 )
             }
 
@@ -298,6 +298,9 @@ final class ElixorPlaybackService {
                 let relevanceA = titleRelevanceScore($0.streamName, requestedTitle: title.displayTitle)
                 let relevanceB = titleRelevanceScore($1.streamName, requestedTitle: title.displayTitle)
                 if relevanceA != relevanceB { return relevanceA > relevanceB }
+                let languageA = audioLanguagePreferenceScore($0.streamName)
+                let languageB = audioLanguagePreferenceScore($1.streamName)
+                if languageA != languageB { return languageA > languageB }
                 let seedersA = $0.reportedSeeders ?? -1
                 let seedersB = $1.reportedSeeders ?? -1
                 if seedersA != seedersB { return seedersA > seedersB }
@@ -311,7 +314,7 @@ final class ElixorPlaybackService {
         // Keep the complete ranked list for fallback and cap only the startup probes.
         let automaticCandidates = p2pCandidates
         ElixorDiagnostics.shared.log(
-            "P2P_RANKING_COMPLETE discovered=\(p2pCandidates.count) shortlist=\(min(maximumAutomaticP2PAttempts, automaticCandidates.count)) ordering=title-seeders-quality"
+            "P2P_RANKING_COMPLETE discovered=\(p2pCandidates.count) shortlist=\(min(maximumAutomaticP2PAttempts, automaticCandidates.count)) ordering=title-audio-language-seeders-quality preferredAudio=\(AudioPreferences.shared.preferences.primaryLanguage)"
         )
 
         let ineligibleP2PCount = torrentCandidates.count - p2pCandidates.count
@@ -960,6 +963,65 @@ final class ElixorPlaybackService {
             (name.contains("truehd") || name.contains("dts-hd") ||
              name.contains("dts hd") ? 20 : 0)
 
-        return resolutionScore + sourceQualityAdjustment + codecAdjustment - sizePenalty
+        return resolutionScore + sourceQualityAdjustment + codecAdjustment - sizePenalty +
+            audioLanguagePreferenceScore(value)
+    }
+
+    /// Filename language tags are hints, not proof of the actual audio streams.
+    /// Prefer releases advertising the user's primary language, then multi-audio
+    /// releases. Explicitly non-preferred language releases rank lower, while
+    /// untagged/unknown releases remain eligible as fallbacks.
+    private func audioLanguagePreferenceScore(_ value: String) -> Int {
+        let name = value.lowercased()
+        let preferred = AudioPreferences.shared.preferences.primaryLanguage.lowercased()
+        let aliases: [String: [String]] = [
+            "en": ["english", "eng"],
+            "es": ["spanish", "spa", "esp"],
+            "fr": ["french", "fra", "fre"],
+            "de": ["german", "deu", "ger"],
+            "ja": ["japanese", "jpn"],
+            "it": ["italian", "ita"],
+            "pt": ["portuguese", "por"],
+            "ko": ["korean", "kor"],
+            "zh": ["chinese", "zho", "chi"],
+            "ru": ["russian", "rus", "русский", "рус"],
+            "hi": ["hindi", "hin"],
+            "ar": ["arabic", "ara"]
+        ]
+        let markers = aliases[preferred] ?? [preferred]
+        let hasPreferredLanguage = markers.contains { containsLanguageMarker($0, in: name) }
+        let multiAudioMarkers = [
+            "dual audio", "dual-audio", "dual_audio",
+            "multi audio", "multi-audio", "multi_audio",
+            "multiaudio", "multi language", "multi-language",
+            "multi-language audio", "multilingual"
+        ]
+        let isMultiAudio = multiAudioMarkers.contains { name.contains($0) }
+
+        if hasPreferredLanguage {
+            return isMultiAudio ? 520 : 420
+        }
+        if isMultiAudio {
+            return 220
+        }
+
+        let knownLanguageMarkers = aliases.values.flatMap { $0 }
+        let explicitlyTaggedOtherLanguage = knownLanguageMarkers.contains {
+            containsLanguageMarker($0, in: name)
+        }
+        return explicitlyTaggedOtherLanguage ? -320 : 0
+    }
+
+    private func containsLanguageMarker(_ marker: String, in value: String) -> Bool {
+        let pattern = "(?i)(?:^|[^a-z0-9])" +
+            NSRegularExpression.escapedPattern(for: marker) +
+            "(?:$|[^a-z0-9])"
+        guard let expression = try? NSRegularExpression(pattern: pattern) else {
+            return value.contains(marker)
+        }
+        return expression.firstMatch(
+            in: value,
+            range: NSRange(value.startIndex..., in: value)
+        ) != nil
     }
 }
