@@ -1505,7 +1505,7 @@ struct ElixorPlayerView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 18)
             }
-
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
         .opacity((controller.error != nil || (controlsVisible && controller.loadedFileCount > 0)) && !showSources && !showSubtitles && !showSubtitleSettings && !showSubtitleTracks && !showPlayerSettings && !showAudioPanel ? 1 : 0)
