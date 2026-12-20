@@ -1474,36 +1474,10 @@ struct ElixorPlayerView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 19)
-                .padding(.top, 15)
-                .padding(.bottom, 16)
-                .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.075, green: 0.069, blue: 0.058).opacity(0.94),
-                                    Color.black.opacity(0.82)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(
-                                    LinearGradient(
-                                        colors: [accent.opacity(0.42), .white.opacity(0.10), accent.opacity(0.12)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1
-                                )
-                        }
-                        .shadow(color: .black.opacity(0.28), radius: 24, y: 10)
-                }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 18)
+                // Floating controls sit directly over the picture; no opaque dock.
+                .padding(.horizontal, 30)
+                .padding(.top, 8)
+                .padding(.bottom, 25)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1520,11 +1494,11 @@ struct ElixorPlayerView: View {
                 .frame(height: 190)
                 Spacer()
                 LinearGradient(
-                    colors: [.clear, .black.opacity(0.18), .black.opacity(0.84)],
+                    colors: [.clear, .black.opacity(0.12), .black.opacity(0.56)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 270)
+                .frame(height: 205)
             }
             .ignoresSafeArea()
             .opacity(controlsVisible ? 1 : 0)
@@ -2029,6 +2003,9 @@ private struct ElixorNowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasRevealed = false
     @State private var titleRuleRevealed = false
+    @State private var displayedStreamCount = 0
+    @State private var discoveryPulse = false
+    @State private var countAnimationTask: Task<Void, Never>?
 
     private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
     private let ivory = Color(red: 0.96, green: 0.94, blue: 0.88)
@@ -2048,6 +2025,28 @@ private struct ElixorNowPlayingView: View {
         ("CONNECT", "link"),
         ("PLAY", "play.fill")
     ]
+
+    private func animateSourceCount(to target: Int) {
+        countAnimationTask?.cancel()
+        let start = displayedStreamCount
+        guard target != start else { return }
+        countAnimationTask = Task { @MainActor in
+            if target < start {
+                withAnimation(.easeOut(duration: 0.18)) { displayedStreamCount = target }
+                return
+            }
+            let distance = target - start
+            let steps = min(distance, 48)
+            for step in 1...steps {
+                guard !Task.isCancelled else { return }
+                let value = start + Int((Double(distance) * Double(step) / Double(steps)).rounded())
+                withAnimation(.easeOut(duration: 0.12)) {
+                    displayedStreamCount = value
+                }
+                try? await Task.sleep(nanoseconds: 18_000_000)
+            }
+        }
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -2186,6 +2185,12 @@ private struct ElixorNowPlayingView: View {
                                             ZStack {
                                                 Circle()
                                                     .fill(index == activeStage ? gold.opacity(0.18) : .black.opacity(0.32))
+                                                if index == activeStage && !reduceMotion {
+                                                    Circle()
+                                                        .stroke(gold.opacity(0.42), lineWidth: 1)
+                                                        .scaleEffect(discoveryPulse ? 1.55 : 0.92)
+                                                        .opacity(discoveryPulse ? 0 : 0.72)
+                                                }
                                                 Circle()
                                                     .stroke(
                                                         index <= activeStage ? gold.opacity(index == activeStage ? 1 : 0.78) : .white.opacity(0.22),
@@ -2228,6 +2233,12 @@ private struct ElixorNowPlayingView: View {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 12)
                                             .fill(gold.opacity(0.12))
+                                        if !isConnecting && !reduceMotion {
+                                            Circle()
+                                                .stroke(gold.opacity(0.32), lineWidth: 1)
+                                                .scaleEffect(discoveryPulse ? 1.55 : 0.82)
+                                                .opacity(discoveryPulse ? 0 : 0.7)
+                                        }
                                         Image(systemName: isConnecting ? "point.3.connected.trianglepath.dotted" : "dot.radiowaves.left.and.right")
                                             .font(.system(size: 17, weight: .semibold))
                                             .foregroundStyle(gold)
@@ -2252,7 +2263,7 @@ private struct ElixorNowPlayingView: View {
                                             .font(.system(size: 8, weight: .bold))
                                             .tracking(1.3)
                                             .foregroundStyle(ivory.opacity(0.48))
-                                        Text("\(streams.count)")
+                                        Text(displayedStreamCount == 0 ? "—" : "\(displayedStreamCount)")
                                             .font(.system(size: 29, weight: .medium, design: .serif))
                                             .foregroundStyle(gold)
                                             .contentTransition(.numericText())
@@ -2327,13 +2338,29 @@ private struct ElixorNowPlayingView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onSkip)
             .onAppear {
+                displayedStreamCount = 0
                 if reduceMotion {
                     hasRevealed = true
                     titleRuleRevealed = true
+                    displayedStreamCount = streams.count
                 } else {
                     withAnimation(.easeOut(duration: 1.0)) { hasRevealed = true }
                     withAnimation(.easeOut(duration: 0.7).delay(0.25)) { titleRuleRevealed = true }
+                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                        discoveryPulse = true
+                    }
+                    animateSourceCount(to: streams.count)
                 }
+            }
+            .onChange(of: streams.count) { newCount in
+                if reduceMotion {
+                    displayedStreamCount = newCount
+                } else {
+                    animateSourceCount(to: newCount)
+                }
+            }
+            .onDisappear {
+                countAnimationTask?.cancel()
             }
         }
         .ignoresSafeArea()
