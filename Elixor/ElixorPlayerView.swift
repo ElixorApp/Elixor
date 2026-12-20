@@ -2031,7 +2031,10 @@ private struct ElixorNowPlayingView: View {
     @State private var titleRuleRevealed = false
     @State private var displayedStreamCount = 0
     @State private var discoveryPulse = false
+    @State private var secondaryDiscoveryPulse = false
     @State private var signalWave = false
+    @State private var orbitRotation = 0.0
+    @State private var providerBarWave = false
     @State private var ambientDrift = false
     @State private var stageTravel = false
     @State private var scanSweep = false
@@ -2090,8 +2093,8 @@ private struct ElixorNowPlayingView: View {
                         if let image = phase.image {
                             image.resizable()
                                 .scaledToFill()
-                                .scaleEffect(ambientDrift && !reduceMotion ? 1.045 : (hasRevealed || reduceMotion ? 1.015 : 1.055))
-                                .offset(x: ambientDrift && !reduceMotion ? -8 : 8, y: ambientDrift && !reduceMotion ? 4 : -4)
+                                .scaleEffect(ambientDrift && !reduceMotion ? 1.075 : (hasRevealed || reduceMotion ? 1.018 : 1.06))
+                                .offset(x: ambientDrift && !reduceMotion ? -16 : 16, y: ambientDrift && !reduceMotion ? 8 : -8)
                                 .transition(.opacity)
                         } else {
                             Color.black
@@ -2377,15 +2380,34 @@ private struct ElixorNowPlayingView: View {
                                                     .stroke(ivory.opacity(0.18), lineWidth: 0.8)
                                                     .scaleEffect(discoveryPulse ? 1.95 : 1.02)
                                                     .opacity(discoveryPulse ? 0 : 0.48)
+                                                Circle()
+                                                    .stroke(gold.opacity(0.20), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                                                    .scaleEffect(secondaryDiscoveryPulse ? 2.12 : 1.18)
+                                                    .opacity(secondaryDiscoveryPulse ? 0 : 0.54)
                                             }
                                             Image(systemName: "magnifyingglass")
                                                 .font(.system(size: 17, weight: .semibold))
                                                 .foregroundStyle(gold)
-                                                .shadow(color: gold.opacity(0.7), radius: 8)
+                                                .scaleEffect(discoveryPulse && !reduceMotion ? 1.12 : 1.0)
+                                                .shadow(color: gold.opacity(discoveryPulse ? 0.95 : 0.48), radius: discoveryPulse ? 13 : 6)
+                                        }
+
+                                        if !reduceMotion {
+                                            ZStack {
+                                                Circle()
+                                                    .stroke(gold.opacity(0.42), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                                                    .frame(width: 35, height: 35)
+                                                Circle()
+                                                    .fill(ivory)
+                                                    .frame(width: 4, height: 4)
+                                                    .shadow(color: gold, radius: 4)
+                                                    .offset(y: -17.5)
+                                            }
+                                            .rotationEffect(.degrees(orbitRotation))
                                         }
                                     }
                                     .frame(width: 44, height: 44)
-                                    .shadow(color: gold.opacity(0.16), radius: 13)
+                                    .shadow(color: gold.opacity(discoveryPulse ? 0.34 : 0.16), radius: discoveryPulse ? 18 : 9)
 
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(isConnecting ? "ESTABLISHING CONNECTION" : (streams.isEmpty ? "DISCOVERING SOURCES" : "SOURCES READY"))
@@ -2425,8 +2447,10 @@ private struct ElixorNowPlayingView: View {
                                     HStack(spacing: 4) {
                                         ForEach(0..<5, id: \.self) { index in
                                             Capsule()
-                                                .fill(gold.opacity(signalWave ? [0.35, 0.58, 0.92, 0.58, 0.35][index] : [0.18, 0.34, 0.55, 0.34, 0.18][index]))
-                                                .frame(width: 2.5, height: CGFloat([5, 9, 13, 9, 5][index]))
+                                                .fill(gold.opacity(providerBarWave ? [0.62, 0.86, 1.0, 0.86, 0.62][index] : [0.20, 0.38, 0.62, 0.38, 0.20][index]))
+                                                .frame(width: 2.5, height: CGFloat(providerBarWave ? [8, 13, 15, 13, 8][index] : [4, 7, 10, 7, 4][index]))
+                                                .shadow(color: gold.opacity(providerBarWave ? 0.48 : 0.12), radius: providerBarWave ? 4 : 1)
+                                                .animation(.easeInOut(duration: 0.48).delay(Double(index) * 0.075), value: providerBarWave)
                                         }
                                     }
                                     .frame(height: 15)
@@ -2530,13 +2554,22 @@ private struct ElixorNowPlayingView: View {
                 } else {
                     withAnimation(.easeOut(duration: 1.0)) { hasRevealed = true }
                     withAnimation(.easeOut(duration: 0.7).delay(0.25)) { titleRuleRevealed = true }
-                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                    withAnimation(.easeInOut(duration: 1.65).repeatForever(autoreverses: true)) {
                         discoveryPulse = true
+                    }
+                    withAnimation(.easeInOut(duration: 2.1).delay(0.48).repeatForever(autoreverses: false)) {
+                        secondaryDiscoveryPulse = true
                     }
                     withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
                         signalWave = true
                     }
-                    withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
+                    withAnimation(.linear(duration: 5.2).repeatForever(autoreverses: false)) {
+                        orbitRotation = 360
+                    }
+                    withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) {
+                        providerBarWave = true
+                    }
+                    withAnimation(.easeInOut(duration: 11.0).repeatForever(autoreverses: true)) {
                         ambientDrift = true
                     }
                     withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
