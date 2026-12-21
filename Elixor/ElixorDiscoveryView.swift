@@ -637,8 +637,13 @@ struct ElixorDiscoveryView: View {
             }
         }
         .padding(15)
-        .background(Color.white.opacity(0.07))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .background(isVioletCinema ? theme.palette.surface : Color.white.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: isVioletCinema ? 15 : 14))
+        .overlay {
+            if isVioletCinema {
+                RoundedRectangle(cornerRadius: 15).strokeBorder(theme.palette.separator, lineWidth: 1)
+            }
+        }
         .padding(.horizontal, 20)
     }
 
@@ -730,7 +735,7 @@ struct ElixorDiscoveryView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Continue Watching")
                     .font(.system(size: 22, weight: .medium, design: .serif))
-                    .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+                    .foregroundStyle(theme.palette.primaryText)
                 Spacer()
                 Button {
                     selectedCollection = DiscoveryCollection(title: "Continue Watching", items: watchHistory.continueWatching.map(\.title))
