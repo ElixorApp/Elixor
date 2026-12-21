@@ -174,9 +174,7 @@ struct TorBoxSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 11) {
                     settingsSectionHeading("APPEARANCE", subtitle: "Original · v1.1 default · Five new themes coming next")
-                    Text("Original · Your v1.1 design remains the default. Five new themes are coming next.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    settingsCategory("Appearance", subtitle: "Choose the look of Elixor", detail: "Original active · More themes in development", icon: "paintpalette") { selectedSettingsSection = "Appearance" }
                     settingsSectionHeading("CONNECTIONS", subtitle: "Your streaming and discovery services")
                     settingsCategory(
                         "Connections",
@@ -267,7 +265,9 @@ struct TorBoxSettingsView: View {
                     .font(.system(size: 29, weight: .medium, design: .serif))
                     .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
 
-                if section == "Connections" {
+                if section == "Appearance" {
+                    appearanceSection
+                } else if section == "Connections" {
                     connectionsOverview
                 } else if section == "TorBox" {
                     torBoxSection
@@ -289,6 +289,34 @@ struct TorBoxSettingsView: View {
         }
     }
 
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("THEMES").font(.system(size: 10, weight: .heavy)).tracking(1.7).foregroundStyle(accent)
+            Button { theme.selectTheme(id: ElixorThemeManager.originalThemeID) } label: {
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.027, green: 0.035, blue: 0.058)).frame(width: 72, height: 88)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Original").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                        Text("The original Elixor v1.1 design").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
+                        Text("CURRENT THEME").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(accent)
+                    }
+                    Spacer()
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
+                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.045)).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35), lineWidth: 1))
+            }.buttonStyle(.plain)
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.035, green: 0.018, blue: 0.065)).frame(width: 72, height: 88)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Violet Cinema").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    Text("A completely new layout and visual identity").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
+                    Text("IN DESIGN").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(Color(red: 0.78, green: 0.42, blue: 0.94))
+                }
+                Spacer()
+                Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.35))
+            }.padding(14).background(Color.white.opacity(0.025)).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.07), lineWidth: 1))
+            Text("More themes will appear here as their complete screen designs are finished.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.48)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
     private func settingsCategory(
         _ title: String,
         subtitle: String,
