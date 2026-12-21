@@ -82,8 +82,6 @@ struct ElixorDiscoveryView: View {
             // Keep primary discovery navigation outside the scrolling content so
             // vertical scroll gesture handling can never swallow its taps.
             if !searchMode {
-                discoveryMasthead
-                    .zIndex(11)
                 homeCategoryBar
                     .zIndex(10)
             }
@@ -231,32 +229,6 @@ struct ElixorDiscoveryView: View {
             }
             homeResetTask = nil
         }
-    }
-
-    private var discoveryMasthead: some View {
-        HStack(alignment: .center) {
-            HStack(spacing: 7) {
-                Text("ELIXOR")
-                    .font(.system(size: 17, weight: .black, design: .rounded))
-                    .tracking(2.8)
-                    .foregroundStyle(Color(red: 0.96, green: 0.94, blue: 0.88))
-                Rectangle()
-                    .fill(accent)
-                    .frame(width: 18, height: 1)
-                Text("PICTURE HOUSE")
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(2.1)
-                    .foregroundStyle(accent)
-            }
-            Spacer()
-            Text("01 / DISCOVER")
-                .font(.system(size: 8, weight: .medium, design: .monospaced))
-                .tracking(1.1)
-                .foregroundStyle(.white.opacity(0.42))
-        }
-        .padding(.horizontal, 21)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
     }
 
     private var homeCategoryBar: some View {
@@ -725,8 +697,6 @@ struct ElixorDiscoveryView: View {
                 LinearGradient(colors: [.clear, background.opacity(0.82)], startPoint: .center, endPoint: .bottom)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ELIXOR SELECTS  /  01")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.8).foregroundStyle(accent)
                     Text(item.displayTitle)
                         .font(.system(size: 38, weight: .regular, design: .serif))
                         .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
