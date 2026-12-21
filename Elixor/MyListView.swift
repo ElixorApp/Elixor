@@ -15,7 +15,8 @@ struct MyListView: View {
     @State private var selectedResumeEpisode: ElixorWatchHistoryEntry?
     @State private var showingClearWatchHistoryConfirmation = false
 
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
 
     var body: some View {
         NavigationStack {
@@ -113,7 +114,7 @@ struct MyListView: View {
                 .padding(.top, 15)
                 .padding(.bottom, 28)
             }
-            .background(Color(red: 0.027, green: 0.035, blue: 0.058).ignoresSafeArea())
+            .background(theme.palette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .alert("Create list", isPresented: $showingCreateList) {
                 TextField("List name", text: $listNameInput)
