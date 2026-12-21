@@ -25,7 +25,8 @@ struct TorBoxSettingsView: View {
 
     @ObservedObject private var profiles = ProfileManager.shared
     @ObservedObject private var subtitlePreferences = SubtitlePreferences.shared
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
 
     @State private var selectedSettingsSection: String?
 
@@ -87,7 +88,6 @@ struct TorBoxSettingsView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var settingsHome: some View {
