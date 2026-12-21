@@ -17,6 +17,7 @@ struct MyListView: View {
 
     @ObservedObject private var theme = ElixorThemeManager.shared
     private var accent: Color { theme.palette.accent }
+    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
 
     var body: some View {
         NavigationStack {
@@ -188,14 +189,15 @@ struct MyListView: View {
 
     private var libraryPrelude: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("YOUR COLLECTION")
-                .font(.system(size: 9, weight: .bold)).tracking(2.6).foregroundStyle(accent)
-            Text("Everything you want to return to.")
-                .font(.system(size: 27, weight: .medium, design: .serif))
-                .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+            Text(isVioletCinema ? "THE ARCHIVE  /  YOUR COLLECTION" : "YOUR COLLECTION")
+                .font(.system(size: 9, weight: .bold)).tracking(isVioletCinema ? 2.3 : 2.6).foregroundStyle(accent)
+            Text(isVioletCinema ? "Stories worth keeping." : "Everything you want to return to.")
+                .font(isVioletCinema ? VioletCinemaStyle.display : .system(size: 27, weight: .medium, design: .serif))
+                .tracking(isVioletCinema ? -0.7 : 0)
+                .foregroundStyle(theme.palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Saved titles, collections, and unfinished stories—all in one place.")
-                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.52))
+            Text(isVioletCinema ? "A considered collection of films, series, and moments to revisit." : "Saved titles, collections, and unfinished stories—all in one place.")
+                .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
         }.padding(.top, 5)
     }
 
