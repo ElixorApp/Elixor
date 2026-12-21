@@ -20,9 +20,10 @@ struct ContentView: View {
     @ObservedObject private var watchHistory = WatchHistoryStore.shared
     @ObservedObject private var myListStore = MyListStore.shared
 
-    private let background = Color(red: 0.027, green: 0.035, blue: 0.058)
-    private let surface = Color(red: 0.075, green: 0.086, blue: 0.125)
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var background: Color { theme.palette.background }
+    private var surface: Color { theme.palette.surface }
+    private var accent: Color { theme.palette.accent }
 
     private var selectedScreen: AnyView {
         switch selectedTab {
@@ -115,7 +116,7 @@ struct ContentView: View {
         } message: {
             Text("This removes the profile and its saved TorBox key from this device. Your other profiles will stay untouched.")
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(theme.palette.preferredColorScheme)
     }
 
     private var topBar: some View {
