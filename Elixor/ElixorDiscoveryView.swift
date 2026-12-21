@@ -52,8 +52,9 @@ struct ElixorDiscoveryView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
 
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
-    private let background = Color(red: 0.027, green: 0.035, blue: 0.058)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
+    private var background: Color { theme.palette.background }
 
     private var spotlightItems: [TMDBTitle] {
         var items = uniqueDiscoveryTitles(trending, excluding: continueWatchingTitleKeys)
