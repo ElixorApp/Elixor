@@ -286,7 +286,7 @@ struct ElixorDiscoveryView: View {
 
     private func categoryFilterLabel(_ category: String) -> some View {
         let selected = selectedHomeFilter == category
-        VStack(spacing: 7) {
+        return VStack(spacing: 7) {
             Text(category)
                 .font(.system(size: 13, weight: selected ? .semibold : .regular, design: .serif))
                 .foregroundStyle(selected ? Color(red: 0.98, green: 0.91, blue: 0.75) : Color.white.opacity(0.54))
