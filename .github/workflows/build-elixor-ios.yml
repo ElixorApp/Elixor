@@ -20,6 +20,7 @@ on:
       - integration/current-ui-p2p
       - feature/airplay-pip
       - feature/p2p-libtorrent
+      - feature/signature-visual-identity
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
   workflow_run:
