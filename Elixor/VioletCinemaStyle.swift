@@ -59,8 +59,13 @@ struct VioletCinemaSectionHeading: View {
 
 /// Reusable understated surface treatment for Violet Cinema controls and cards.
 struct VioletCinemaSurface<Content: View>: View {
-    var inset: CGFloat = 14
-    @ViewBuilder var content: Content
+    var inset: CGFloat
+    let content: Content
+
+    init(inset: CGFloat = 14, @ViewBuilder content: () -> Content) {
+        self.inset = inset
+        self.content = content()
+    }
 
     var body: some View {
         content
