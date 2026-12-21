@@ -4,6 +4,7 @@ import UIKit
 
 struct ContentView: View {
     @State private var selectedTab = "Home"
+    @State private var isVioletRailOpen = false
     @State private var homeResetToken = 0
     @State private var discoveryIsForYou = true
     @State private var isHomeTransitioning = false
@@ -60,7 +61,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
 
-                bottomNavigation
+                if !isVioletCinema { bottomNavigation }
             }
         }
         .tint(accent)
