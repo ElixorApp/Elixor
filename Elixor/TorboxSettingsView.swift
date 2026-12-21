@@ -173,6 +173,8 @@ struct TorBoxSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 11) {
+                    settingsSectionHeading("APPEARANCE", subtitle: "Original · v1.1 default · Five new themes coming next")
+                    settingsCategory("Theme engine", subtitle: "Your current look is preserved while the new themes are being designed.", detail: "Original active", icon: "paintpalette")
                     settingsSectionHeading("CONNECTIONS", subtitle: "Your streaming and discovery services")
                     settingsCategory(
                         "Connections",
