@@ -30,14 +30,14 @@ Violet Cinema is a complete alternative Elixor visual identity. It is not a reco
 
 ## Screen coverage checklist
 
-- [ ] App shell, status/navigation presentation, top bar and bottom navigation
-- [ ] Home / Discovery and all content rails
-- [ ] Search, filters, results, and empty/loading states
-- [ ] Library / My List and collection management
+- [x] App shell, top bar and bottom navigation (first Violet Cinema variant implemented; final visual QA pending)
+- [ ] Home / Discovery and all content rails (editorial masthead, category navigation, and featured hero implemented; shelf-by-shelf reskin remains)
+- [ ] Search, filters, results, and empty/loading states (Violet search field treatment started; full pass remains)
+- [ ] Library / My List and collection management (editorial library heading and palette integration started; collection cards remain)
 - [ ] Movie and series detail pages
 - [ ] Episode and season selection
-- [ ] Profile hub, profile chooser, and profile editing
-- [ ] Settings landing page and every settings subsection
+- [ ] Profile hub, profile chooser, and profile editing (profile hero and avatar palette integration started; full pass remains)
+- [ ] Settings landing page and every settings subsection (settings hero palette integration started; full pass remains)
 - [ ] Appearance selector and genuine theme preview thumbnail
 - [ ] Now Playing, playback controls, source selection, audio/subtitle menus
 - [ ] Loading, buffering, error, confirmation, and modal overlays
@@ -50,7 +50,7 @@ Violet Cinema is a complete alternative Elixor visual identity. It is not a reco
 - Keep Violet Cinema locked until the complete design and regression gate passes.
 - Preview art must reflect the actual implemented screen, not a generic swatch or unrelated concept image.
 
-## Delivery sequence
+## Current implementation checkpoint\n\nCompleted in the first development pass:\n- Registered the semantic Violet Cinema palette while keeping it locked.\n- Added reusable editorial typography, spacing, and surface primitives.\n- Added a distinct app masthead and bottom navigation branch.\n- Added a Violet Cinema Discovery category bar and featured title treatment.\n- Started palette-aware Library, Profile, Search, and Settings presentation.\n- Restored the Original navigation shimmer after the initial shell refactor; Original remains the default.\n\nNot yet complete: the theme is intentionally not selectable, no build has yet been verified, and the remaining screens and playback overlays still require implementation and regression.\n\n## Delivery sequence
 
 1. Theme architecture and semantic token registry.
 2. Violet Cinema design system and component primitives.
