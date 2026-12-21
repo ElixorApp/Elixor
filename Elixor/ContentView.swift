@@ -263,7 +263,9 @@ struct ContentView: View {
                 .padding(17)
                 .background(
                     LinearGradient(
-                        colors: [Color(red: 0.20, green: 0.16, blue: 0.10), Color(red: 0.075, green: 0.086, blue: 0.125), background],
+                        colors: isVioletCinema
+                            ? [theme.palette.elevatedSurface, theme.palette.surface, background]
+                            : [Color(red: 0.20, green: 0.16, blue: 0.10), Color(red: 0.075, green: 0.086, blue: 0.125), background],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -623,7 +625,9 @@ struct ContentView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.27)
                         .fill(LinearGradient(
-                            colors: [accent, Color(red: 0.30, green: 0.22, blue: 0.12)],
+                            colors: isVioletCinema
+                                ? [theme.palette.accent, theme.palette.secondaryAccent]
+                                : [accent, Color(red: 0.30, green: 0.22, blue: 0.12)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ))
