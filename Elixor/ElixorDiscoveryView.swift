@@ -66,12 +66,7 @@ struct ElixorDiscoveryView: View {
         return Array(items.prefix(4))
     }
 
-    private var spotlightRotationActive: Bool {
-        !searchMode &&
-        selectedHomeFilter == "For You" &&
-        spotlightItems.count > 1 &&
-        scenePhase == .active
-    }
+    private var spotlightRotationActive: Bool { false }
 
     private var spotlightRotationKey: String {
         "\(spotlightRotationActive)-\(spotlightIndex)"
@@ -87,7 +82,7 @@ struct ElixorDiscoveryView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 19) {
+                VStack(alignment: .leading, spacing: 28) {
                     if searchMode {
                         searchField
                         searchContent
@@ -108,7 +103,6 @@ struct ElixorDiscoveryView: View {
                                 if !watchHistory.continueWatching.isEmpty {
                                     continueWatchingRow
                                 }
-                                featuredCollectionsSection
                                 posterRow(title: "Picked For You", items: forYouPickedItems)
                                 posterRow(title: "Top 10 Movies", items: forYouTopMovieItems, ranked: true)
                                 posterRow(title: "Top 10 Shows", items: forYouTopShowItems, ranked: true)
@@ -145,7 +139,7 @@ struct ElixorDiscoveryView: View {
             .opacity(discoveryContentOpacity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(background)
+        .background(Color(red: 0.025, green: 0.027, blue: 0.03))
         .fullScreenCover(item: $selectedCollection) { collection in
             DiscoveryCollectionView(
                 title: collection.title,
@@ -248,63 +242,48 @@ struct ElixorDiscoveryView: View {
     }
 
     private var categoryFilterPills: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 24) {
             ForEach(["For You", "Movies", "Shows"], id: \.self) { category in
                 Button {
                     guard selectedHomeFilter != category || selectedGenre != nil || isCategoryMenuPresented else { return }
-                    withAnimation(.easeInOut(duration: 0.22)) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         selectedHomeFilter = category
                         selectedGenre = nil
                         isCategoryMenuPresented = false
                     }
                 } label: {
-                    categoryFilterLabel(category)
-                        .frame(maxWidth: .infinity)
+                    Text(category)
+                        .font(.system(size: 14, weight: selectedHomeFilter == category ? .semibold : .regular))
+                        .foregroundStyle(selectedHomeFilter == category ? .white : .white.opacity(0.52))
+                        .padding(.vertical, 13)
+                        .overlay(alignment: .bottom) {
+                            Rectangle()
+                                .fill(selectedHomeFilter == category ? Color.white : .clear)
+                                .frame(height: 2)
+                        }
                 }
                 .buttonStyle(.plain)
             }
+            Spacer(minLength: 0)
             Button {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+                withAnimation(.easeInOut(duration: 0.18)) {
                     isCategoryMenuPresented.toggle()
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text("Explore")
-                        .font(.system(size: 11, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .rotationEffect(.degrees(isCategoryMenuPresented ? 180 : 0))
-                }
-                .foregroundStyle(isCategoryMenuPresented || selectedGenre != nil ? Color.white : Color.white.opacity(0.72))
-                .padding(.horizontal, 7)
-                .frame(maxWidth: .infinity, minHeight: 38)
-                .background {
-                    Capsule()
-                        .fill(Color.white.opacity(isCategoryMenuPresented ? 0.12 : 0.045))
-                        .overlay(Capsule().strokeBorder(
-                            LinearGradient(colors: [accent.opacity(isCategoryMenuPresented ? 0.65 : 0.28), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1
-                        ))
-                }
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(isCategoryMenuPresented || selectedGenre != nil ? .white : .white.opacity(0.58))
+                    .frame(width: 34, height: 40)
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Browse genres")
         }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 8)
-        .background(alignment: .bottom) {
-            Rectangle().fill(Color.white.opacity(0.13)).frame(height: 1)
+        .padding(.horizontal, 22)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
     }
 
-    @ViewBuilder
     private func categoryFilterLabel(_ category: String) -> some View {
         let selected = selectedHomeFilter == category
         VStack(spacing: 7) {
@@ -322,27 +301,40 @@ struct ElixorDiscoveryView: View {
     }
 
     private var categoryPickerPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Browse genres")
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text("\(genreOptions.count) GENRES")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(.white.opacity(0.48))
-            }
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-                ForEach(genreOptions, id: \.name) { genre in
-                    genrePickerButton(genre)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(genreOptions, id: \.name) { genre in
+                Button {
+                    Task {
+                        let mediaType = selectedHomeFilter == "Shows" ? "tv" : "movie"
+                        selectedGenre = genre
+                        genreMediaType = mediaType
+                        genrePage = 1
+                        selectedHomeFilter = "Categories"
+                        spotlightIndex = 0
+                        isCategoryMenuPresented = false
+                        onDiscoveryFilterChange?(false)
+                        await loadGenre(genre, mediaType: mediaType)
+                    }
+                } label: {
+                    HStack {
+                        Text(genre.name)
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.88))
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.white.opacity(0.35))
+                    }
+                    .padding(.vertical, 13)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                Rectangle().fill(.white.opacity(0.09)).frame(height: 1)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 22)
+        .padding(.top, 5)
+        .padding(.bottom, 10)
     }
 
     private func genrePickerButton(_ genre: (name: String, movieID: Int, tvID: Int)) -> some View {
@@ -359,35 +351,17 @@ struct ElixorDiscoveryView: View {
                 await loadGenre(genre, mediaType: mediaType)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 11) {
-                Image(systemName: genreSymbol(for: genre.name))
-                    .font(.system(size: 17, weight: .light))
-                    .foregroundStyle(genreTint(for: genre.name))
-                    .frame(height: 20)
-                Text(genre.name == "Science Fiction" ? "Sci-Fi" : genre.name)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                HStack {
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.34))
-                }
-                .frame(height: 8)
+            HStack {
+                Text(genre.name)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.4))
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 77, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(LinearGradient(colors: [genreTint(for: genre.name).opacity(0.13), Color.white.opacity(0.035), Color.white.opacity(0.018)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.085), lineWidth: 1)
-                    }
-            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Explore \(genre.name)")
@@ -566,212 +540,154 @@ struct ElixorDiscoveryView: View {
     }
 
     private var continueWatchingRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Continue Watching")
-                    .font(.system(size: 22, weight: .medium, design: .serif))
-                    .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+                Text("Keep watching")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.white)
                 Spacer()
                 Button {
                     selectedCollection = DiscoveryCollection(title: "Continue Watching", items: watchHistory.continueWatching.map(\.title))
                 } label: {
-                    HStack(spacing: 4) {
-                        Text("See All")
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                    }.font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
-                }.buttonStyle(.plain)
-            }.padding(.horizontal, 20)
+                    Text("All")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 22)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 11) {
+                HStack(alignment: .top, spacing: 16) {
                     ForEach(watchHistory.continueWatching) { entry in
                         Button {
                             selectedResumePosition = entry.isEpisode ? 0 : entry.position
                             selectedResumeEpisode = entry.isEpisode ? entry : nil
                             selectedTitle = entry.title
                         } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ZStack(alignment: .bottomLeading) {
-                                    Group {
-                                        if let url = entry.title.backdropURL ?? entry.title.posterURL {
-                                            AsyncImage(url: url) { phase in
-                                                if let image = phase.image { image.resizable().scaledToFill() }
-                                                else { Rectangle().fill(Color.white.opacity(0.08)) }
-                                            }
-                                        } else {
-                                            Rectangle().fill(Color.white.opacity(0.08))
+                            VStack(alignment: .leading, spacing: 8) {
+                                Group {
+                                    if let url = entry.title.backdropURL ?? entry.title.posterURL {
+                                        AsyncImage(url: url) { phase in
+                                            if let image = phase.image { image.resizable().scaledToFill() }
+                                            else { Rectangle().fill(Color.white.opacity(0.08)) }
                                         }
+                                    } else {
+                                        Rectangle().fill(Color.white.opacity(0.08))
                                     }
-                                    .frame(width: 226, height: 112).clipped()
-                                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                                        .padding(8).background(.black.opacity(0.45), in: Circle())
-                                        .padding(9)
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
-                                HStack(spacing: 8) {
-                                    ProgressView(value: entry.progress).tint(accent).frame(width: 105)
-                                    Spacer(minLength: 0)
-                                    Text("\(Int(entry.progress * 100))%")
-                                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                                        .foregroundStyle(.white.opacity(0.62))
+                                .frame(width: 190, height: 106)
+                                .clipped()
+
+                                GeometryReader { geometry in
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(.white.opacity(0.18))
+                                        Rectangle().fill(Color(red: 0.78, green: 0.78, blue: 0.74))
+                                            .frame(width: geometry.size.width * max(0, min(1, entry.progress)))
+                                    }
                                 }
+                                .frame(width: 190, height: 2)
+
                                 Text(entry.isEpisode ? "\(entry.episodeCode ?? "") · \(entry.episodeName ?? entry.title.displayTitle)" : entry.title.displayTitle)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.78)).lineLimit(1)
-                                    .frame(width: 226, alignment: .leading)
-                            }.frame(width: 226, alignment: .leading)
-                        }.buttonStyle(.plain)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.86))
+                                    .lineLimit(1)
+                                    .frame(width: 190, alignment: .leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
-                }.padding(.horizontal, 20)
+                }
+                .padding(.horizontal, 22)
             }
         }
     }
 
     private func featuredCard(_ item: TMDBTitle) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                GeometryReader { geometry in
-                    Group {
-                        if let url = item.backdropURL ?? item.posterURL {
-                            AsyncImage(url: url) { phase in
-                                if let image = phase.image {
-                                    image.resizable().scaledToFill()
-                                } else {
-                                    featuredPlaceholder
+            Button {
+                selectedTitle = item
+            } label: {
+                ZStack(alignment: .bottomLeading) {
+                    GeometryReader { geometry in
+                        Group {
+                            if let url = item.backdropURL ?? item.posterURL {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else { featuredPlaceholder }
                                 }
-                            }
-                        } else {
-                            featuredPlaceholder
+                            } else { featuredPlaceholder }
                         }
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
                     }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                }
 
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.28),
-                        .init(color: background.opacity(0.28), location: 0.52),
-                        .init(color: background.opacity(0.96), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                    LinearGradient(
+                        colors: [.clear, background.opacity(0.12), background.opacity(0.88)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
 
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack(spacing: 7) {
-                        Text(item.isTV ? "SERIES" : "FILM")
-                        if !item.releaseYear.isEmpty {
-                            Text("·")
-                            Text(item.releaseYear)
-                        }
-                        if !item.rating.isEmpty {
-                            Text("·")
-                            Label(item.rating, systemImage: "star.fill")
-                        }
-                    }
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.76))
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text([item.isTV ? "SERIES" : "FILM", item.releaseYear].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.76))
 
-                    Text(item.displayTitle)
-                        .font(.system(size: 36, weight: .regular, design: .serif))
-                        .tracking(-0.8)
-                        .foregroundStyle(Color(red: 0.98, green: 0.97, blue: 0.94))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 330, alignment: .leading)
-
-                    if let overview = item.overview, !overview.isEmpty {
-                        Text(overview)
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.72))
+                        Text(item.displayTitle)
+                            .font(.system(size: 31, weight: .semibold))
+                            .tracking(-0.5)
+                            .foregroundStyle(.white)
                             .lineLimit(2)
-                            .frame(maxWidth: 330, alignment: .leading)
-                    }
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    HStack(alignment: .center, spacing: 18) {
-                        Button {
-                            selectedResumePosition = 0
-                            selectedTitle = item
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("Play")
+                        HStack(spacing: 14) {
+                            Button {
+                                selectedResumePosition = 0
+                                selectedTitle = item
+                            } label: {
+                                Label("Play", systemImage: "play.fill")
                                     .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 19)
+                                    .frame(height: 40)
+                                    .background(Color.white, in: Rectangle())
                             }
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 22)
-                            .frame(height: 43)
-                            .background(accent, in: RoundedRectangle(cornerRadius: 5))
-                        }
+                            .buttonStyle(.plain)
 
-                        Button {
-                            selectedTitle = item
-                        } label: {
-                            Text("More info")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.86))
-                                .padding(.vertical, 10)
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(.white.opacity(0.42)).frame(height: 1)
-                                }
+                            if !item.rating.isEmpty {
+                                Text("★  \(item.rating)")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.82))
+                            }
                         }
+                        .padding(.top, 3)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.top, 2)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 23)
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 24)
+                .frame(height: 300)
+                .clipped()
             }
-            .frame(height: 390)
-            .clipped()
+            .buttonStyle(.plain)
 
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 ForEach(Array(spotlightItems.indices), id: \.self) { index in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.35)) {
-                            spotlightIndex = index
-                        }
+                        withAnimation(.easeInOut(duration: 0.25)) { spotlightIndex = index }
                     } label: {
-                        Capsule()
-                            .fill(index == spotlightIndex ? accent : .white.opacity(0.28))
-                            .frame(width: index == spotlightIndex ? 23 : 5, height: 4)
-                            .contentShape(Rectangle().inset(by: -8))
+                        Circle()
+                            .fill(index == spotlightIndex ? Color.white : .white.opacity(0.28))
+                            .frame(width: 5, height: 5)
+                            .padding(4)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Show featured title \(index + 1)")
                 }
                 Spacer()
-                Text("\(min(spotlightIndex + 1, spotlightItems.count)) / \(spotlightItems.count)")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.42))
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 13)
+            .padding(.horizontal, 18)
+            .padding(.top, 9)
         }
-        .padding(.horizontal, 0)
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 14, coordinateSpace: .local)
-                .onEnded { value in
-                    guard spotlightItems.count > 1 else { return }
-                    let horizontal = value.translation.width
-                    let vertical = value.translation.height
-                    guard abs(horizontal) > 40,
-                          abs(horizontal) > abs(vertical) * 1.2 else { return }
-
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        if horizontal < 0 {
-                            spotlightIndex = (spotlightIndex + 1) % spotlightItems.count
-                        } else {
-                            spotlightIndex = (spotlightIndex - 1 + spotlightItems.count) % spotlightItems.count
-                        }
-                    }
-                }
-        )
     }
 
     private func editorialHeading(eyebrow: String, title: String, detail: String) -> some View {
@@ -1143,14 +1059,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private var featuredPlaceholder: some View {
-        LinearGradient(
-            colors: [
-                Color(red: 0.16, green: 0.25, blue: 0.48),
-                .black
-            ],
-            startPoint: .topTrailing,
-            endPoint: .bottomLeading
-        )
+        Rectangle().fill(Color(red: 0.10, green: 0.11, blue: 0.13))
     }
 
     private var recommendationSeeds: [TMDBTitle] {
@@ -1430,12 +1339,11 @@ struct ElixorDiscoveryView: View {
     }
 
     private func posterRow(title: String, items: [TMDBTitle], ranked: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title.uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .tracking(1.8)
-                    .foregroundStyle(Color(red: 0.95, green: 0.91, blue: 0.82))
+                Text(title)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
                 Spacer()
                 if !items.isEmpty {
                     Button {
@@ -1453,26 +1361,22 @@ struct ElixorDiscoveryView: View {
                             selectedCollection = DiscoveryCollection(title: title, items: items, ranked: ranked)
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text("See All")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accent)
+                        Text("All")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.52))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 13) {
                     ForEach(Array(items.prefix(ranked ? 10 : min(items.count, 12)).enumerated()), id: \.element.id) { index, item in
-                        posterCard(item, width: 125, rank: ranked ? index + 1 : nil)
+                        posterCard(item, width: 112, rank: ranked ? index + 1 : nil)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 22)
             }
         }
     }
@@ -1482,63 +1386,37 @@ struct ElixorDiscoveryView: View {
             selectedResumePosition = 0
             selectedTitle = item
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Group {
-                    if let url = item.posterURL {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                posterPlaceholder
+            VStack(alignment: .leading, spacing: 7) {
+                ZStack(alignment: .topLeading) {
+                    Group {
+                        if let url = item.posterURL {
+                            AsyncImage(url: url) { phase in
+                                if let image = phase.image { image.resizable().scaledToFill() }
+                                else { posterPlaceholder }
                             }
-                        }
-                    } else {
-                        posterPlaceholder
+                        } else { posterPlaceholder }
                     }
-                }
-                .frame(
-                    width: width,
-                    height: width == nil ? 155 : 187
-                )
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(alignment: .topLeading) {
+                    .frame(width: width, height: width == nil ? 155 : 168)
+                    .clipped()
                     if let rank {
                         Text(String(format: "%02d", rank))
-                            .font(.system(size: 15, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.98, green: 0.91, blue: 0.73))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(.black.opacity(0.78))
-                            .overlay(alignment: .bottom) { Rectangle().fill(accent).frame(height: 2) }
-                            .padding(7)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                            .background(.black.opacity(0.75))
                     }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(.white.opacity(0.08), lineWidth: 1)
                 }
 
                 Text(item.displayTitle)
-                    .font(.system(size: 13, weight: .medium, design: .serif))
-                    .foregroundStyle(Color(red: 0.95, green: 0.94, blue: 0.90))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 4) {
-                    if !item.rating.isEmpty {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
-                        Text(item.rating)
-                    }
-                    if !item.releaseYear.isEmpty {
-                        Text(item.rating.isEmpty ? item.releaseYear : "· " + item.releaseYear)
-                    }
-                }
-                .font(.system(size: 10))
-                .foregroundStyle(.gray)
+                Text(([item.releaseYear, item.rating.isEmpty ? "" : "★ \(item.rating)"].filter { !$0.isEmpty }).joined(separator: "  ·  "))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.48))
+                    .lineLimit(1)
             }
             .frame(width: width, alignment: .leading)
         }
