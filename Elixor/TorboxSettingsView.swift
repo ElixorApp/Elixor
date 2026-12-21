@@ -294,7 +294,7 @@ struct TorBoxSettingsView: View {
             Text("THEMES").font(.system(size: 10, weight: .heavy)).tracking(1.7).foregroundStyle(accent)
             Button { theme.selectTheme(id: ElixorThemeManager.originalThemeID) } label: {
                 HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.027, green: 0.035, blue: 0.058)).frame(width: 72, height: 88)
+                    ThemePreviewThumbnail(themeID: ElixorThemeManager.originalThemeID)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Original").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                         Text("The original Elixor v1.1 design").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
@@ -305,7 +305,7 @@ struct TorBoxSettingsView: View {
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.045)).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35), lineWidth: 1))
             }.buttonStyle(.plain)
             HStack(spacing: 14) {
-                RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.035, green: 0.018, blue: 0.065)).frame(width: 72, height: 88)
+                ThemePreviewThumbnail(themeID: ElixorThemeManager.violetCinemaThemeID)
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Violet Cinema").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                     Text("A completely new layout and visual identity").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
