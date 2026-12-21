@@ -24,6 +24,7 @@ struct ContentView: View {
     private var background: Color { theme.palette.background }
     private var surface: Color { theme.palette.surface }
     private var accent: Color { theme.palette.accent }
+    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
 
     private var selectedScreen: AnyView {
         switch selectedTab {
@@ -121,11 +122,28 @@ struct ContentView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Image("ElixorWordmark")
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 205, maxHeight: 48, alignment: .leading)
-                .accessibilityLabel("Elixor — Your Personal Cinema")
+            Group {
+                if isVioletCinema {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("ELIXOR")
+                            .font(.system(size: 25, weight: .medium, design: .serif))
+                            .tracking(2.1)
+                            .foregroundStyle(theme.palette.primaryText)
+                        Text("V I O L E T   C I N E M A")
+                            .font(.system(size: 7, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundStyle(theme.palette.accent)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Elixor Violet Cinema")
+                } else {
+                    Image("ElixorWordmark")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 205, maxHeight: 48, alignment: .leading)
+                        .accessibilityLabel("Elixor — Your Personal Cinema")
+                }
+            }
 
             Spacer()
 
@@ -463,21 +481,31 @@ struct ContentView: View {
     }
 
     private var bottomNavigation: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: isVioletCinema ? 2 : 5) {
             navigationItem("Home", icon: "house.fill")
             navigationItem("Search", icon: "magnifyingglass")
             navigationItem("Library", icon: "rectangle.stack.fill")
             navigationItem("Profile", icon: "person.crop.circle")
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
+        .padding(.horizontal, isVioletCinema ? 15 : 9)
+        .padding(.vertical, isVioletCinema ? 7 : 8)
         .background {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(LinearGradient(colors: [Color(red: 0.10, green: 0.11, blue: 0.15).opacity(0.97), Color(red: 0.035, green: 0.044, blue: 0.070).opacity(0.98)], startPoint: .top, endPoint: .bottom)))
-                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.045)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-                .shadow(color: .black.opacity(0.42), radius: 18, x: 0, y: 8)
+            if isVioletCinema {
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .fill(theme.palette.surface.opacity(0.97))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 21, style: .continuous)
+                            .strokeBorder(theme.palette.separator, lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.34), radius: 18, x: 0, y: 7)
+            } else {
+                Capsule().fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(LinearGradient(colors: [Color(red: 0.10, green: 0.11, blue: 0.15).opacity(0.97), Color(red: 0.035, green: 0.044, blue: 0.070).opacity(0.98)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.045)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.42), radius: 18, x: 0, y: 8)
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, isVioletCinema ? 20 : 16)
         .padding(.top, 8)
         .padding(.bottom, 5)
         .background {
@@ -492,80 +520,75 @@ struct ContentView: View {
             guard !isHomeTransitioning else { return }
 
             if title == "Home" {
-                // Home is a no-op on For You. From any other Discovery state,
-                // issue one reset request without recreating the whole screen.
                 guard selectedTab != "Home" || !discoveryIsForYou else { return }
                 isHomeTransitioning = true
                 if selectedTab != "Home" {
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        selectedTab = "Home"
-                    }
+                    withAnimation(.easeInOut(duration: 0.22)) { selectedTab = "Home" }
                 }
                 homeResetToken &+= 1
                 discoveryIsForYou = true
-
                 Task { @MainActor in
-                    do {
-                        try await Task.sleep(nanoseconds: 380_000_000)
-                    } catch {
-                        return
-                    }
+                    do { try await Task.sleep(nanoseconds: 380_000_000) }
+                    catch { return }
                     isHomeTransitioning = false
                 }
             } else {
                 guard selectedTab != title else { return }
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    selectedTab = title
-                }
+                withAnimation(.easeInOut(duration: 0.22)) { selectedTab = title }
             }
         } label: {
-
-            ZStack {
-                if isSelected {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay {
-                            Capsule().fill(LinearGradient(colors: [Color(red: 1.0, green: 0.91, blue: 0.70).opacity(0.40), accent.opacity(0.20), Color.white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Group {
+                if isVioletCinema {
+                    VStack(spacing: 5) {
+                        Image(systemName: icon)
+                            .font(.system(size: 17, weight: isSelected ? .semibold : .regular))
+                            .frame(height: 21)
+                        Text(title.uppercased())
+                            .font(.system(size: 8, weight: isSelected ? .bold : .medium))
+                            .tracking(1.05)
+                    }
+                    .foregroundStyle(isSelected ? theme.palette.primaryText : theme.palette.secondaryText.opacity(0.78))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 53)
+                    .background(alignment: .bottom) {
+                        if isSelected {
+                            Capsule()
+                                .fill(theme.palette.accent)
+                                .frame(width: 19, height: 2)
+                                .padding(.bottom, 1)
                         }
-                        .overlay {
-                            Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.78), accent.opacity(0.55), Color.white.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-                        }
-                        .shadow(color: accent.opacity(0.20), radius: 8, x: 0, y: 2)
-                        .frame(width: 112, height: 52)
-                        .matchedGeometryEffect(id: "bottom-active-pill", in: navNamespace)
-                        .overlay {
-                            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
-                                GeometryReader { geometry in
-                                    let cycle = timeline.date.timeIntervalSinceReferenceDate
-                                        .truncatingRemainder(dividingBy: 3.1) / 3.1
-                                    let shimmerOffset = -1.8 + (cycle * 3.6)
-
-                                    LinearGradient(
-                                        colors: [.clear, Color.white.opacity(0.30), .clear],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                    .frame(width: geometry.size.width * 0.42)
-                                    .offset(x: shimmerOffset * geometry.size.width)
-                                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
-                                    .mask(Capsule())
+                    }
+                    .contentShape(Rectangle())
+                } else {
+                    ZStack {
+                        if isSelected {
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .overlay {
+                                    Capsule().fill(LinearGradient(colors: [Color(red: 1.0, green: 0.91, blue: 0.70).opacity(0.40), accent.opacity(0.20), Color.white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
-                            }
+                                .overlay {
+                                    Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.78), accent.opacity(0.55), Color.white.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                                }
+                                .shadow(color: accent.opacity(0.20), radius: 8, x: 0, y: 2)
+                                .frame(width: 112, height: 52)
+                                .matchedGeometryEffect(id: "bottom-active-pill", in: navNamespace)
                         }
-                }
-                VStack(spacing: 4) {
-                    Image(systemName: icon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.50))
-                        .frame(height: 30)
-                    Text(title)
-                        .font(.system(size: 9, weight: isSelected ? .bold : .medium))
-                        .foregroundStyle(isSelected ? Color(red: 0.96, green: 0.88, blue: 0.70) : Color.white.opacity(0.48))
+                        VStack(spacing: 4) {
+                            Image(systemName: icon)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.50))
+                                .frame(height: 30)
+                            Text(title)
+                                .font(.system(size: 9, weight: isSelected ? .bold : .medium))
+                                .foregroundStyle(isSelected ? Color(red: 0.96, green: 0.88, blue: 0.70) : Color.white.opacity(0.48))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .contentShape(Rectangle())
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
