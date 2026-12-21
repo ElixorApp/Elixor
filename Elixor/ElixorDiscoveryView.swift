@@ -335,51 +335,18 @@ struct ElixorDiscoveryView: View {
     @ViewBuilder
     private func categoryFilterLabel(_ category: String) -> some View {
         let selected = selectedHomeFilter == category
-        ZStack {
-            if selected {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 1.0, green: 0.91, blue: 0.70).opacity(0.38),
-                                Color(red: 0.82, green: 0.65, blue: 0.34).opacity(0.17),
-                                Color.white.opacity(0.035)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    ))
-                    .overlay(Capsule().strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.72), accent.opacity(0.62), Color.white.opacity(0.12)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    ))
-                    .shadow(color: accent.opacity(0.20), radius: 10, x: 0, y: 3)
-                    .matchedGeometryEffect(id: "discovery-active-pill", in: categoryNamespace)
-                    .overlay {
-                        GeometryReader { geometry in
-                            LinearGradient(
-                                colors: [.clear, Color.white.opacity(0.42), .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .frame(width: geometry.size.width * 0.48)
-                            .offset(x: shimmerOffset * geometry.size.width)
-                            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
-                            .mask(Capsule())
-                        }
-                    }
-            }
+        VStack(spacing: 7) {
             Text(category)
-                .font(.system(size: 12, weight: selected ? .bold : .medium, design: .serif))
+                .font(.system(size: 13, weight: selected ? .semibold : .regular, design: .serif))
                 .foregroundStyle(selected ? Color(red: 0.98, green: 0.91, blue: 0.75) : Color.white.opacity(0.54))
-                .padding(.horizontal, 12)
-                .frame(height: 34)
+                .frame(maxWidth: .infinity)
+            Rectangle()
+                .fill(selected ? accent : .clear)
+                .frame(height: 2)
+                .padding(.horizontal, 13)
         }
+        .frame(height: 40)
+        .contentShape(Rectangle())
     }
 
     private var categoryPickerPanel: some View {
@@ -758,10 +725,10 @@ struct ElixorDiscoveryView: View {
                 LinearGradient(colors: [.clear, background.opacity(0.82)], startPoint: .center, endPoint: .bottom)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("S P O T L I G H T")
-                        .font(.system(size: 9, weight: .bold)).tracking(2.8).foregroundStyle(accent)
+                    Text("ELIXOR SELECTS  /  01")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.8).foregroundStyle(accent)
                     Text(item.displayTitle)
-                        .font(.system(size: 34, weight: .semibold, design: .serif))
+                        .font(.system(size: 38, weight: .regular, design: .serif))
                         .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 235, alignment: .leading)
@@ -792,7 +759,7 @@ struct ElixorDiscoveryView: View {
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(.black)
                                 .padding(.horizontal, 22).padding(.vertical, 11)
-                                .background(accent, in: RoundedRectangle(cornerRadius: 9))
+                                .background(accent, in: RoundedRectangle(cornerRadius: 2))
                         }
                         Button {
                             selectedTitle = item
@@ -801,8 +768,8 @@ struct ElixorDiscoveryView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 20).padding(.vertical, 10)
-                                .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.7), lineWidth: 1))
+                                .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 2).stroke(.white.opacity(0.48), lineWidth: 1))
                         }
                     }.buttonStyle(.plain).padding(.top, 2)
 
