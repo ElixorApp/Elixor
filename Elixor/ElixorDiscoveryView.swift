@@ -55,6 +55,7 @@ struct ElixorDiscoveryView: View {
     @ObservedObject private var theme = ElixorThemeManager.shared
     private var accent: Color { theme.palette.accent }
     private var background: Color { theme.palette.background }
+    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
 
     private var spotlightItems: [TMDBTitle] {
         var items = uniqueDiscoveryTitles(trending, excluding: continueWatchingTitleKeys)
@@ -236,28 +237,31 @@ struct ElixorDiscoveryView: View {
 
     private var discoveryMasthead: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("YOUR NEXT FAVORITE STARTS HERE")
-                .font(.system(size: 9, weight: .bold))
-                .tracking(2.2)
-                .foregroundStyle(accent.opacity(0.9))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isVioletCinema ? "A WORLD OF STORIES" : "YOUR NEXT FAVORITE STARTS HERE")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(isVioletCinema ? 2.5 : 2.2)
+                    .foregroundStyle(accent.opacity(0.95))
+                if isVioletCinema {
+                    Text("The evening edit")
+                        .font(.system(size: 12, weight: .medium, design: .serif))
+                        .foregroundStyle(theme.palette.primaryText.opacity(0.86))
+                }
+            }
             Spacer(minLength: 8)
-
-            Text("DISCOVER")
-                .font(.system(size: 9, weight: .bold))
-                .tracking(2.8)
-                .foregroundStyle(Color.white.opacity(0.42))
+            Text(isVioletCinema ? "VOL. 01  /  DISCOVER" : "DISCOVER")
+                .font(.system(size: 8, weight: .bold))
+                .tracking(2.2)
+                .foregroundStyle(theme.palette.secondaryText.opacity(0.78))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 2)
-        .padding(.bottom, 7)
+        .padding(.horizontal, isVioletCinema ? 21 : 18)
+        .padding(.top, 3)
+        .padding(.bottom, isVioletCinema ? 10 : 7)
     }
 
     private var homeCategoryBar: some View {
         VStack(spacing: 12) {
-            categoryFilterPills
+            if isVioletCinema { violetCategoryFilterPills } else { categoryFilterPills }
             if isCategoryMenuPresented {
                 categoryPickerPanel
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -268,6 +272,62 @@ struct ElixorDiscoveryView: View {
             withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) {
                 shimmerOffset = 1.8
             }
+        }
+    }
+
+    private var violetCategoryFilterPills: some View {
+        HStack(spacing: 0) {
+            ForEach(["For You", "Movies", "Shows"], id: \.self) { category in
+                let selected = selectedHomeFilter == category
+                Button {
+                    guard selectedHomeFilter != category || selectedGenre != nil || isCategoryMenuPresented else { return }
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        selectedHomeFilter = category
+                        selectedGenre = nil
+                        isCategoryMenuPresented = false
+                    }
+                } label: {
+                    VStack(spacing: 9) {
+                        Text(category.uppercased())
+                            .font(.system(size: 10, weight: selected ? .bold : .medium))
+                            .tracking(1.2)
+                            .foregroundStyle(selected ? theme.palette.primaryText : theme.palette.secondaryText)
+                        Capsule()
+                            .fill(selected ? accent : .clear)
+                            .frame(height: 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                    isCategoryMenuPresented.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("EXPLORE")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.0)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .rotationEffect(.degrees(isCategoryMenuPresented ? 180 : 0))
+                }
+                .foregroundStyle(isCategoryMenuPresented ? accent : theme.palette.secondaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 31)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.palette.separator)
+                .frame(height: 1)
         }
     }
 
@@ -729,9 +789,140 @@ struct ElixorDiscoveryView: View {
         }
     }
 
+    @ViewBuilder
     private func featuredCard(_ item: TMDBTitle) -> some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .leading) {
+        if isVioletCinema {
+            violetFeaturedCard(item)
+        } else {
+    
+            VStack(spacing: 0) {
+                ZStack(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Group {
+                            if let url = item.backdropURL ?? item.posterURL {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else { featuredPlaceholder }
+                                }
+                            } else { featuredPlaceholder }
+                        }
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                    }
+                    LinearGradient(
+                        stops: [
+                            .init(color: background.opacity(0.97), location: 0),
+                            .init(color: background.opacity(0.82), location: 0.38),
+                            .init(color: background.opacity(0.12), location: 0.78),
+                            .init(color: background.opacity(0.30), location: 1)
+                        ],
+                        startPoint: .leading, endPoint: .trailing
+                    )
+                    LinearGradient(colors: [.clear, background.opacity(0.82)], startPoint: .center, endPoint: .bottom)
+    
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("S P O T L I G H T")
+                            .font(.system(size: 9, weight: .bold)).tracking(2.8).foregroundStyle(accent)
+                        Text(item.displayTitle)
+                            .font(.system(size: 34, weight: .semibold, design: .serif))
+                            .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 235, alignment: .leading)
+                        HStack(spacing: 7) {
+                            if !item.releaseYear.isEmpty { Text(item.releaseYear) }
+                            Text("·")
+                            Text(item.isTV ? "SERIES" : "MOVIE")
+                            Text("·")
+                            if !item.rating.isEmpty {
+                                Label(item.rating, systemImage: "star.fill")
+                            }
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.82))
+                        if let overview = item.overview, !overview.isEmpty {
+                            Text(overview)
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(.white.opacity(0.82))
+                                .lineLimit(3).multilineTextAlignment(.leading)
+                                .frame(maxWidth: 235, alignment: .leading)
+                        }
+                        HStack(spacing: 9) {
+                            Button {
+                                selectedResumePosition = 0
+                                selectedTitle = item
+                            } label: {
+                                Label("Play", systemImage: "play.fill")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 22).padding(.vertical, 11)
+                                    .background(accent, in: RoundedRectangle(cornerRadius: 9))
+                            }
+                            Button {
+                                selectedTitle = item
+                            } label: {
+                                Text("Details")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 20).padding(.vertical, 10)
+                                    .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
+                                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.7), lineWidth: 1))
+                            }
+                        }.buttonStyle(.plain).padding(.top, 2)
+    
+                    }
+                    .padding(.leading, 22).padding(.vertical, 24)
+                }
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(spotlightItems.indices), id: \.self) { index in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.35)) {
+                                    spotlightIndex = index
+                                }
+                            } label: {
+                                Capsule()
+                                    .fill(index == spotlightIndex ? accent : .white.opacity(0.48))
+                                    .frame(width: index == spotlightIndex ? 15 : 6, height: 6)
+                                    .contentShape(Rectangle().inset(by: -8))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show spotlight \(index + 1)")
+                        }
+                    }
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(height: 392)
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+            }
+            .padding(.horizontal, 0)
+            // Spotlight owns drag gestures that begin inside its bounds. This
+            // prevents diagonal swipes from leaking into the parent Discovery
+            // ScrollView and nudging the page vertically.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                    .onEnded { value in
+                        guard spotlightItems.count > 1 else { return }
+                        let horizontal = value.translation.width
+                        let vertical = value.translation.height
+                        guard abs(horizontal) > 40,
+                              abs(horizontal) > abs(vertical) * 1.2 else { return }
+    
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            if horizontal < 0 {
+                                spotlightIndex = (spotlightIndex + 1) % spotlightItems.count
+                            } else {
+                                spotlightIndex = (spotlightIndex - 1 + spotlightItems.count) % spotlightItems.count
+                            }
+                        }
+                    }
+            )
+        }
+    }
+
+    private func violetFeaturedCard(_ item: TMDBTitle) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
                 GeometryReader { geometry in
                     Group {
                         if let url = item.backdropURL ?? item.posterURL {
@@ -744,111 +935,147 @@ struct ElixorDiscoveryView: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
                 }
+
                 LinearGradient(
                     stops: [
-                        .init(color: background.opacity(0.97), location: 0),
-                        .init(color: background.opacity(0.82), location: 0.38),
-                        .init(color: background.opacity(0.12), location: 0.78),
-                        .init(color: background.opacity(0.30), location: 1)
+                        .init(color: theme.palette.background.opacity(0.08), location: 0),
+                        .init(color: theme.palette.background.opacity(0.20), location: 0.30),
+                        .init(color: theme.palette.background.opacity(0.92), location: 0.78),
+                        .init(color: theme.palette.background, location: 1)
                     ],
-                    startPoint: .leading, endPoint: .trailing
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
-                LinearGradient(colors: [.clear, background.opacity(0.82)], startPoint: .center, endPoint: .bottom)
+                LinearGradient(
+                    colors: [accent.opacity(0.18), .clear, .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("S P O T L I G H T")
-                        .font(.system(size: 9, weight: .bold)).tracking(2.8).foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        HStack(spacing: 6) {
+                            Circle().fill(accent).frame(width: 5, height: 5)
+                            Text("THE NIGHT'S FEATURE")
+                                .font(.system(size: 8, weight: .bold))
+                                .tracking(2.0)
+                                .foregroundStyle(theme.palette.primaryText)
+                        }
+                        Spacer()
+                        Text("0\(min(spotlightIndex + 1, 4))  /  04")
+                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(theme.palette.primaryText.opacity(0.82))
+                    }
+
+                    Spacer()
+
                     Text(item.displayTitle)
-                        .font(.system(size: 34, weight: .semibold, design: .serif))
-                        .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 235, alignment: .leading)
-                    HStack(spacing: 7) {
+                        .font(.system(size: 37, weight: .medium, design: .serif))
+                        .tracking(-0.8)
+                        .foregroundStyle(theme.palette.primaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 290, alignment: .leading)
+
+                    HStack(spacing: 8) {
                         if !item.releaseYear.isEmpty { Text(item.releaseYear) }
                         Text("·")
-                        Text(item.isTV ? "SERIES" : "MOVIE")
-                        Text("·")
+                        Text(item.isTV ? "SERIES" : "FEATURE FILM")
                         if !item.rating.isEmpty {
+                            Text("·")
                             Label(item.rating, systemImage: "star.fill")
+                                .labelStyle(.titleAndIcon)
                         }
                     }
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(0.65)
+                    .foregroundStyle(theme.palette.secondaryText)
+
                     if let overview = item.overview, !overview.isEmpty {
                         Text(overview)
-                            .font(.system(size: 11, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(3).multilineTextAlignment(.leading)
-                            .frame(maxWidth: 235, alignment: .leading)
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.palette.secondaryText)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: 300, alignment: .leading)
+                            .padding(.top, 9)
                     }
-                    HStack(spacing: 9) {
+
+                    HStack(spacing: 10) {
                         Button {
                             selectedResumePosition = 0
                             selectedTitle = item
                         } label: {
-                            Label("Play", systemImage: "play.fill")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 22).padding(.vertical, 11)
-                                .background(accent, in: RoundedRectangle(cornerRadius: 9))
+                            Label("Watch now", systemImage: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 17)
+                                .frame(height: 39)
+                                .background(accent, in: Capsule())
                         }
+
                         Button {
                             selectedTitle = item
                         } label: {
-                            Text("Details")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20).padding(.vertical, 10)
-                                .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.7), lineWidth: 1))
-                        }
-                    }.buttonStyle(.plain).padding(.top, 2)
-
-                }
-                .padding(.leading, 22).padding(.vertical, 24)
-            }
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 8) {
-                    ForEach(Array(spotlightItems.indices), id: \.self) { index in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                spotlightIndex = index
+                            HStack(spacing: 6) {
+                                Image(systemName: "info.circle")
+                                Text("Details")
                             }
-                        } label: {
-                            Capsule()
-                                .fill(index == spotlightIndex ? accent : .white.opacity(0.48))
-                                .frame(width: index == spotlightIndex ? 15 : 6, height: 6)
-                                .contentShape(Rectangle().inset(by: -8))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.palette.primaryText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 39)
+                            .background(theme.palette.surface.opacity(0.88), in: Capsule())
+                            .overlay(Capsule().strokeBorder(theme.palette.separator, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Show spotlight \(index + 1)")
                     }
+                    .buttonStyle(.plain)
+                    .padding(.top, 15)
                 }
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity)
+                .padding(20)
+                .padding(.top, 8)
             }
-            .frame(height: 392)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .frame(height: 405)
+            .clipShape(RoundedRectangle(cornerRadius: VioletCinemaStyle.heroCornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: VioletCinemaStyle.heroCornerRadius, style: .continuous)
+                    .strokeBorder(theme.palette.separator, lineWidth: 1)
+            }
+
+            HStack(spacing: 6) {
+                ForEach(Array(spotlightItems.indices), id: \.self) { index in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.35)) { spotlightIndex = index }
+                    } label: {
+                        Capsule()
+                            .fill(index == spotlightIndex ? accent : theme.palette.secondaryText.opacity(0.30))
+                            .frame(width: index == spotlightIndex ? 22 : 5, height: 3)
+                            .contentShape(Rectangle().inset(by: -8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show spotlight \(index + 1)")
+                }
+                Spacer()
+                Text("CURATED FOR YOU")
+                    .font(.system(size: 7, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundStyle(theme.palette.secondaryText.opacity(0.7))
+            }
+            .padding(.horizontal, 3)
+            .padding(.top, 12)
         }
-        .padding(.horizontal, 0)
-        // Spotlight owns drag gestures that begin inside its bounds. This
-        // prevents diagonal swipes from leaking into the parent Discovery
-        // ScrollView and nudging the page vertically.
+        .padding(.horizontal, VioletCinemaStyle.compactGutter)
         .highPriorityGesture(
             DragGesture(minimumDistance: 14, coordinateSpace: .local)
                 .onEnded { value in
                     guard spotlightItems.count > 1 else { return }
                     let horizontal = value.translation.width
                     let vertical = value.translation.height
-                    guard abs(horizontal) > 40,
-                          abs(horizontal) > abs(vertical) * 1.2 else { return }
-
+                    guard abs(horizontal) > 40, abs(horizontal) > abs(vertical) * 1.2 else { return }
                     withAnimation(.easeInOut(duration: 0.35)) {
-                        if horizontal < 0 {
-                            spotlightIndex = (spotlightIndex + 1) % spotlightItems.count
-                        } else {
-                            spotlightIndex = (spotlightIndex - 1 + spotlightItems.count) % spotlightItems.count
-                        }
+                        spotlightIndex = horizontal < 0
+                            ? (spotlightIndex + 1) % spotlightItems.count
+                            : (spotlightIndex - 1 + spotlightItems.count) % spotlightItems.count
                     }
                 }
         )
