@@ -234,24 +234,29 @@ struct ElixorDiscoveryView: View {
     }
 
     private var discoveryMasthead: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text("YOUR NEXT FAVORITE STARTS HERE")
-                .font(.system(size: 9, weight: .bold))
-                .tracking(2.2)
-                .foregroundStyle(accent.opacity(0.9))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
-            Spacer(minLength: 8)
-
-            Text("DISCOVER")
-                .font(.system(size: 9, weight: .bold))
-                .tracking(2.8)
-                .foregroundStyle(Color.white.opacity(0.42))
+        HStack(alignment: .center) {
+            HStack(spacing: 7) {
+                Text("ELIXOR")
+                    .font(.system(size: 17, weight: .black, design: .rounded))
+                    .tracking(2.8)
+                    .foregroundStyle(Color(red: 0.96, green: 0.94, blue: 0.88))
+                Rectangle()
+                    .fill(accent)
+                    .frame(width: 18, height: 1)
+                Text("PICTURE HOUSE")
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(2.1)
+                    .foregroundStyle(accent)
+            }
+            Spacer()
+            Text("01 / DISCOVER")
+                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                .tracking(1.1)
+                .foregroundStyle(.white.opacity(0.42))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 2)
-        .padding(.bottom, 7)
+        .padding(.horizontal, 21)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
     }
 
     private var homeCategoryBar: some View {
@@ -317,16 +322,14 @@ struct ElixorDiscoveryView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
         }
-        .padding(5)
-        .background {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color(red: 0.055, green: 0.065, blue: 0.095).opacity(0.88)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(0.28), radius: 15, x: 0, y: 7)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 8)
+        .background(alignment: .bottom) {
+            Rectangle().fill(Color.white.opacity(0.13)).frame(height: 1)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     @ViewBuilder
@@ -372,9 +375,9 @@ struct ElixorDiscoveryView: View {
                     }
             }
             Text(category)
-                .font(.system(size: 12, weight: selected ? .bold : .semibold))
-                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.60))
-                .padding(.horizontal, 10)
+                .font(.system(size: 12, weight: selected ? .bold : .medium, design: .serif))
+                .foregroundStyle(selected ? Color(red: 0.98, green: 0.91, blue: 0.75) : Color.white.opacity(0.54))
+                .padding(.horizontal, 12)
                 .frame(height: 34)
         }
     }
@@ -826,8 +829,8 @@ struct ElixorDiscoveryView: View {
                 .padding(.bottom, 18)
                 .frame(maxWidth: .infinity)
             }
-            .frame(height: 392)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .frame(height: 414)
+            .clipped()
         }
         .padding(.horizontal, 0)
         // Spotlight owns drag gestures that begin inside its bounds. This
@@ -1509,11 +1512,12 @@ struct ElixorDiscoveryView: View {
     }
 
     private func posterRow(title: String, items: [TMDBTitle], ranked: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(.white)
+                Text(title.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(1.8)
+                    .foregroundStyle(Color(red: 0.95, green: 0.91, blue: 0.82))
                 Spacer()
                 if !items.isEmpty {
                     Button {
@@ -1581,27 +1585,27 @@ struct ElixorDiscoveryView: View {
                     height: width == nil ? 155 : 187
                 )
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(alignment: .topLeading) {
                     if let rank {
-                        Text("#\(rank)")
-                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                        Text(String(format: "%02d", rank))
+                            .font(.system(size: 15, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color(red: 0.98, green: 0.91, blue: 0.73))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(.black.opacity(0.80), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color(red: 0.84, green: 0.70, blue: 0.43).opacity(0.82), lineWidth: 1))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.78))
+                            .overlay(alignment: .bottom) { Rectangle().fill(accent).frame(height: 2) }
                             .padding(7)
                     }
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(.white.opacity(0.10), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(.white.opacity(0.08), lineWidth: 1)
                 }
 
                 Text(item.displayTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 13, weight: .medium, design: .serif))
+                    .foregroundStyle(Color(red: 0.95, green: 0.94, blue: 0.90))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
