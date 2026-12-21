@@ -297,32 +297,68 @@ struct TorBoxSettingsView: View {
 
     private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("THEMES").font(.system(size: 10, weight: .heavy)).tracking(1.7).foregroundStyle(accent)
-            Button { theme.selectTheme(id: ElixorThemeManager.originalThemeID) } label: {
-                HStack(spacing: 14) {
-                    ThemePreviewThumbnail(themeID: ElixorThemeManager.originalThemeID)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Original").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                        Text("The original Elixor v1.1 design").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
-                        Text("CURRENT THEME").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(accent)
-                    }
-                    Spacer()
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.045)).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35), lineWidth: 1))
-            }.buttonStyle(.plain)
-            HStack(spacing: 14) {
-                ThemePreviewThumbnail(themeID: ElixorThemeManager.violetCinemaThemeID)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Violet Cinema").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                    Text("A completely new layout and visual identity").font(.system(size: 11)).foregroundStyle(.white.opacity(0.58))
-                    Text("IN DESIGN").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(Color(red: 0.78, green: 0.42, blue: 0.94))
-                }
-                Spacer()
-                Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.35))
-            }.padding(14).background(Color.white.opacity(0.025)).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.07), lineWidth: 1))
-            Text("More themes will appear here as their complete screen designs are finished.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.48)).fixedSize(horizontal: false, vertical: true)
+            Text("THEMES")
+                .font(.system(size: 10, weight: .heavy))
+                .tracking(1.7)
+                .foregroundStyle(accent)
+
+            themeOptionCard(
+                id: ElixorThemeManager.originalThemeID,
+                title: "Original",
+                subtitle: "The original Elixor v1.1 design",
+                status: theme.selectedThemeID == ElixorThemeManager.originalThemeID ? "CURRENT THEME" : "AVAILABLE"
+            )
+
+            themeOptionCard(
+                id: ElixorThemeManager.violetCinemaThemeID,
+                title: "Violet Cinema",
+                subtitle: "In active development · Preview as we build",
+                status: theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID ? "PREVIEWING" : "DEVELOPMENT PREVIEW"
+            )
+
+            Text("Violet Cinema is an in-progress theme. Select it to preview the latest implementation, then switch back to Original at any time. Some screens may still use the Original design while development continues.")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.48))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
+
+    private func themeOptionCard(id: String, title: String, subtitle: String, status: String) -> some View {
+        let isSelected = theme.selectedThemeID == id
+        return Button {
+            theme.selectTheme(id: id)
+        } label: {
+            HStack(spacing: 14) {
+                ThemePreviewThumbnail(themeID: id)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.58))
+                    Text(status)
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1)
+                        .foregroundStyle(isSelected ? accent : (id == ElixorThemeManager.violetCinemaThemeID ? Color(red: 0.78, green: 0.42, blue: 0.94) : .secondary))
+                }
+                Spacer(minLength: 4)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 19))
+                    .foregroundStyle(isSelected ? accent : .white.opacity(0.25))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? accent.opacity(0.10) : Color.white.opacity(0.025))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(isSelected ? accent.opacity(0.48) : Color.white.opacity(0.07), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private func settingsCategory(
         _ title: String,
         subtitle: String,
