@@ -284,22 +284,6 @@ struct ElixorDiscoveryView: View {
         }
     }
 
-    private func categoryFilterLabel(_ category: String) -> some View {
-        let selected = selectedHomeFilter == category
-        return VStack(spacing: 7) {
-            Text(category)
-                .font(.system(size: 13, weight: selected ? .semibold : .regular, design: .serif))
-                .foregroundStyle(selected ? Color(red: 0.98, green: 0.91, blue: 0.75) : Color.white.opacity(0.54))
-                .frame(maxWidth: .infinity)
-            Rectangle()
-                .fill(selected ? accent : .clear)
-                .frame(height: 2)
-                .padding(.horizontal, 13)
-        }
-        .frame(height: 40)
-        .contentShape(Rectangle())
-    }
-
     private var categoryPickerPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(genreOptions, id: \.name) { genre in
