@@ -62,15 +62,14 @@ struct ElixorThemeDefinition: Identifiable {
         name: "Violet Cinema",
         subtitle: "A completely new layout and visual identity",
         palette: .violetCinema,
-        isSelectable: false
+        isSelectable: true
     )
 
     static let all: [ElixorThemeDefinition] = [.original, .violetCinema]
 }
 
-/// Central theme state. Original remains the only selectable theme until
-/// Violet Cinema is complete. This keeps the v1.1 experience as the safe
-/// default while its replacement design is developed independently.
+/// Central theme state. Original remains the first-launch default; Violet Cinema
+/// is selectable on the development branch for incremental visual testing.
 @MainActor
 final class ElixorThemeManager: ObservableObject {
     static let shared = ElixorThemeManager()
