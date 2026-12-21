@@ -322,67 +322,26 @@ struct ElixorDiscoveryView: View {
     }
 
     private var categoryPickerPanel: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10, weight: .bold))
-                    Text("THE ELIXOR UNIVERSE")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(2.4)
-                }
-                .foregroundStyle(accent)
-
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Find your\nnext obsession.")
-                            .font(.system(size: 31, weight: .medium, design: .serif))
-                            .tracking(-0.7)
-                            .lineSpacing(-2)
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("A universe of stories, picked by the feeling.")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.56))
-                    }
-                    Spacer(minLength: 0)
-                    ZStack {
-                        Circle()
-                            .fill(RadialGradient(colors: [accent.opacity(0.24), accent.opacity(0.035), .clear], center: .center, startRadius: 3, endRadius: 57))
-                            .frame(width: 112, height: 112)
-                        Circle().strokeBorder(accent.opacity(0.28), lineWidth: 1).frame(width: 78, height: 78)
-                        Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1).frame(width: 96, height: 96)
-                        Image(systemName: "sparkles.tv")
-                            .font(.system(size: 31, weight: .ultraLight))
-                            .foregroundStyle(LinearGradient(colors: [Color.white, accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    }
-                    .frame(width: 112, height: 112)
-                    .accessibilityHidden(true)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Browse genres")
+                    .font(.system(size: 19, weight: .semibold, design: .serif))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(genreOptions.count) GENRES")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(.white.opacity(0.48))
             }
-            .padding(.top, 8)
 
-            VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Browse by genre")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Text("15 WORLDS")
-                        .font(.system(size: 8, weight: .bold))
-                        .tracking(1.6)
-                        .foregroundStyle(accent.opacity(0.9))
-                }
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-                    ForEach(genreOptions, id: \.name) { genre in
-                        genrePickerButton(genre)
-                    }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+                ForEach(genreOptions, id: \.name) { genre in
+                    genrePickerButton(genre)
                 }
             }
         }
         .padding(.horizontal, 18)
-        .padding(.top, 10)
+        .padding(.top, 12)
         .padding(.bottom, 18)
     }
 
