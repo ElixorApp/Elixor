@@ -34,7 +34,7 @@ struct ElixorApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(ElixorThemeManager.shared.palette.preferredColorScheme)
         }
     }
 }
