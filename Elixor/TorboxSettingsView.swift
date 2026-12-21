@@ -150,11 +150,17 @@ struct TorBoxSettingsView: View {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [
-                                    Color(red: 0.19, green: 0.15, blue: 0.095),
-                                    Color(red: 0.095, green: 0.085, blue: 0.075),
-                                    Color(red: 0.055, green: 0.065, blue: 0.09)
-                                ],
+                                colors: theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID
+                                    ? [
+                                        theme.palette.elevatedSurface,
+                                        theme.palette.surface,
+                                        theme.palette.background
+                                    ]
+                                    : [
+                                        Color(red: 0.19, green: 0.15, blue: 0.095),
+                                        Color(red: 0.095, green: 0.085, blue: 0.075),
+                                        Color(red: 0.055, green: 0.065, blue: 0.09)
+                                    ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
