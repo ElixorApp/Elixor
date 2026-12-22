@@ -159,13 +159,16 @@ struct ContentView: View {
                             Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).transition(.opacity.combined(with: .scale))
                         } else {
                             ZStack {
-                                Circle().stroke(theme.palette.accent.opacity(0.8), lineWidth: 1.2).frame(width: 29, height: 29)
-                                Text("E").font(.system(size: 25, weight: .medium, design: .serif).italic()).foregroundStyle(theme.palette.accent)
-                                Circle().trim(from: 0.08, to: 0.72).stroke(theme.palette.primaryText, style: StrokeStyle(lineWidth: 1.1, lineCap: .round)).frame(width: 32, height: 32).rotationEffect(.degrees(-35))
+                                Image("D1F87626-FFC3-40C6-85CB-CDACB130DF98")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 36, height: 36)
+                                    .clipShape(Circle())
+                                    .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(Circle()))
                                 GeometryReader { proxy in
                                     Rectangle()
-                                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.88), .clear], startPoint: .top, endPoint: .bottom))
-                                        .frame(width: 7, height: 38)
+                                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
+                                        .frame(width: 5, height: 38)
                                         .blur(radius: 2)
                                         .rotationEffect(.degrees(18))
                                         .offset(x: violetBadgeSweep ? proxy.size.width + 10 : -12)
@@ -211,10 +214,12 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    ZStack {
-                        Circle().stroke(theme.palette.accent.opacity(0.75), lineWidth: 1.2).frame(width: 46, height: 46)
-                        Text("E").font(.system(size: 37, weight: .medium, design: .serif).italic()).foregroundStyle(theme.palette.accent)
-                    }
+                    Image("D1F87626-FFC3-40C6-85CB-CDACB130DF98")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)))
                     Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
                     Text("VIOLET CINEMA").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
                 }
