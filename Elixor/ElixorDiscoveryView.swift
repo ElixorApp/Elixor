@@ -290,68 +290,226 @@ struct ElixorDiscoveryView: View {
 
     private var violetJournalHome: some View {
         let feature: TMDBTitle? = {
-            if selectedHomeFilter == "Movies" { return topMovies.first ?? moviePopularItems.first }
-            if selectedHomeFilter == "Shows" { return topShows.first ?? showPopularItems.first }
-            if selectedHomeFilter == "For You" { return spotlightItems.first ?? forYouPickedItems.first }
-            return nil
+            if selectedHomeFilter == "Movies" { return topMovies.first ?? movieTrendingFeed.first }
+            if selectedHomeFilter == "Shows" { return topShows.first ?? showTrendingFeed.first }
+            return movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
         }()
-        let candidates: [TMDBTitle] = {
-            switch selectedHomeFilter {
-            case "Movies":
-                return uniqueDiscoveryTitles(topMovies + moviePopularItems + movieNowPlayingItems + movieUpcomingItems + movieTopRatedItems + movieTrendingItems, excluding: [])
-            case "Shows":
-                return uniqueDiscoveryTitles(topShows + showPopularItems + showTrendingItems + showAiringTodayItems + showOnAirItems + showTopRatedItems, excluding: [])
-            default:
-                return uniqueDiscoveryTitles(forYouPickedItems + forYouTopMovieItems + forYouTopShowItems + forYouTrendingItems + forYouNowPlayingItems, excluding: [])
+        let selection: [TMDBTitle] = {
+            if selectedHomeFilter == "Movies" {
+                return uniqueDiscoveryTitles(topMovies + movieTrendingFeed + nowPlayingMovies + upcomingMovies, excluding: [])
             }
+            if selectedHomeFilter == "Shows" {
+                return uniqueDiscoveryTitles(topShows + showTrendingFeed + airingTodayShows + onTheAirShows, excluding: [])
+            }
+            // The For You front page stays film-led and avoids mixing unrelated
+            // recommendation seeds into the first visible editorial selection.
+            return uniqueDiscoveryTitles(movieTrendingFeed + topMovies + nowPlayingMovies, excluding: [])
         }()
-        return VStack(alignment: .leading, spacing: 25) {
+        return VStack(alignment: .leading, spacing: 30) {
             if selectedHomeFilter == "Categories" {
-                if selectedGenre == nil {
-                    categoryPickerPanel
-                } else {
-                    selectedGenreGrid
-                }
+                if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
             } else if selectedHomeFilter == "Collections" {
                 featuredCollectionsSection
             } else {
-                if let feature {
-                    violetJournalCoverStory(feature)
-                }
-                violetJournalIndex
-                if !candidates.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .lastTextBaseline) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(selectedHomeFilter == "Movies" ? "THE EDITOR'S CUT" : selectedHomeFilter == "Shows" ? "SERIES NOTEBOOK" : "ISSUE 001  /  THE SHORTLIST")
-                                    .font(.system(size: 8, weight: .bold)).tracking(2.2).foregroundStyle(accent)
-                                Text(selectedHomeFilter == "Movies" ? "Films to spend time with" : selectedHomeFilter == "Shows" ? "Stories worth staying for" : "A considered selection")
-                                    .font(.system(size: 25, weight: .medium, design: .serif)).tracking(-0.65)
-                                    .foregroundStyle(theme.palette.primaryText)
-                            }
-                            Spacer()
-                            Text(String(format: "%02d", min(candidates.count, 99)))
-                                .font(.system(size: 30, weight: .light, design: .serif))
-                                .foregroundStyle(theme.palette.secondaryText.opacity(0.7))
-                        }
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)], alignment: .leading, spacing: 21) {
-                            ForEach(Array(candidates.prefix(8).enumerated()), id: \.element.id) { index, item in
-                                violetJournalTile(item, index: index)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                let secondary = selectedHomeFilter == "Movies" ? movieTrendingItems : selectedHomeFilter == "Shows" ? showTrendingItems : forYouTrendingItems
-                if !secondary.isEmpty {
-                    violetJournalDispatches(secondary, title: "Further reading", eyebrow: "ON THE RADAR")
-                }
                 if selectedHomeFilter == "For You", !watchHistory.continueWatching.isEmpty {
                     violetJournalContinueWatching
+                }
+                if let feature {
+                    violetJournalLead(feature)
+                }
+                violetJournalIndex
+                if !selection.isEmpty {
+                    violetJournalSelection(selection)
+                }
+                let radar = selectedHomeFilter == "Shows" ? showTrendingFeed : movieTrendingFeed
+                if !radar.isEmpty {
+                    violetJournalRadar(radar, title: selectedHomeFilter == "Shows" ? "Series in conversation" : "On the cultural radar")
                 }
                 if selectedHomeFilter == "For You" {
                     featuredCollectionsSection
                 }
+            }
+        }
+    }
+
+    private func violetJournalLead(_ item: TMDBTitle) -> some View {
+        Button {
+            selectedResumePosition = 0
+            selectedTitle = item
+        } label: {
+            HStack(alignment: .center, spacing: 16) {
+                ZStack(alignment: .bottomLeading) {
+                    Group {
+                        if let url = item.posterURL {
+                            AsyncImage(url: url) { phase in
+                                if let image = phase.image { image.resizable().scaledToFill() }
+                                else { posterPlaceholder }
+                            }
+                        } else { posterPlaceholder }
+                    }
+                    .frame(width: 132, height: 190)
+                    .clipped()
+                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    Text("COVER 01")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(1.8)
+                        .foregroundStyle(.white)
+                        .padding(10)
+                }
+                .frame(width: 132, height: 190)
+                VStack(alignment: .leading, spacing: 11) {
+                    Text(selectedHomeFilter == "Movies" ? "THE FILM EDITION" : selectedHomeFilter == "Shows" ? "THE SERIES EDITION" : "TONIGHT'S EDITION")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(2.1)
+                        .foregroundStyle(accent)
+                    Text(item.displayTitle)
+                        .font(.system(size: 27, weight: .medium, design: .serif))
+                        .tracking(-0.7)
+                        .foregroundStyle(theme.palette.primaryText)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        if !item.releaseYear.isEmpty { Text(item.releaseYear) }
+                        if !item.rating.isEmpty {
+                            Text("·")
+                            Image(systemName: "star.fill").foregroundStyle(accent)
+                            Text(item.rating)
+                        }
+                    }
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(theme.palette.secondaryText)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) {
+                        Text("READ THE FEATURE")
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(1.3)
+                    .foregroundStyle(theme.palette.primaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 5)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
+            .background(theme.palette.surface.opacity(0.65))
+            .overlay(alignment: .leading) {
+                Rectangle().fill(accent).frame(width: 2).padding(.vertical, 8)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+    }
+
+    private func violetJournalSelection(_ items: [TMDBTitle]) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(selectedHomeFilter == "Movies" ? "THE FILM INDEX" : selectedHomeFilter == "Shows" ? "THE SERIES INDEX" : "CURATED FOR THE EVENING")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(2.2)
+                        .foregroundStyle(accent)
+                    Text(selectedHomeFilter == "Movies" ? "Films worth your time" : selectedHomeFilter == "Shows" ? "Stories worth staying for" : "A different kind of shortlist")
+                        .font(.system(size: 26, weight: .medium, design: .serif))
+                        .tracking(-0.7)
+                        .foregroundStyle(theme.palette.primaryText)
+                }
+                Spacer()
+                Text(String(format: "%02d", min(items.count, 99)))
+                    .font(.system(size: 29, weight: .light, design: .serif))
+                    .foregroundStyle(theme.palette.secondaryText.opacity(0.65))
+            }
+            .padding(.horizontal, 20)
+
+            ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, item in
+                Button {
+                    selectedResumePosition = 0
+                    selectedTitle = item
+                } label: {
+                    HStack(alignment: .center, spacing: 14) {
+                        Text(String(format: "%02d", index + 1))
+                            .font(.system(size: 22, weight: .light, design: .serif))
+                            .foregroundStyle(accent)
+                            .frame(width: 28, alignment: .leading)
+                        Group {
+                            if let url = item.backdropURL ?? item.posterURL {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else { posterPlaceholder }
+                                }
+                            } else { posterPlaceholder }
+                        }
+                        .frame(width: 112, height: 72)
+                        .clipped()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.displayTitle)
+                                .font(.system(size: 16, weight: .medium, design: .serif))
+                                .foregroundStyle(theme.palette.primaryText)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text([item.releaseYear, item.isTV ? "SERIES" : "FILM"].filter { !$0.isEmpty }.joined(separator: "  /  "))
+                                .font(.system(size: 8, weight: .semibold))
+                                .tracking(1.1)
+                                .foregroundStyle(theme.palette.secondaryText)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(theme.palette.secondaryText)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(theme.palette.separator).frame(height: 1).padding(.leading, 62)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func violetJournalRadar(_ items: [TMDBTitle], title: String) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text("THE WIDER PICTURE")
+                .font(.system(size: 8, weight: .bold))
+                .tracking(2.1)
+                .foregroundStyle(accent)
+                .padding(.horizontal, 20)
+            Text(title)
+                .font(.system(size: 25, weight: .medium, design: .serif))
+                .foregroundStyle(theme.palette.primaryText)
+                .padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(uniqueDiscoveryTitles(items, excluding: []).prefix(8))) { item in
+                        Button {
+                            selectedResumePosition = 0
+                            selectedTitle = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Group {
+                                    if let url = item.posterURL {
+                                        AsyncImage(url: url) { phase in
+                                            if let image = phase.image { image.resizable().scaledToFill() }
+                                            else { posterPlaceholder }
+                                        }
+                                    } else { posterPlaceholder }
+                                }
+                                .frame(width: 104, height: 148)
+                                .clipped()
+                                Text(item.displayTitle)
+                                    .font(.system(size: 11, weight: .medium, design: .serif))
+                                    .foregroundStyle(theme.palette.primaryText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(width: 104, alignment: .leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
             }
         }
     }
