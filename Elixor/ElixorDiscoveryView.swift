@@ -108,6 +108,10 @@ struct ElixorDiscoveryView: View {
                                 .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
                                 .transition(.opacity)
                                 .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
+                        } else if isVioletCinema && selectedHomeFilter == "Movies", let feature = topMovies.first {
+                            violetSectionFeature(feature, eyebrow: "THE FILM EDIT")
+                        } else if isVioletCinema && selectedHomeFilter == "Shows", let feature = topShows.first {
+                            violetSectionFeature(feature, eyebrow: "THE SERIES EDIT")
                         }
 
                         if isVioletCinema {
@@ -277,6 +281,45 @@ struct ElixorDiscoveryView: View {
         .padding(.horizontal, isVioletCinema ? 22 : 18)
         .padding(.top, isVioletCinema ? 8 : 3)
         .padding(.bottom, isVioletCinema ? 14 : 7)
+    }
+
+    private func violetSectionFeature(_ item: TMDBTitle, eyebrow: String) -> some View {
+        Button {
+            selectedResumePosition = 0
+            selectedTitle = item
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                GeometryReader { proxy in
+                    Group {
+                        if let url = item.backdropURL ?? item.posterURL {
+                            AsyncImage(url: url) { phase in
+                                if let image = phase.image { image.resizable().scaledToFill() }
+                                else { featuredPlaceholder }
+                            }
+                        } else { featuredPlaceholder }
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.25), .black.opacity(0.92)], startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(eyebrow).font(.system(size: 7, weight: .bold)).tracking(2.3).foregroundStyle(accent)
+                    Text(item.displayTitle)
+                        .font(.system(size: 31, weight: .medium, design: .serif)).tracking(-0.6)
+                        .foregroundStyle(.white).lineLimit(2)
+                    HStack(spacing: 7) {
+                        if !item.releaseYear.isEmpty { Text(item.releaseYear) }
+                        Text("·")
+                        Text(item.isTV ? "SERIES" : "FEATURE FILM")
+                        if !item.rating.isEmpty { Text("·"); Text("★ (item.rating)") }
+                    }.font(.system(size: 8, weight: .semibold)).tracking(0.7).foregroundStyle(.white.opacity(0.78))
+                }.padding(19)
+            }
+            .frame(height: 270)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .overlay(alignment: .bottom) { Rectangle().fill(accent.opacity(0.75)).frame(height: 2) }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 22)
     }
 
     private func violetEditorialLead(eyebrow: String, title: String, detail: String) -> some View {
