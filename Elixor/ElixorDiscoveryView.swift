@@ -110,9 +110,9 @@ struct ElixorDiscoveryView: View {
                                     .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
                             }
 
-                            if isVioletCinema && selectedHomeFilter == "For You" {
+                            if isVioletCinema {
                                 violetBrowseDestinations
-                                if isCategoryMenuPresented {
+                                if isCategoryMenuPresented || (selectedHomeFilter == "Categories" && selectedGenre == nil) {
                                     categoryPickerPanel
                                         .transition(.opacity.combined(with: .move(edge: .top)))
                                 }
@@ -314,8 +314,14 @@ struct ElixorDiscoveryView: View {
                 isSelected: isCategoryMenuPresented || selectedGenre != nil
             ) {
                 withAnimation(.easeInOut(duration: 0.28)) {
-                    isCategoryMenuPresented.toggle()
-                    selectedGenre = nil
+                    if isCategoryMenuPresented && selectedHomeFilter == "Categories" {
+                        isCategoryMenuPresented = false
+                        selectedHomeFilter = "For You"
+                    } else {
+                        selectedHomeFilter = "Categories"
+                        selectedGenre = nil
+                        isCategoryMenuPresented = true
+                    }
                 }
             }
         }
