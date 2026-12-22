@@ -185,6 +185,27 @@ struct ElixorDiscoveryView: View {
             watchHistory.syncProfile()
             await loadDiscovery()
             await loadSeasonalCollections()
+
+            // Rail destinations open their own full-screen catalog instead of
+            // leaving the user on the Discovery landing page.
+            guard let initialFilter else { return }
+            switch initialFilter {
+            case "Movies":
+                let catalog = uniqueDiscoveryTitles(
+                    movies + topMovies + nowPlayingMovies + upcomingMovies + topRatedMovies + movieTrendingFeed
+                )
+                selectedCollection = DiscoveryCollection(title: "All Movies", items: catalog)
+            case "Shows":
+                let catalog = uniqueDiscoveryTitles(
+                    shows + topShows + showTrendingFeed + airingTodayShows + onTheAirShows + topRatedShows
+                )
+                selectedCollection = DiscoveryCollection(title: "All TV Shows", items: catalog)
+            case "Collections":
+                let catalog = uniqueDiscoveryTitles(featuredEditorialCollections.flatMap { $0.2 })
+                selectedCollection = DiscoveryCollection(title: "Collections", items: catalog)
+            default:
+                break
+            }
         }
         .task(id: recommendationSeedKey) {
             guard !searchMode else { return }
