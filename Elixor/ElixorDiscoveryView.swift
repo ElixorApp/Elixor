@@ -94,69 +94,69 @@ struct ElixorDiscoveryView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 19) {
+                VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
                     if searchMode {
                         searchField
                         searchContent
+                    } else if isLoading && trending.isEmpty {
+                        loadingView
+                    } else if let errorMessage, trending.isEmpty {
+                        errorView(errorMessage)
                     } else {
-                        if isLoading && trending.isEmpty {
-                            loadingView
-                        } else if let errorMessage, trending.isEmpty {
-                            errorView(errorMessage)
-                        } else {
-                            if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
-                                featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
-                                    .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
-                                    .transition(.opacity)
-                                    .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
-                            }
+                        if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
+                            featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
+                                .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
+                                .transition(.opacity)
+                                .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
+                        }
 
+                        if isVioletCinema {
+                            violetBrowseDestinations
+                            if isCategoryMenuPresented || (selectedHomeFilter == "Categories" && selectedGenre == nil) {
+                                categoryPickerPanel.transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+                        }
+
+                        if selectedHomeFilter == "For You" {
+                            if !watchHistory.continueWatching.isEmpty { continueWatchingRow }
                             if isVioletCinema {
-                                violetBrowseDestinations
-                                if isCategoryMenuPresented || (selectedHomeFilter == "Categories" && selectedGenre == nil) {
-                                    categoryPickerPanel
-                                        .transition(.opacity.combined(with: .move(edge: .top)))
-                                }
+                                violetEditorialLead(eyebrow: "A PERSONAL CUT", title: "Chosen around your taste", detail: "Stories shaped by what you watch.")
                             }
+                            featuredCollectionsSection
+                            posterRow(title: isVioletCinema ? "Selected for you" : "Picked For You", items: forYouPickedItems)
+                            posterRow(title: "The most watched", items: forYouTopMovieItems, ranked: true)
+                            posterRow(title: "Worth your evening", items: forYouTopShowItems, ranked: true)
+                            posterRow(title: "Moving through the culture", items: forYouTrendingItems)
+                            posterRow(title: "Now on the big screen", items: forYouNowPlayingItems)
+                        } else if selectedHomeFilter == "Movies" {
+                            if isVioletCinema { violetEditorialLead(eyebrow: "THE FILM EDIT", title: "A good night starts here", detail: "New discoveries, audience favorites and films worth revisiting.") }
+                            posterRow(title: "The current top ten", items: topMovies, ranked: true)
+                            posterRow(title: "In the conversation", items: moviePopularItems)
+                            posterRow(title: "At the cinema", items: movieNowPlayingItems)
+                            posterRow(title: "Coming into view", items: movieUpcomingItems)
+                            posterRow(title: "The all-time shelf", items: movieTopRatedItems)
+                            posterRow(title: "Trending now", items: movieTrendingItems)
+                        } else if selectedHomeFilter == "Shows" {
+                            if isVioletCinema { violetEditorialLead(eyebrow: "THE SERIES EDIT", title: "Your next long story", detail: "Series to start, return to and get lost in.") }
+                            posterRow(title: "The current top ten", items: topShows, ranked: true)
+                            posterRow(title: "Everyone is watching", items: showPopularItems)
+                            posterRow(title: "New episodes & momentum", items: showTrendingItems)
+                            posterRow(title: "On today", items: showAiringTodayItems)
+                            posterRow(title: "Still unfolding", items: showOnAirItems)
+                            posterRow(title: "The all-time shelf", items: showTopRatedItems)
+                        } else if selectedHomeFilter == "Collections" {
+                            featuredCollectionsSection
+                        } else if selectedGenre != nil {
+                            selectedGenreGrid
+                        }
 
-                            if selectedHomeFilter == "For You" {
-                                if !watchHistory.continueWatching.isEmpty {
-                                    continueWatchingRow
-                                }
-                                featuredCollectionsSection
-                                posterRow(title: "Picked For You", items: forYouPickedItems)
-                                posterRow(title: "Top 10 Movies", items: forYouTopMovieItems, ranked: true)
-                                posterRow(title: "Top 10 Shows", items: forYouTopShowItems, ranked: true)
-                                posterRow(title: "Trending This Week", items: forYouTrendingItems)
-                                posterRow(title: "In Theaters Now", items: forYouNowPlayingItems)
-                            } else if selectedHomeFilter == "Movies" {
-                                posterRow(title: "Top 10 Movies · TMDB Popularity", items: topMovies, ranked: true)
-                                posterRow(title: "Popular Movies", items: moviePopularItems)
-                                posterRow(title: "Now Playing in Theaters", items: movieNowPlayingItems)
-                                posterRow(title: "Coming Soon", items: movieUpcomingItems)
-                                posterRow(title: "Top Rated Movies", items: movieTopRatedItems)
-                                posterRow(title: "Trending This Week", items: movieTrendingItems)
-                            } else if selectedHomeFilter == "Shows" {
-                                posterRow(title: "Top 10 Shows · TMDB Popularity", items: topShows, ranked: true)
-                                posterRow(title: "Popular Shows", items: showPopularItems)
-                                posterRow(title: "Trending Shows", items: showTrendingItems)
-                                posterRow(title: "Airing Today", items: showAiringTodayItems)
-                                posterRow(title: "Currently On Air", items: showOnAirItems)
-                                posterRow(title: "Top Rated Shows", items: showTopRatedItems)
-                            } else if selectedHomeFilter == "Collections" {
-                                featuredCollectionsSection
-                            } else if selectedGenre != nil {
-                                selectedGenreGrid
-                            }
-
-                            if !isLoading, trending.isEmpty && movies.isEmpty && shows.isEmpty {
-                                errorView(errorMessage ?? "Your discovery feed is empty.")
-                            }
+                        if !isLoading, trending.isEmpty && movies.isEmpty && shows.isEmpty {
+                            errorView(errorMessage ?? "Your discovery feed is empty.")
                         }
                     }
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 30)
+                .padding(.top, isVioletCinema ? 15 : 8)
+                .padding(.bottom, 42)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(discoveryContentOpacity)
@@ -252,27 +252,43 @@ struct ElixorDiscoveryView: View {
     }
 
     private var discoveryMasthead: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(isVioletCinema ? "A WORLD OF STORIES" : "YOUR NEXT FAVORITE STARTS HERE")
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(isVioletCinema ? 2.5 : 2.2)
-                    .foregroundStyle(accent.opacity(0.95))
-                if isVioletCinema {
-                    Text("The evening edit")
-                        .font(.system(size: 12, weight: .medium, design: .serif))
-                        .foregroundStyle(theme.palette.primaryText.opacity(0.86))
-                }
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isVioletCinema ? "ELIXOR  /  JOURNAL" : "YOUR NEXT FAVORITE STARTS HERE")
+                    .font(.system(size: 8, weight: .bold)).tracking(2.6)
+                    .foregroundStyle(accent)
+                Text(isVioletCinema ? "Discover" : "Discover")
+                    .font(.system(size: isVioletCinema ? 29 : 18, weight: .medium, design: .serif))
+                    .tracking(-0.7)
+                    .foregroundStyle(theme.palette.primaryText)
             }
-            Spacer(minLength: 8)
-            Text(isVioletCinema ? "VOL. 01  /  DISCOVER" : "DISCOVER")
-                .font(.system(size: 8, weight: .bold))
-                .tracking(2.2)
-                .foregroundStyle(theme.palette.secondaryText.opacity(0.78))
+            Spacer()
+            if isVioletCinema {
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
+                        .font(.system(size: 8, weight: .semibold)).tracking(1.5)
+                    Text("ISSUE NO. 01")
+                        .font(.system(size: 7, weight: .medium)).tracking(1.6)
+                }.foregroundStyle(theme.palette.secondaryText)
+            } else {
+                Text("DISCOVER").font(.system(size: 8, weight: .bold)).tracking(2.2).foregroundStyle(theme.palette.secondaryText)
+            }
         }
-        .padding(.horizontal, isVioletCinema ? 21 : 18)
-        .padding(.top, 3)
-        .padding(.bottom, isVioletCinema ? 10 : 7)
+        .padding(.horizontal, isVioletCinema ? 22 : 18)
+        .padding(.top, isVioletCinema ? 8 : 3)
+        .padding(.bottom, isVioletCinema ? 14 : 7)
+    }
+
+    private func violetEditorialLead(eyebrow: String, title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Rectangle().fill(accent).frame(width: 28, height: 2).padding(.bottom, 3)
+            Text(eyebrow).font(.system(size: 8, weight: .bold)).tracking(2.4).foregroundStyle(accent)
+            Text(title).font(.system(size: 27, weight: .medium, design: .serif)).tracking(-0.6)
+                .foregroundStyle(theme.palette.primaryText).fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.system(size: 11)).foregroundStyle(theme.palette.secondaryText)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 2)
     }
 
     /// A quiet editorial index placed beneath the feature artwork. This replaces
@@ -1853,48 +1869,104 @@ struct ElixorDiscoveryView: View {
     }
 
     private func posterRow(title: String, items: [TMDBTitle], ranked: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                if !items.isEmpty {
-                    Button {
-                        if let selectedGenre, selectedGenre.name == title, selectedGenre.name != "Holiday" {
-                            let mediaType = genreMediaType
-                            let genreID = mediaType == "tv" ? selectedGenre.tvID : selectedGenre.movieID
-                            selectedCollection = DiscoveryCollection(
-                                title: title,
-                                items: items,
-                                genreID: genreID > 0 ? genreID : nil,
-                                mediaType: mediaType,
-                                totalPages: genreTotalPages
-                            )
-                        } else {
+        if isVioletCinema {
+            violetPosterRow(title: title, items: items, ranked: ranked)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                    Spacer()
+                    if !items.isEmpty {
+                        Button {
                             selectedCollection = DiscoveryCollection(title: title, items: items, ranked: ranked)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("See All")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accent)
+                        } label: {
+                            HStack(spacing: 4) { Text("See All"); Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)) }
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
+                        }.buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }.padding(.horizontal, 20)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(items.prefix(ranked ? 10 : min(items.count, 12)).enumerated()), id: \.element.id) { index, item in
+                            posterCard(item, width: 125, rank: ranked ? index + 1 : nil)
+                        }
+                    }.padding(.horizontal, 20)
                 }
             }
-            .padding(.horizontal, 20)
+        }
+    }
+
+    private func violetPosterRow(title: String, items: [TMDBTitle], ranked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .lastTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ranked ? "THE CHART" : "ELIXOR SELECTION")
+                        .font(.system(size: 7, weight: .bold)).tracking(2.1).foregroundStyle(accent)
+                    Text(title)
+                        .font(.system(size: 21, weight: .medium, design: .serif)).tracking(-0.35)
+                        .foregroundStyle(theme.palette.primaryText)
+                }
+                Spacer()
+                if !items.isEmpty {
+                    Button { selectedCollection = DiscoveryCollection(title: title, items: items, ranked: ranked) } label: {
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(theme.palette.primaryText)
+                            .frame(width: 29, height: 29)
+                            .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 22)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 15) {
                     ForEach(Array(items.prefix(ranked ? 10 : min(items.count, 12)).enumerated()), id: \.element.id) { index, item in
-                        posterCard(item, width: 125, rank: ranked ? index + 1 : nil)
+                        Button {
+                            selectedResumePosition = 0
+                            selectedTitle = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ZStack(alignment: .bottomLeading) {
+                                    Group {
+                                        if let url = item.posterURL {
+                                            AsyncImage(url: url) { phase in
+                                                if let image = phase.image { image.resizable().scaledToFill() }
+                                                else { posterPlaceholder }
+                                            }
+                                        } else { posterPlaceholder }
+                                    }
+                                    .frame(width: 132, height: 198).clipped()
+                                    LinearGradient(colors: [.clear, .black.opacity(0.52)], startPoint: .center, endPoint: .bottom)
+                                    if ranked {
+                                        Text(String(format: "%02d", index + 1))
+                                            .font(.system(size: 26, weight: .medium, design: .serif))
+                                            .foregroundStyle(.white)
+                                            .padding(10)
+                                    }
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .overlay(alignment: .bottom) {
+                                    Rectangle().fill(accent.opacity(0.75)).frame(height: 1)
+                                }
+                                Text(item.displayTitle)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(theme.palette.primaryText)
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                    .frame(width: 132, alignment: .leading)
+                                HStack(spacing: 5) {
+                                    if !item.releaseYear.isEmpty { Text(item.releaseYear) }
+                                    if !item.rating.isEmpty {
+                                        Text("·")
+                                        Image(systemName: "star.fill").font(.system(size: 7)).foregroundStyle(accent)
+                                        Text(item.rating)
+                                    }
+                                }
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(theme.palette.secondaryText)
+                            }.frame(width: 132, alignment: .leading)
+                        }.buttonStyle(.plain)
                     }
-                }
-                .padding(.horizontal, 20)
+                }.padding(.horizontal, 22)
             }
         }
     }
