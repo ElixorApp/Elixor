@@ -43,9 +43,9 @@ concurrency:
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    # Restore the macOS 26 Intel runner used by the last confirmed successful integrated build (#752).
-    # Recent hosted-runner acquisition failures affect multiple macOS labels; keep the last-known-good pool.
-    runs-on: macos-26-intel
+    # Use the standard macOS 26 hosted pool rather than pinning the job to Intel-only capacity.
+    # The build validates arm64 device and simulator slices independently of the runner CPU architecture.
+    runs-on: macos-26
     timeout-minutes: 120
 
     steps:
