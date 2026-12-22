@@ -31,8 +31,14 @@ struct ContentView: View {
         switch selectedTab {
         case "Settings":
             return AnyView(settingsScreen)
-        case "Library":
+        case "Library", "My List":
             return AnyView(MyListView())
+        case "Movies":
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies"))
+        case "Shows":
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows"))
+        case "Collections":
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Collections"))
         case "Profile":
             return AnyView(profileHub)
         case "Search":
@@ -51,20 +57,14 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .leading) {
             background.ignoresSafeArea()
-
-            if isVioletCinema {
-                violetNavigationRail.frame(maxWidth: .infinity, alignment: .leading).zIndex(0)
-            }
 
             VStack(spacing: 0) {
                 topBar
-
                 selectedScreen
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
-
                 if !isVioletCinema { bottomNavigation }
             }
             .offset(x: isVioletCinema && isVioletRailOpen ? min(UIScreen.main.bounds.width * 0.68, 270) : 0)
@@ -72,6 +72,22 @@ struct ContentView: View {
             .shadow(color: isVioletCinema && isVioletRailOpen ? .black.opacity(0.4) : .clear, radius: 22, x: -8, y: 0)
             .zIndex(1)
             .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
+
+            if isVioletCinema && isVioletRailOpen {
+                Color.black.opacity(0.48)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
+                    }
+                    .padding(.leading, min(UIScreen.main.bounds.width * 0.68, 270))
+                    .zIndex(2)
+
+                violetNavigationRail
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                    .zIndex(3)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
         }
         .tint(accent)
         .fullScreenCover(isPresented: $showingProfileChooser) {
@@ -176,24 +192,43 @@ struct ContentView: View {
 
     private var violetNavigationRail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 5) {
-                ZStack {
-                    Circle().stroke(theme.palette.accent.opacity(0.75), lineWidth: 1.2).frame(width: 46, height: 46)
-                    Text("E").font(.system(size: 37, weight: .medium, design: .serif).italic()).foregroundStyle(theme.palette.accent)
+            HStack {
+                VStack(alignment: .leading, spacing: 5) {
+                    ZStack {
+                        Circle().stroke(theme.palette.accent.opacity(0.75), lineWidth: 1.2).frame(width: 46, height: 46)
+                        Text("E").font(.system(size: 37, weight: .medium, design: .serif).italic()).foregroundStyle(theme.palette.accent)
+                    }
+                    Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
+                    Text("VIOLET CINEMA").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
                 }
-                Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
-                Text("VIOLET CINEMA").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
-            }.padding(.top, 58).padding(.bottom, 32).padding(.leading, 20)
+                Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.palette.secondaryText)
+                        .frame(width: 34, height: 34)
+                        .background(theme.palette.elevatedSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close navigation")
+            }
+            .padding(.top, 58).padding(.bottom, 32).padding(.horizontal, 20)
+
             railItem("Home", icon: "house")
             railItem("Search", icon: "magnifyingglass")
-            railItem("Movies", icon: "film", destination: "Library")
-            railItem("Shows", icon: "tv", destination: "Library")
-            railItem("Collections", icon: "square.stack.3d.up", destination: "Library")
-            railItem("My List", icon: "bookmark", destination: "Library")
+            railItem("Movies", icon: "film")
+            railItem("Shows", icon: "tv")
+            railItem("Collections", icon: "square.stack.3d.up")
+            railItem("My List", icon: "bookmark")
             railItem("Profile", icon: "person.crop.circle")
             railItem("Settings", icon: "gearshape")
             Spacer()
-        }.frame(width: min(UIScreen.main.bounds.width * 0.68, 270), alignment: .leading).frame(maxHeight: .infinity).background(theme.palette.surface.ignoresSafeArea()).overlay(alignment: .trailing) { Rectangle().fill(theme.palette.separator).frame(width: 1) }
+        }
+        .frame(width: min(UIScreen.main.bounds.width * 0.68, 270), alignment: .leading)
+        .frame(maxHeight: .infinity)
+        .background(theme.palette.surface.ignoresSafeArea())
+        .overlay(alignment: .trailing) { Rectangle().fill(theme.palette.separator).frame(width: 1) }
     }
 
     private func railItem(_ title: String, icon: String, destination: String? = nil) -> some View {
