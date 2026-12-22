@@ -64,6 +64,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 topBar
                 selectedScreen
+                    .id(selectedTab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
                 if !isVioletCinema { bottomNavigation }
@@ -256,7 +257,16 @@ struct ContentView: View {
     private func railItem(_ title: String, icon: String, destination: String? = nil) -> some View {
         let target = destination ?? title
         let active = selectedTab == target
-        return Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { selectedTab = target; isVioletRailOpen = false } } label: {
+        return Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                if target == "Home" {
+                    homeResetToken &+= 1
+                    discoveryIsForYou = true
+                }
+                selectedTab = target
+                isVioletRailOpen = false
+            }
+        } label: {
             HStack(spacing: 13) {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(width: 24)
                 Text(title).font(.system(size: 14, weight: active ? .semibold : .regular))
