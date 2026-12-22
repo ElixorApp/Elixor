@@ -191,7 +191,28 @@ struct ContentView: View {
             } else {
                 Image("ElixorWordmark").resizable().scaledToFit().frame(maxWidth: 205, maxHeight: 48, alignment: .leading).accessibilityLabel("Elixor — Your Personal Cinema")
             }
-            Spacer()
+            if isVioletCinema {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        selectedTab = "Search"
+                        isVioletRailOpen = false
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+                        Text("Search movies, shows…").font(.system(size: 11, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(theme.palette.secondaryText)
+                    .padding(.horizontal, 11)
+                    .frame(height: 36)
+                    .background(theme.palette.elevatedSurface, in: Capsule())
+                    .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Search movies and shows")
+            }
+            Spacer(minLength: isVioletCinema ? 0 : 8)
             Menu {
                 Section("Switch profile") {
                     ForEach(profiles.profiles) { profile in
