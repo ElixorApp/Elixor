@@ -188,17 +188,36 @@ struct MyListView: View {
     }
 
     private var libraryPrelude: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(isVioletCinema ? "THE ARCHIVE  /  YOUR COLLECTION" : "YOUR COLLECTION")
-                .font(.system(size: 9, weight: .bold)).tracking(isVioletCinema ? 2.3 : 2.6).foregroundStyle(accent)
-            Text(isVioletCinema ? "Stories worth keeping." : "Everything you want to return to.")
-                .font(isVioletCinema ? VioletCinemaStyle.display : .system(size: 27, weight: .medium, design: .serif))
-                .tracking(isVioletCinema ? -0.7 : 0)
-                .foregroundStyle(theme.palette.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(isVioletCinema ? "A considered collection of films, series, and moments to revisit." : "Saved titles, collections, and unfinished stories—all in one place.")
-                .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
-        }.padding(.top, 5)
+        Group {
+            if isVioletCinema {
+                HStack(alignment: .center, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("YOUR COLLECTION").font(.system(size: 7, weight: .bold)).tracking(2).foregroundStyle(accent)
+                        Text("Stories worth keeping.")
+                            .font(.system(size: 22, weight: .medium, design: .serif))
+                            .foregroundStyle(theme.palette.primaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "books.vertical")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundStyle(accent.opacity(0.8))
+                        .frame(width: 54, height: 54)
+                        .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
+                }
+                .padding(.vertical, 14)
+                .overlay(alignment: .top) { Rectangle().fill(accent.opacity(0.55)).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
+            } else {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("YOUR COLLECTION").font(.system(size: 9, weight: .bold)).tracking(2.6).foregroundStyle(accent)
+                    Text("Everything you want to return to.")
+                        .font(.system(size: 27, weight: .medium, design: .serif))
+                        .foregroundStyle(theme.palette.primaryText)
+                    Text("Saved titles, collections, and unfinished stories—all in one place.")
+                        .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+                }.padding(.top, 5)
+            }
+        }
     }
 
     private var libraryOverview: some View {
@@ -369,15 +388,21 @@ struct MyListView: View {
     }
 
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("ELIXOR")
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(2.3)
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isVioletCinema ? "ELIXOR  /  PRIVATE ARCHIVE" : "ELIXOR")
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(isVioletCinema ? 2.2 : 2.3)
                     .foregroundStyle(accent)
                 Text("Library")
-                    .font(.system(size: 28, weight: .medium, design: .serif))
-                    .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+                    .font(.system(size: isVioletCinema ? 35 : 28, weight: .medium, design: .serif))
+                    .tracking(isVioletCinema ? -0.8 : 0)
+                    .foregroundStyle(theme.palette.primaryText)
+                if isVioletCinema {
+                    Text("A home for the stories you keep.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.palette.secondaryText)
+                }
             }
             Spacer()
             Menu {
