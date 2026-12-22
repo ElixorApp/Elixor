@@ -1911,6 +1911,7 @@ struct ElixorDiscoveryView: View {
         personalizedRecommendations = selectedKeys.compactMap { candidates[$0] }
     }
 
+    @ViewBuilder
     private func posterRow(title: String, items: [TMDBTitle], ranked: Bool = false) -> some View {
         if isVioletCinema {
             violetPosterRow(title: title, items: items, ranked: ranked)
