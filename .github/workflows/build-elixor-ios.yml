@@ -43,9 +43,9 @@ concurrency:
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    # Use the broadly available macOS 15 hosted pool to avoid macOS 26 runner-capacity failures.
-    # Xcode builds the arm64 device/simulator slices; runner CPU architecture is not a build constraint.
-    runs-on: macos-15
+    # Return to the exact macOS 26 Intel hosted runner label that completed the full IPA build in run #857.
+    # macos-15 and macos-26 generic pool attempts were cancelled before job steps initialized.
+    runs-on: macos-26-intel
     timeout-minutes: 120
 
     steps:
