@@ -873,116 +873,77 @@ struct ElixorDiscoveryView: View {
     }
 
     private var categoryPickerPanel: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10, weight: .bold))
-                    Text("THE ELIXOR UNIVERSE")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(2.4)
-                }
-                .foregroundStyle(accent)
-
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Find your\nnext obsession.")
-                            .font(.system(size: 31, weight: .medium, design: .serif))
-                            .tracking(-0.7)
-                            .lineSpacing(-2)
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("A universe of stories, picked by the feeling.")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.56))
-                    }
-                    Spacer(minLength: 0)
-                    ZStack {
-                        Circle()
-                            .fill(RadialGradient(colors: [accent.opacity(0.24), accent.opacity(0.035), .clear], center: .center, startRadius: 3, endRadius: 57))
-                            .frame(width: 112, height: 112)
-                        Circle().strokeBorder(accent.opacity(0.28), lineWidth: 1).frame(width: 78, height: 78)
-                        Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1).frame(width: 96, height: 96)
-                        Image(systemName: "sparkles.tv")
-                            .font(.system(size: 31, weight: .ultraLight))
-                            .foregroundStyle(LinearGradient(colors: [Color.white, accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    }
-                    .frame(width: 112, height: 112)
-                    .accessibilityHidden(true)
-                }
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("THE ELIXOR UNIVERSE")
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(2.8)
+                    .foregroundStyle(accent)
+                Text("The genre index")
+                    .font(.system(size: 34, weight: .medium, design: .serif))
+                    .tracking(-0.8)
+                    .foregroundStyle(theme.palette.primaryText)
+                Text("Choose a world. We’ll find the stories.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.palette.secondaryText)
             }
-            .padding(.top, 8)
+            .padding(.top, 12)
 
-            VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Browse by genre")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Text("15 WORLDS")
-                        .font(.system(size: 8, weight: .bold))
-                        .tracking(1.6)
-                        .foregroundStyle(accent.opacity(0.9))
-                }
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-                    ForEach(genreOptions, id: \.name) { genre in
-                        genrePickerButton(genre)
-                    }
-                }
+            HStack(alignment: .top, spacing: 22) {
+                genreIndexColumn(Array(genreOptions.enumerated()).filter { $0.offset % 2 == 0 })
+                genreIndexColumn(Array(genreOptions.enumerated()).filter { $0.offset % 2 != 0 })
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 28)
     }
 
-    private func genrePickerButton(_ genre: (name: String, movieID: Int, tvID: Int)) -> some View {
-        Button {
-            Task {
-                let mediaType = selectedHomeFilter == "Shows" ? "tv" : "movie"
-                selectedGenre = genre
-                genreMediaType = mediaType
-                genrePage = 1
-                selectedHomeFilter = "Categories"
-                spotlightIndex = 0
-                isCategoryMenuPresented = false
-                onDiscoveryFilterChange?(false)
-                await loadGenre(genre, mediaType: mediaType)
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 11) {
-                Image(systemName: genreSymbol(for: genre.name))
-                    .font(.system(size: 17, weight: .light))
-                    .foregroundStyle(genreTint(for: genre.name))
-                    .frame(height: 20)
-                Text(genre.name == "Science Fiction" ? "Sci-Fi" : genre.name)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                HStack {
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.34))
-                }
-                .frame(height: 8)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 77, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(LinearGradient(colors: [genreTint(for: genre.name).opacity(0.13), Color.white.opacity(0.035), Color.white.opacity(0.018)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.085), lineWidth: 1)
+    private func genreIndexColumn(_ genres: [(offset: Int, element: (name: String, movieID: Int, tvID: Int))]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(genres, id: \\.element.name) { entry in
+                let genre = entry.element
+                Button {
+                    Task {
+                        let mediaType = selectedHomeFilter == "Shows" ? "tv" : "movie"
+                        selectedGenre = genre
+                        genreMediaType = mediaType
+                        genrePage = 1
+                        selectedHomeFilter = "Categories"
+                        spotlightIndex = 0
+                        isCategoryMenuPresented = false
+                        onDiscoveryFilterChange?(false)
+                        await loadGenre(genre, mediaType: mediaType)
                     }
+                } label: {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Text(String(format: "%02d", entry.offset + 1))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(accent)
+                            Spacer(minLength: 2)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(theme.palette.secondaryText.opacity(0.7))
+                        }
+                        Text(genre.name == "Science Fiction" ? "Sci-Fi" : genre.name)
+                            .font(.system(size: 16, weight: .medium, design: .serif))
+                            .tracking(-0.25)
+                            .foregroundStyle(theme.palette.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Rectangle()
+                            .fill(theme.palette.separator)
+                            .frame(height: 1)
+                    }
+                    .padding(.top, 13)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Explore \\(genre.name)")
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Explore \(genre.name)")
+        .frame(maxWidth: .infinity)
     }
 
     private func genreSymbol(for name: String) -> String {
