@@ -86,8 +86,10 @@ struct ElixorDiscoveryView: View {
             if !searchMode {
                 discoveryMasthead
                     .zIndex(11)
-                homeCategoryBar
-                    .zIndex(10)
+                if !isVioletCinema {
+                    homeCategoryBar
+                        .zIndex(10)
+                }
             }
 
             ScrollView(showsIndicators: false) {
@@ -106,6 +108,14 @@ struct ElixorDiscoveryView: View {
                                     .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
                                     .transition(.opacity)
                                     .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
+                            }
+
+                            if isVioletCinema && selectedHomeFilter == "For You" {
+                                violetBrowseDestinations
+                                if isCategoryMenuPresented {
+                                    categoryPickerPanel
+                                        .transition(.opacity.combined(with: .move(edge: .top)))
+                                }
                             }
 
                             if selectedHomeFilter == "For You" {
@@ -257,6 +267,95 @@ struct ElixorDiscoveryView: View {
         .padding(.horizontal, isVioletCinema ? 21 : 18)
         .padding(.top, 3)
         .padding(.bottom, isVioletCinema ? 10 : 7)
+    }
+
+    /// A quiet editorial index placed beneath the feature artwork. This replaces
+    /// the persistent top category bar only in Violet Cinema; Original is untouched.
+    private var violetBrowseDestinations: some View {
+        HStack(spacing: 0) {
+            violetBrowseButton(
+                title: "Movies",
+                subtitle: "FEATURE FILMS",
+                symbol: "film",
+                isSelected: selectedHomeFilter == "Movies"
+            ) {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    selectedHomeFilter = "Movies"
+                    selectedGenre = nil
+                    isCategoryMenuPresented = false
+                }
+            }
+
+            Rectangle()
+                .fill(theme.palette.separator.opacity(0.8))
+                .frame(width: 1, height: 43)
+
+            violetBrowseButton(
+                title: "Shows",
+                subtitle: "SERIES",
+                symbol: "tv",
+                isSelected: selectedHomeFilter == "Shows"
+            ) {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    selectedHomeFilter = "Shows"
+                    selectedGenre = nil
+                    isCategoryMenuPresented = false
+                }
+            }
+
+            Rectangle()
+                .fill(theme.palette.separator.opacity(0.8))
+                .frame(width: 1, height: 43)
+
+            violetBrowseButton(
+                title: "Categories",
+                subtitle: "BROWSE GENRES",
+                symbol: "square.grid.2x2",
+                isSelected: isCategoryMenuPresented || selectedGenre != nil
+            ) {
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    isCategoryMenuPresented.toggle()
+                    selectedGenre = nil
+                }
+            }
+        }
+        .padding(.horizontal, VioletCinemaStyle.compactGutter)
+        .padding(.top, 2)
+        .padding(.bottom, 5)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func violetBrowseButton(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .light))
+                    .foregroundStyle(isSelected ? accent : theme.palette.primaryText.opacity(0.88))
+                    .frame(height: 24)
+
+                Text(title)
+                    .font(.system(size: 12, weight: .medium, design: .serif))
+                    .foregroundStyle(isSelected ? accent : theme.palette.primaryText)
+
+                Text(subtitle)
+                    .font(.system(size: 7, weight: .semibold))
+                    .tracking(1.0)
+                    .foregroundStyle(theme.palette.secondaryText.opacity(0.78))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 76)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(subtitle)")
     }
 
     private var homeCategoryBar: some View {
