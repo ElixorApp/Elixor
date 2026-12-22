@@ -151,7 +151,6 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isVioletRailOpen ? "Close navigation menu" : "Open navigation menu")
-                .sensoryFeedback(.selection, trigger: isVioletRailOpen)
             } else {
                 Image("ElixorWordmark").resizable().scaledToFit().frame(maxWidth: 205, maxHeight: 48, alignment: .leading).accessibilityLabel("Elixor — Your Personal Cinema")
             }
