@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ElixorDiscoveryView: View {
     let searchMode: Bool
+    var initialFilter: String? = nil
     var homeResetToken: Int = 0
     var onDiscoveryFilterChange: ((Bool) -> Void)? = nil
 
@@ -142,6 +143,8 @@ struct ElixorDiscoveryView: View {
                                 posterRow(title: "Airing Today", items: showAiringTodayItems)
                                 posterRow(title: "Currently On Air", items: showOnAirItems)
                                 posterRow(title: "Top Rated Shows", items: showTopRatedItems)
+                            } else if selectedHomeFilter == "Collections" {
+                                featuredCollectionsSection
                             } else if selectedGenre != nil {
                                 selectedGenreGrid
                             }
@@ -169,6 +172,9 @@ struct ElixorDiscoveryView: View {
                 totalPages: collection.totalPages,
                 ranked: collection.ranked
             )
+        }
+        .onAppear {
+            if let initialFilter, !searchMode { selectedHomeFilter = initialFilter }
         }
         .task {
             guard !searchMode else { return }
