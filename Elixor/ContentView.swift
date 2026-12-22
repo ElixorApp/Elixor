@@ -5,6 +5,7 @@ import UIKit
 struct ContentView: View {
     @State private var selectedTab = "Home"
     @State private var isVioletRailOpen = false
+    @State private var violetBadgeSweep = false
     @State private var homeResetToken = 0
     @State private var discoveryIsForYou = true
     @State private var isHomeTransitioning = false
@@ -31,7 +32,7 @@ struct ContentView: View {
         switch selectedTab {
         case "Settings":
             return AnyView(settingsScreen)
-        case "Library", "My List":
+        case "Library":
             return AnyView(MyListView())
         case "Movies":
             return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies"))
@@ -161,11 +162,27 @@ struct ContentView: View {
                                 Circle().stroke(theme.palette.accent.opacity(0.8), lineWidth: 1.2).frame(width: 29, height: 29)
                                 Text("E").font(.system(size: 25, weight: .medium, design: .serif).italic()).foregroundStyle(theme.palette.accent)
                                 Circle().trim(from: 0.08, to: 0.72).stroke(theme.palette.primaryText, style: StrokeStyle(lineWidth: 1.1, lineCap: .round)).frame(width: 32, height: 32).rotationEffect(.degrees(-35))
+                                GeometryReader { proxy in
+                                    Rectangle()
+                                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.88), .clear], startPoint: .top, endPoint: .bottom))
+                                        .frame(width: 7, height: 38)
+                                        .blur(radius: 2)
+                                        .rotationEffect(.degrees(18))
+                                        .offset(x: violetBadgeSweep ? proxy.size.width + 10 : -12)
+                                }
+                                .frame(width: 34, height: 34)
+                                .clipShape(Circle())
+                                .allowsHitTesting(false)
                             }
                         }
                     }.frame(width: 46, height: 46).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .onAppear {
+                    withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
+                        violetBadgeSweep = true
+                    }
+                }
                 .accessibilityLabel(isVioletRailOpen ? "Close navigation menu" : "Open navigation menu")
             } else {
                 Image("ElixorWordmark").resizable().scaledToFit().frame(maxWidth: 205, maxHeight: 48, alignment: .leading).accessibilityLabel("Elixor — Your Personal Cinema")
@@ -220,7 +237,7 @@ struct ContentView: View {
             railItem("Movies", icon: "film")
             railItem("Shows", icon: "tv")
             railItem("Collections", icon: "square.stack.3d.up")
-            railItem("My List", icon: "bookmark")
+            railItem("Library", icon: "books.vertical")
             railItem("Profile", icon: "person.crop.circle")
             railItem("Settings", icon: "gearshape")
             Spacer()
@@ -250,6 +267,106 @@ struct ContentView: View {
     }
 
     private var profileHub: some View {
+        Group {
+            if isVioletCinema { violetProfileHub } else { originalProfileHub }
+        }
+    }
+
+    private var violetProfileHub: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 27) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("THE PEOPLE BEHIND THE PLAY")
+                        .font(.system(size: 8, weight: .bold)).tracking(2.5).foregroundStyle(accent)
+                    Text("Your profiles")
+                        .font(.system(size: 34, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
+                    Text("One cinema. Different tastes.")
+                        .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+                }
+                HStack(spacing: 15) {
+                    PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
+                        profileAvatar(for: profiles.activeProfile, size: 76)
+                            .overlay(Circle().stroke(accent.opacity(0.8), lineWidth: 1).padding(-5))
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.black).frame(width: 22, height: 22)
+                                    .background(accent, in: Circle())
+                            }
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("NOW WATCHING AS").font(.system(size: 8, weight: .bold)).tracking(1.8).foregroundStyle(accent)
+                        Text(profiles.activeProfile.name).font(.system(size: 23, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
+                        Text("Active profile").font(.system(size: 10)).foregroundStyle(theme.palette.secondaryText)
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 0) {
+                    profileStat(value: "(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
+                    Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
+                    profileStat(value: "(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play")
+                    Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
+                    profileStat(value: "(myListStore.titles.count)", label: "SAVED", icon: "bookmark")
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("PROFILES").font(.system(size: 9, weight: .bold)).tracking(2.1).foregroundStyle(accent)
+                        Spacer()
+                        Text("(profiles.profiles.count) MEMBERS").font(.system(size: 8, weight: .semibold)).tracking(1.2).foregroundStyle(theme.palette.secondaryText)
+                    }
+                    ForEach(profiles.profiles) { profile in
+                        HStack(spacing: 12) {
+                            Button {
+                                profiles.selectProfile(profile.id)
+                                selectedTab = "Home"
+                            } label: {
+                                HStack(spacing: 12) {
+                                    profileAvatar(for: profile, size: 48)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(profile.name).font(.system(size: 15, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
+                                        Text(profile.id == profiles.activeProfileID ? "CURRENT PROFILE" : "PROFILE")
+                                            .font(.system(size: 7, weight: .bold)).tracking(1.4)
+                                            .foregroundStyle(profile.id == profiles.activeProfileID ? accent : theme.palette.secondaryText)
+                                    }
+                                    Spacer()
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            Menu {
+                                Button {
+                                    selectedProfileForAction = profile.id
+                                    editingProfileName = profile.name
+                                    showingEditProfile = true
+                                } label: { Label("Edit name", systemImage: "pencil") }
+                                Button(role: .destructive) {
+                                    selectedProfileForAction = profile.id
+                                    showingDeleteProfileConfirmation = true
+                                } label: { Label("Delete profile", systemImage: "trash") }
+                                    .disabled(profiles.profiles.count <= 1)
+                            } label: {
+                                Image(systemName: "ellipsis").foregroundStyle(theme.palette.secondaryText).padding(10)
+                            }
+                        }
+                        .padding(.vertical, 11)
+                        .overlay(alignment: .bottom) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
+                    }
+                }
+                Button { showingProfileChooser = true } label: {
+                    HStack {
+                        Image(systemName: "person.badge.plus")
+                        Text("Manage profiles")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.palette.primaryText)
+                    .padding(.vertical, 16)
+                    .overlay(alignment: .top) { Rectangle().fill(accent.opacity(0.65)).frame(height: 1) }
+                }.buttonStyle(.plain)
+            }
+            .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 40)
+        }
+        .background(background)
+    }
+
+    private var originalProfileHub: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 23) {
                 pageHeading("Your Cinema", subtitle: "Your profiles, your taste, your personal cinema.")
