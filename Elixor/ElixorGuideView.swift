@@ -91,7 +91,7 @@ struct ElixorGuideView: View {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white).frame(width: 40, height: 40)
                         .background(palette.accent, in: Circle())
-                }.disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.disabled(loading || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(palette.background)
         }.background(palette.background)
@@ -101,18 +101,33 @@ struct ElixorGuideView: View {
     private func send() {
         let value = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        messages.append((value, true)); prompt = ""
+        messages.append((value, true))
+        messages.append(("", false))
+        let responseIndex = messages.count - 1
+        prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let context = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
         loading = true
         Task { @MainActor in
             defer { loading = false }
             do {
-                let answer = try await model.generateResponse(to: value, verifiedContext: context)
-                messages.append((answer, false))
+                let answer = try await model.generateResponse(
+                    to: value,
+                    verifiedContext: context
+                ) { partial in
+                    guard messages.indices.contains(responseIndex) else { return }
+                    messages[responseIndex] = (partial, false)
+                }
+                if messages.indices.contains(responseIndex) {
+                    messages[responseIndex] = (answer, false)
+                }
             } catch {
-                let fallback = matches.first.map { "I found the \($0.name) hub in Collections. \($0.summary) Gemma runtime: \(error.localizedDescription)" } ?? "Gemma is not ready yet. Deterministic recommendations remain available. Runtime: \(error.localizedDescription)"
-                messages.append((fallback, false))
+                let fallback = matches.first.map {
+                    "I found the \($0.name) hub in Collections. \($0.summary) Gemma runtime: \(error.localizedDescription)"
+                } ?? "Gemma couldn't complete this response. Check the model status above and try again. Runtime: \(error.localizedDescription)"
+                if messages.indices.contains(responseIndex) {
+                    messages[responseIndex] = (fallback, false)
+                }
             }
         }
     }
