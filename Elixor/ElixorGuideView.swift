@@ -36,7 +36,7 @@ struct ElixorGuideView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 5) {
-                            Text(model.isDownloading ? "\\(Int(model.progress * 100))%" : (model.isReady ? "READY" : model.modelURLOnDevice == nil ? "DOWNLOAD" : "START"))
+                            Text(model.isDownloading ? "\(Int(model.progress * 100))%" : (model.isReady ? "READY" : model.modelURLOnDevice == nil ? "DOWNLOAD" : "START"))
                                 .font(.system(size: 7, weight: .bold)).tracking(1).foregroundStyle(palette.accent)
                             if model.isDownloading {
                                 Button("Cancel") { model.cancelDownload() }.font(.system(size: 8))
