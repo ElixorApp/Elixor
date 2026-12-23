@@ -8,6 +8,8 @@ struct ElixorFranchiseCentralView: View {
     @State private var titles: [TMDBTitle] = []
     @State private var loading = false
     @State private var errorMessage: String?
+    @State private var artwork: [String: URL] = [:]
+    @State private var selectedSection = "Overview"
 
     private var palette: ElixorThemePalette { theme.palette }
 
@@ -32,32 +34,25 @@ struct ElixorFranchiseCentralView: View {
                         if !TMDBService.shared.hasSavedAccessToken {
                             contentNotice("Connect TMDB in Settings to populate franchise titles.")
                         }
-                        LazyVStack(spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
                             ForEach(ElixorFranchiseCatalog.featured) { franchise in
                                 Button { open(franchise) } label: {
-                                    HStack(spacing: 15) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 15).fill(palette.accent.opacity(0.16))
-                                            Image(systemName: icon(for: franchise.id))
-                                                .font(.system(size: 25, weight: .medium))
-                                                .foregroundStyle(palette.accent)
-                                        }.frame(width: 64, height: 64)
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(franchise.name).font(.system(size: 17, weight: .semibold))
-                                                .foregroundStyle(palette.primaryText)
-                                            Text(franchise.summary).font(.system(size: 11))
-                                                .foregroundStyle(palette.secondaryText).lineLimit(2)
-                                            Text("EXPLORE UNIVERSE  ›")
-                                                .font(.system(size: 8, weight: .bold)).tracking(1.3)
-                                                .foregroundStyle(palette.accent)
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(palette.secondaryText)
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        ZStack(alignment: .bottomLeading) {
+                                            RoundedRectangle(cornerRadius: 16).fill(palette.elevatedSurface)
+                                            if let url = artwork[franchise.id] {
+                                                AsyncImage(url: url) { image in image.resizable().scaledToFill() }
+                                                    placeholder: { franchiseArtworkPlaceholder(franchise) }
+                                            } else { franchiseArtworkPlaceholder(franchise) }
+                                            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
+                                            Text("EXPLORE UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.2)
+                                                .foregroundStyle(.white).padding(11)
+                                        }.frame(height: 132).clipShape(RoundedRectangle(cornerRadius: 16))
+                                        Text(franchise.name).font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(palette.primaryText).lineLimit(1)
+                                        Text(franchise.summary).font(.system(size: 10))
+                                            .foregroundStyle(palette.secondaryText).lineLimit(2).frame(height: 28, alignment: .top)
                                     }
-                                    .padding(14)
-                                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 19))
-                                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(palette.separator, lineWidth: 1))
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -77,19 +72,40 @@ struct ElixorFranchiseCentralView: View {
                 Text(franchise.name).font(.system(size: 32, weight: .semibold, design: .serif))
                     .foregroundStyle(palette.primaryText)
                 Text(franchise.summary).font(.system(size: 13)).foregroundStyle(palette.secondaryText)
+                if let url = artwork[franchise.id] {
+                    AsyncImage(url: url) { image in image.resizable().scaledToFill() }
+                        placeholder: { RoundedRectangle(cornerRadius: 18).fill(palette.elevatedSurface) }
+                        .frame(height: 190).frame(maxWidth: .infinity).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                }
+                HStack(spacing: 8) {
+                    ForEach(["Overview", "Movies", "TV Shows", "Watch Order"], id: \\.self) { section in
+                        Button { selectedSection = section } label: {
+                            Text(section).font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(selectedSection == section ? .white : palette.secondaryText)
+                                .padding(.horizontal, 11).padding(.vertical, 9)
+                                .background(selectedSection == section ? palette.accent : palette.elevatedSurface, in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.vertical, 4)
                 HStack {
                     Text("FRANCHISE LIBRARY").font(.system(size: 9, weight: .bold)).tracking(1.8)
                     Spacer()
                     if loading { ProgressView().tint(palette.accent) }
                 }.foregroundStyle(palette.accent)
                 if let errorMessage { contentNotice(errorMessage) }
-                if titles.isEmpty && !loading {
+                if selectedSection == "Watch Order" {
+                    contentNotice("Verified release, chronological, and essential watch orders are being built from curated franchise relationships. This section will not invent continuity or viewing order.")
+                }
+                if titles.isEmpty && !loading && selectedSection != "Watch Order" {
                     contentNotice(TMDBService.shared.hasSavedAccessToken
                         ? "No matching titles were returned. Try again when your TMDB connection is available."
                         : "Add your TMDB Read Access Token in Settings to load this franchise.")
                 }
                 LazyVStack(spacing: 10) {
-                    ForEach(titles) { title in
+                    ForEach(titles.filter { title in
+                        selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : true
+                    }) { title in
                         HStack(spacing: 12) {
                             AsyncImage(url: title.posterURL) { image in image.resizable().scaledToFill() }
                                 placeholder: { RoundedRectangle(cornerRadius: 8).fill(palette.elevatedSurface) }
@@ -115,7 +131,14 @@ struct ElixorFranchiseCentralView: View {
         }.task(id: franchise.id) { await load(franchise) }
     }
 
-    private func open(_ franchise: ElixorFranchise) { selected = franchise }
+    private func open(_ franchise: ElixorFranchise) { selectedSection = "Overview"; selected = franchise }
+
+    @ViewBuilder private func franchiseArtworkPlaceholder(_ franchise: ElixorFranchise) -> some View {
+        ZStack {
+            LinearGradient(colors: [palette.accent.opacity(0.38), palette.surface, palette.background], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: icon(for: franchise.id)).font(.system(size: 38, weight: .light)).foregroundStyle(palette.accent.opacity(0.9))
+        }
+    }
 
     @MainActor private func load(_ franchise: ElixorFranchise) async {
         guard TMDBService.shared.hasSavedAccessToken else { return }
@@ -129,6 +152,7 @@ struct ElixorFranchiseCentralView: View {
             var seen = Set<String>()
             titles = found.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
                 .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+            if let backdrop = titles.first(where: { $0.backdropURL != nil })?.backdropURL { artwork[franchise.id] = backdrop }
         } catch { errorMessage = error.localizedDescription }
     }
 
