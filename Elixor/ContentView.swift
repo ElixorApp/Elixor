@@ -176,6 +176,7 @@ struct ContentView: View {
                                     .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(Circle()))
                                 EmptyView()
                         }
+                        }
                     }.frame(width: 46, height: 46).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
