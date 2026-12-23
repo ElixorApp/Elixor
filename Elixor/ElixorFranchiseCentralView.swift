@@ -79,7 +79,7 @@ struct ElixorFranchiseCentralView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18))
                 }
                 HStack(spacing: 8) {
-                    ForEach(["Overview", "Movies", "TV Shows", "Watch Order"], id: \\.self) { section in
+                    ForEach(["Overview", "Movies", "TV Shows", "Watch Order"], id: \.self) { section in
                         Button { selectedSection = section } label: {
                             Text(section).font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(selectedSection == section ? .white : palette.secondaryText)
