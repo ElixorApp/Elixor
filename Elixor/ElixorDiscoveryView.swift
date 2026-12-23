@@ -86,13 +86,11 @@ struct ElixorDiscoveryView: View {
         VStack(spacing: 0) {
             // Keep primary discovery navigation outside the scrolling content so
             // vertical scroll gesture handling can never swallow its taps.
-            if !searchMode {
+            if !searchMode && !isVioletCinema {
                 discoveryMasthead
                     .zIndex(11)
-                if !isVioletCinema {
-                    homeCategoryBar
-                        .zIndex(10)
-                }
+                homeCategoryBar
+                    .zIndex(10)
             }
 
             ScrollView(showsIndicators: false) {
@@ -334,6 +332,7 @@ struct ElixorDiscoveryView: View {
                     featuredCollectionsSection
                 } else {
                     if let feature { violetCinemaHero(feature) }
+                    violetJournalIndex
                     if selectedHomeFilter == "For You", !watchHistory.continueWatching.isEmpty {
                         violetCinemaContinueWatching
                     }
@@ -349,7 +348,7 @@ struct ElixorDiscoveryView: View {
                     if selectedHomeFilter == "For You", !topShows.isEmpty {
                         violetCinemaPosterShelf(topShows, title: "Popular Series")
                     }
-                    if selectedHomeFilter == "For You" { featuredCollectionsSection }
+                    // Franchise Central lives exclusively in the navigation rail.
                 }
             }
             .padding(.top, 4)
@@ -407,7 +406,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(17)
             }
-            .frame(height: 190)
+             .frame(height: 325)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(accent.opacity(0.48), lineWidth: 1))
         }
@@ -518,33 +517,30 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalIndex: some View {
-        HStack(spacing: 0) {
-            violetIndexButton("For you", selected: selectedHomeFilter == "For You") { selectedHomeFilter = "For You" }
-            violetIndexButton("Films", selected: selectedHomeFilter == "Movies") { selectedHomeFilter = "Movies" }
-            violetIndexButton("Series", selected: selectedHomeFilter == "Shows") { selectedHomeFilter = "Shows" }
-            violetIndexButton("Genres", selected: selectedHomeFilter == "Categories") {
+        HStack(spacing: 10) {
+            violetIndexButton("Movies", selected: selectedHomeFilter == "Movies") { selectedHomeFilter = "Movies" }
+            violetIndexButton("TV Shows", selected: selectedHomeFilter == "Shows") { selectedHomeFilter = "Shows" }
+            violetIndexButton("Categories", selected: selectedHomeFilter == "Categories") {
                 selectedHomeFilter = "Categories"
                 selectedGenre = nil
             }
         }
-        .padding(.horizontal, 20)
-        .overlay(alignment: .top) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
+        .padding(.horizontal, 18)
     }
 
     private func violetIndexButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { action() }
         } label: {
-            VStack(spacing: 9) {
-                Text(title.uppercased())
-                    .font(.system(size: 8, weight: selected ? .bold : .medium))
-                    .tracking(1.2)
-                    .foregroundStyle(selected ? theme.palette.primaryText : theme.palette.secondaryText)
-                Rectangle().fill(selected ? accent : .clear).frame(height: 2)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: selected ? .bold : .semibold))
+                .tracking(1.1)
+                .foregroundStyle(selected ? .white : theme.palette.secondaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 42)
+                .background(selected ? accent : theme.palette.elevatedSurface, in: Capsule())
+                .overlay(Capsule().stroke(selected ? accent : theme.palette.separator, lineWidth: 1))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
