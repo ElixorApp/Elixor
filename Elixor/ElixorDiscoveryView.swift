@@ -1036,7 +1036,7 @@ struct ElixorDiscoveryView: View {
 
     private func genreIndexColumn(_ genres: [(offset: Int, element: (name: String, movieID: Int, tvID: Int))]) -> some View {
         VStack(spacing: 0) {
-            ForEach(genres, id: \\.element.name) { entry in
+            ForEach(genres, id: \.element.name) { entry in
                 let genre = entry.element
                 Button {
                     Task {
