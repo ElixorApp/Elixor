@@ -7,6 +7,7 @@ struct ElixorDiscoveryView: View {
     var homeResetToken: Int = 0
     var onDiscoveryFilterChange: ((Bool) -> Void)? = nil
     var onNavigate: ((String) -> Void)? = nil
+    var onSearchBack: (() -> Void)? = nil
 
     @State private var discoveryContentOpacity: Double = 1
     @State private var homeResetTask: Task<Void, Never>?
@@ -97,6 +98,29 @@ struct ElixorDiscoveryView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
                     if searchMode {
+                        if isVioletCinema {
+                            HStack(spacing: 12) {
+                                Button {
+                                    onSearchBack?()
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(theme.palette.primaryText)
+                                        .frame(width: 38, height: 38)
+                                        .background(theme.palette.elevatedSurface, in: Circle())
+                                        .overlay(Circle().strokeBorder(theme.palette.separator, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Back")
+
+                                Text("Search")
+                                    .font(.system(size: 25, weight: .medium, design: .serif))
+                                    .foregroundStyle(theme.palette.primaryText)
+
+                                Spacer()
+                            }
+                            .padding(.horizontal, 20)
+                        }
                         searchField
                         searchContent
                     } else if isLoading && trending.isEmpty {
