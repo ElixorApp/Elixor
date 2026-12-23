@@ -8,6 +8,9 @@ options:
 packages:
   MPVKit:
     path: Vendor/MPVKit
+  LiteRT-LM:
+    url: https://github.com/google-ai-edge/LiteRT-LM.git
+    from: 0.18.0
 
 settings:
   base:
@@ -64,6 +67,8 @@ targets:
         product: MPVKit
       - package: MPVKit
         product: ElixorSubtitleProbe
+      - package: LiteRT-LM
+        product: LiteRTLM
       - framework: Vendor/Libtorrent/libtorrent-rasterbar.xcframework
     settings:
       base:

@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// Elixor Guide always has a useful offline intelligence path. Gemma is an
+/// optional local runtime; no cloud inference or paid API is used.
+struct ElixorGuideView: View {
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    @ObservedObject private var history = WatchHistoryStore.shared
+    @State private var prompt = ""
+    @State private var messages: [(String, Bool)] = [
+        ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+    ]
+    @State private var recommendations: [TMDBTitle] = []
+    @State private var loading = false
+    @ObservedObject private var model = ElixorGemmaModelManager.shared
+
+    private var palette: ElixorThemePalette { theme.palette }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("YOUR PERSONAL CINEMA COMPANION")
+                            .font(.system(size: 8, weight: .bold)).tracking(2.1).foregroundStyle(palette.accent)
+                        Text("Elixor Guide").font(.system(size: 32, weight: .semibold, design: .serif))
+                            .foregroundStyle(palette.primaryText)
+                        Text("Private by design. No subscriptions. No cloud AI.")
+                            .font(.system(size: 11)).foregroundStyle(palette.secondaryText)
+                    }
+                    HStack(spacing: 10) {
+                        Image(systemName: "cpu").foregroundStyle(palette.accent)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Gemma 4 E2B · On-device AI").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
+                            Text("Optional model download · approximately 2.5 GB")
+                                .font(.system(size: 9)).foregroundStyle(palette.secondaryText)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 5) {
+                            Text(model.isDownloading ? "\\(Int(model.progress * 100))%" : (model.modelURLOnDevice == nil ? "DOWNLOAD" : "INSTALLED"))
+                                .font(.system(size: 7, weight: .bold)).tracking(1).foregroundStyle(palette.accent)
+                            if model.isDownloading {
+                                Button("Cancel") { model.cancelDownload() }.font(.system(size: 8))
+                            } else if model.modelURLOnDevice == nil {
+                                Button("Get model") { model.download() }.font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.accent)
+                            }
+                        }
+                    }.padding(13).background(palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                    Text(model.status).font(.system(size: 9)).foregroundStyle(palette.secondaryText)
+                    if model.isDownloading { ProgressView(value: model.progress).tint(palette.accent) }
+                    ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
+                        HStack {
+                            if message.1 { Spacer(minLength: 35) }
+                            Text(message.0).font(.system(size: 12)).foregroundStyle(palette.primaryText)
+                                .padding(13).background(message.1 ? palette.accent.opacity(0.22) : palette.surface,
+                                                       in: RoundedRectangle(cornerRadius: 14))
+                            if !message.1 { Spacer(minLength: 35) }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("PICK UP WHERE YOU LEFT OFF").font(.system(size: 8, weight: .bold)).tracking(1.5)
+                            Spacer()
+                            Button("Refresh") { Task { await loadRecommendations() } }
+                                .font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
+                        }.foregroundStyle(palette.secondaryText)
+                        if loading { ProgressView().tint(palette.accent) }
+                        ForEach(recommendations) { title in
+                            HStack(spacing: 10) {
+                                AsyncImage(url: title.posterURL) { $0.resizable().scaledToFill() }
+                                    placeholder: { RoundedRectangle(cornerRadius: 6).fill(palette.elevatedSurface) }
+                                    .frame(width: 42, height: 62).clipShape(RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(title.displayTitle).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
+                                    Text(title.isTV ? "SERIES" : "MOVIE").font(.system(size: 8, weight: .bold)).foregroundStyle(palette.secondaryText)
+                                }
+                                Spacer()
+                            }
+                        }
+                    }
+                }.padding(18)
+            }
+            HStack(spacing: 9) {
+                TextField("Ask Guide…", text: $prompt, axis: .vertical)
+                    .font(.system(size: 12)).lineLimit(1...4).padding(11)
+                    .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
+                Button { send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white).frame(width: 40, height: 40)
+                        .background(palette.accent, in: Circle())
+                }.disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.padding(.horizontal, 16).padding(.vertical, 10)
+            .background(palette.background)
+        }.background(palette.background)
+        .task { await loadRecommendations() }
+    }
+
+    private func send() {
+        let value = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        messages.append((value, true)); prompt = ""
+        let matches = ElixorIntelligence.matchingFranchises(for: value)
+        if let first = matches.first {
+            messages.append(("I found the \(first.name) franchise hub in Collections. Open it to browse the TMDB titles currently associated with that universe.", false))
+        } else {
+            messages.append(("I can still personalize recommendations using your watch history. Generative chat becomes available after the optional Gemma model is installed; this offline mode does not pretend to be a language model.", false))
+        }
+    }
+
+    @MainActor private func loadRecommendations() async {
+        guard TMDBService.shared.hasSavedAccessToken else { return }
+        loading = true; defer { loading = false }
+        do {
+            let trending = try await TMDBService.shared.fetchTrending()
+            recommendations = ElixorIntelligence.rank(
+                candidates: trending,
+                history: history.recentlyWatched,
+                weight: { history.recommendationWeight(for: $0) },
+                limit: 5
+            )
+        } catch { recommendations = [] }
+    }
+}
