@@ -4,6 +4,7 @@ import UIKit
 
 struct ContentView: View {
     @State private var selectedTab = "Home"
+    @State private var tabBeforeSearch = "Home"
     @State private var isVioletRailOpen = false
     @State private var violetBadgeSweep = false
     @State private var homeResetToken = 0
@@ -43,7 +44,10 @@ struct ContentView: View {
         case "Profile":
             return AnyView(profileHub)
         case "Search":
-            return AnyView(ElixorDiscoveryView(searchMode: true))
+            return AnyView(ElixorDiscoveryView(
+                searchMode: true,
+                onSearchBack: { selectedTab = tabBeforeSearch }
+            ))
         default:
             return AnyView(
                 ElixorDiscoveryView(
@@ -197,6 +201,7 @@ struct ContentView: View {
             if isVioletCinema {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
+                        tabBeforeSearch = selectedTab == "Search" ? "Home" : selectedTab
                         selectedTab = "Search"
                         isVioletRailOpen = false
                     }
@@ -263,7 +268,6 @@ struct ContentView: View {
             .padding(.top, 58).padding(.bottom, 32).padding(.horizontal, 20)
 
             railItem("Home", icon: "house")
-            railItem("Search", icon: "magnifyingglass")
             railItem("Movies", icon: "film")
             railItem("Shows", icon: "tv")
             railItem("Collections", icon: "square.stack.3d.up")
