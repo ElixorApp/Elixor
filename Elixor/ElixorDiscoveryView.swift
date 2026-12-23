@@ -6,6 +6,7 @@ struct ElixorDiscoveryView: View {
     var initialFilter: String? = nil
     var homeResetToken: Int = 0
     var onDiscoveryFilterChange: ((Bool) -> Void)? = nil
+    var onNavigate: ((String) -> Void)? = nil
 
     @State private var discoveryContentOpacity: Double = 1
     @State private var homeResetTask: Task<Void, Never>?
@@ -399,7 +400,7 @@ struct ElixorDiscoveryView: View {
                 Button("See All") {
                     if title.localizedCaseInsensitiveContains("series") { selectedHomeFilter = "Shows" }
                     else if title.localizedCaseInsensitiveContains("movie") { selectedHomeFilter = "Movies" }
-                    else { selectedTab = title.localizedCaseInsensitiveContains("release") ? "Movies" : selectedTab }
+                    else if title.localizedCaseInsensitiveContains("release") { onNavigate?("Movies") }
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(accent)
@@ -443,7 +444,7 @@ struct ElixorDiscoveryView: View {
             HStack {
                 Text("Continue Watching").font(.system(size: 19, weight: .bold)).foregroundStyle(theme.palette.primaryText)
                 Spacer()
-                Button("See All") { selectedTab = "Library" }
+                Button("See All") { onNavigate?("Library") }
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
             }.padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
