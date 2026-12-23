@@ -45,7 +45,7 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # Return to the exact macOS 26 Intel hosted runner label that completed the full IPA build in run #857.
     # macos-15 and macos-26 generic pool attempts were cancelled before job steps initialized.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 120
 
     steps:
