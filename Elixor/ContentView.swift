@@ -35,11 +35,11 @@ struct ContentView: View {
         case "Library":
             return AnyView(MyListView())
         case "Movies":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies"))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", onNavigate: { selectedTab = $0 }))
         case "Shows":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows"))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", onNavigate: { selectedTab = $0 }))
         case "Collections":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Collections"))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Collections", onNavigate: { selectedTab = $0 }))
         case "Profile":
             return AnyView(profileHub)
         case "Search":
@@ -51,6 +51,9 @@ struct ContentView: View {
                     homeResetToken: homeResetToken,
                     onDiscoveryFilterChange: { isForYou in
                         discoveryIsForYou = isForYou
+                    },
+                    onNavigate: { destination in
+                        selectedTab = destination
                     }
                 )
             )
