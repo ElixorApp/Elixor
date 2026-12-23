@@ -36,16 +36,20 @@ struct ElixorGuideView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 5) {
-                            Text(model.isDownloading ? "\\(Int(model.progress * 100))%" : (model.modelURLOnDevice == nil ? "DOWNLOAD" : "INSTALLED"))
+                            Text(model.isDownloading ? "\\(Int(model.progress * 100))%" : (model.isReady ? "READY" : model.modelURLOnDevice == nil ? "DOWNLOAD" : "START"))
                                 .font(.system(size: 7, weight: .bold)).tracking(1).foregroundStyle(palette.accent)
                             if model.isDownloading {
                                 Button("Cancel") { model.cancelDownload() }.font(.system(size: 8))
                             } else if model.modelURLOnDevice == nil {
                                 Button("Get model") { model.download() }.font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.accent)
+                            } else if !model.isReady {
+                                Button(model.isInitializing ? "Starting…" : "Start Gemma") { Task { await model.initializeRuntime() } }
+                                    .disabled(model.isInitializing).font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.accent)
                             }
                         }
                     }.padding(13).background(palette.surface, in: RoundedRectangle(cornerRadius: 14))
                     Text(model.status).font(.system(size: 9)).foregroundStyle(palette.secondaryText)
+                    Text(model.inferenceStatus).font(.system(size: 9)).foregroundStyle(palette.accent)
                     if model.isDownloading { ProgressView(value: model.progress).tint(palette.accent) }
                     ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
                         HStack {
@@ -99,10 +103,17 @@ struct ElixorGuideView: View {
         guard !value.isEmpty else { return }
         messages.append((value, true)); prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
-        if let first = matches.first {
-            messages.append(("I found the \(first.name) franchise hub in Collections. Open it to browse the TMDB titles currently associated with that universe.", false))
-        } else {
-            messages.append(("I can still personalize recommendations using your watch history. Generative chat becomes available after the optional Gemma model is installed; this offline mode does not pretend to be a language model.", false))
+        let context = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
+        loading = true
+        Task { @MainActor in
+            defer { loading = false }
+            do {
+                let answer = try await model.generateResponse(to: value, verifiedContext: context)
+                messages.append((answer, false))
+            } catch {
+                let fallback = matches.first.map { "I found the \($0.name) hub in Collections. \($0.summary) Gemma runtime: \(error.localizedDescription)" } ?? "Gemma is not ready yet. Deterministic recommendations remain available. Runtime: \(error.localizedDescription)"
+                messages.append((fallback, false))
+            }
         }
     }
 

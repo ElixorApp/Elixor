@@ -6,7 +6,6 @@ struct ContentView: View {
     @State private var selectedTab = "Home"
     @State private var tabBeforeSearch = "Home"
     @State private var isVioletRailOpen = false
-    @State private var violetBadgeSweep = false
     @State private var homeResetToken = 0
     @State private var discoveryIsForYou = true
     @State private var isHomeTransitioning = false
@@ -175,27 +174,11 @@ struct ContentView: View {
                                     .frame(width: 36, height: 36)
                                     .clipShape(Circle())
                                     .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(Circle()))
-                                GeometryReader { proxy in
-                                    Rectangle()
-                                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
-                                        .frame(width: 5, height: 38)
-                                        .blur(radius: 2)
-                                        .rotationEffect(.degrees(18))
-                                        .offset(x: violetBadgeSweep ? proxy.size.width + 10 : -12)
-                                }
-                                .frame(width: 34, height: 34)
-                                .clipShape(Circle())
-                                .allowsHitTesting(false)
-                            }
+                                EmptyView()
                         }
                     }.frame(width: 46, height: 46).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .onAppear {
-                    withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
-                        violetBadgeSweep = true
-                    }
-                }
                 .accessibilityLabel(isVioletRailOpen ? "Close navigation menu" : "Open navigation menu")
             } else {
                 Image("ElixorWordmark").resizable().scaledToFit().frame(maxWidth: 205, maxHeight: 48, alignment: .leading).accessibilityLabel("Elixor — Your Personal Cinema")

@@ -41,8 +41,13 @@ struct ElixorFranchiseCentralView: View {
                                         ZStack(alignment: .bottomLeading) {
                                             RoundedRectangle(cornerRadius: 16).fill(palette.elevatedSurface)
                                             if let url = artwork[franchise.id] {
-                                                AsyncImage(url: url) { image in image.resizable().scaledToFill() }
-                                                    placeholder: { franchiseArtworkPlaceholder(franchise) }
+                                                GeometryReader { proxy in
+                                                    AsyncImage(url: url) { phase in
+                                                        if let image = phase.image {
+                                                            image.resizable().scaledToFill().frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                                                        } else { franchiseArtworkPlaceholder(franchise) }
+                                                    }
+                                                }
                                             } else { franchiseArtworkPlaceholder(franchise) }
                                             LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
                                             Text("EXPLORE UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.2)
@@ -73,10 +78,13 @@ struct ElixorFranchiseCentralView: View {
                     .foregroundStyle(palette.primaryText)
                 Text(franchise.summary).font(.system(size: 13)).foregroundStyle(palette.secondaryText)
                 if let url = artwork[franchise.id] {
-                    AsyncImage(url: url) { image in image.resizable().scaledToFill() }
-                        placeholder: { RoundedRectangle(cornerRadius: 18).fill(palette.elevatedSurface) }
-                        .frame(height: 190).frame(maxWidth: .infinity).clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                    GeometryReader { proxy in
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill().frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                            } else { RoundedRectangle(cornerRadius: 18).fill(palette.elevatedSurface) }
+                        }
+                    }.frame(height: 190).clipShape(RoundedRectangle(cornerRadius: 18))
                 }
                 HStack(spacing: 8) {
                     ForEach(["Overview", "Movies", "TV Shows", "Watch Order"], id: \.self) { section in
@@ -95,7 +103,20 @@ struct ElixorFranchiseCentralView: View {
                 }.foregroundStyle(palette.accent)
                 if let errorMessage { contentNotice(errorMessage) }
                 if selectedSection == "Watch Order" {
-                    contentNotice("Verified release, chronological, and essential watch orders are being built from curated franchise relationships. This section will not invent continuity or viewing order.")
+                    let ordered = ElixorFranchiseCatalog.verifiedWatchOrder(for: franchise.id)
+                    if ordered.isEmpty {
+                        contentNotice("A verified watch order is not available for this universe yet. We are withholding an order rather than presenting an unreliable sort.")
+                    } else {
+                        Text("VERIFIED RELEASE ORDER").font(.system(size: 9, weight: .bold)).tracking(1.5).foregroundStyle(palette.accent)
+                        ForEach(Array(ordered.enumerated()), id: \.offset) { index, titleName in
+                            HStack(spacing: 12) {
+                                Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
+                                Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
+                                Spacer()
+                                Image(systemName: "checkmark.seal.fill").font(.system(size: 10)).foregroundStyle(palette.accent)
+                            }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
                 }
                 if titles.isEmpty && !loading && selectedSection != "Watch Order" {
                     contentNotice(TMDBService.shared.hasSavedAccessToken
@@ -104,7 +125,7 @@ struct ElixorFranchiseCentralView: View {
                 }
                 LazyVStack(spacing: 10) {
                     ForEach(titles.filter { title in
-                        selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : true
+                        selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : selectedSection == "Watch Order" ? false : true
                     }) { title in
                         HStack(spacing: 12) {
                             AsyncImage(url: title.posterURL) { image in image.resizable().scaledToFill() }
@@ -146,12 +167,16 @@ struct ElixorFranchiseCentralView: View {
         defer { loading = false }
         do {
             var found: [TMDBTitle] = []
-            for alias in franchise.searchAliases.prefix(3) {
+            for alias in franchise.searchAliases {
                 found.append(contentsOf: try await TMDBService.shared.searchTitles(alias))
             }
             var seen = Set<String>()
             titles = found.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
-                .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+                .sorted {
+                    let left = $0.releaseDateValue ?? .distantPast
+                    let right = $1.releaseDateValue ?? .distantPast
+                    return left == right ? $0.displayTitle < $1.displayTitle : left < right
+                }
             if let backdrop = titles.first(where: { $0.backdropURL != nil })?.backdropURL { artwork[franchise.id] = backdrop }
         } catch { errorMessage = error.localizedDescription }
     }

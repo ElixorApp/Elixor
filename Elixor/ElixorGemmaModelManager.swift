@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import Combine
+import LiteRTLM
 
 /// Manages the optional Gemma 4 E2B LiteRT-LM artifact. The model is never
 /// bundled in the IPA and no remote inference endpoint is configured.
@@ -16,7 +17,12 @@ final class ElixorGemmaModelManager: ObservableObject {
     @Published private(set) var progress: Double = 0
     @Published private(set) var status = "Optional model not installed"
     @Published private(set) var modelURLOnDevice: URL?
+    @Published private(set) var isInitializing = false
+    @Published private(set) var isReady = false
+    @Published private(set) var inferenceStatus = "Download Gemma to enable local conversations."
 
+    private var engine: Engine?
+    private var conversation: Conversation?
     private var downloadTask: URLSessionDownloadTask?
     private var observation: NSKeyValueObservation?
     private init() { refresh() }
@@ -79,6 +85,45 @@ final class ElixorGemmaModelManager: ObservableObject {
             Task { @MainActor in self?.progress = value.fractionCompleted }
         }
         task.resume()
+    }
+
+    func initializeRuntime() async {
+        guard let modelURLOnDevice else { inferenceStatus = "Download Gemma before starting the local runtime."; return }
+        guard !isInitializing, !isReady else { return }
+        isInitializing = true
+        inferenceStatus = "Initializing Gemma on this device…"
+        defer { isInitializing = false }
+        do {
+            let cache = destinationURL.deletingLastPathComponent().appendingPathComponent("LiteRTCache", isDirectory: true)
+            try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            let config = try EngineConfig(modelPath: modelURLOnDevice.path, backend: .gpu(), maxNumTokens: 2048, cacheDir: cache.path)
+            let runtime = Engine(engineConfig: config)
+            try await runtime.initialize()
+            let session = try await runtime.createConversation(with: ConversationConfig(
+                systemMessage: Message("You are Elixor Guide, a concise and trustworthy private movie and television assistant. Never invent titles, release dates, franchise canon, watch history, or streaming availability. If verified app context is not provided, say so.")
+            ))
+            engine = runtime
+            conversation = session
+            isReady = true
+            inferenceStatus = "Gemma is running locally on this device."
+            status = "Model installed · local runtime ready"
+        } catch {
+            isReady = false
+            inferenceStatus = "Gemma could not initialize: \(error.localizedDescription)"
+            status = "Model installed · runtime initialization failed"
+        }
+    }
+
+    func generateResponse(to prompt: String, verifiedContext: String = "") async throws -> String {
+        if !isReady { await initializeRuntime() }
+        guard isReady, let conversation else {
+            throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus])
+        }
+        let contextualPrompt = verifiedContext.isEmpty ? prompt : "Verified Elixor app context:\n\(verifiedContext)\n\nUser: \(prompt)"
+        let response = try await conversation.sendMessage(Message(contextualPrompt))
+        let answer = response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !answer.isEmpty else { throw NSError(domain: "ElixorGemma", code: 2, userInfo: [NSLocalizedDescriptionKey: "Gemma returned an empty response."]) }
+        return answer
     }
 
     func cancelDownload() {
