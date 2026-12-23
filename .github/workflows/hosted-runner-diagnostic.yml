@@ -1,0 +1,28 @@
+name: Hosted macOS Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - feature/violet-cinema
+    paths:
+      - ".github/workflows/hosted-runner-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-diagnostic:
+    name: Verify GitHub-hosted macOS runner allocation
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: Confirm runner assignment and operating system
+        run: |
+          set -euo pipefail
+          echo "Runner: ${RUNNER_NAME:-unknown}"
+          echo "OS: $(sw_vers -productName) $(sw_vers -productVersion)"
+          echo "Architecture: $(uname -m)"
+          echo "Xcode:"
+          xcodebuild -version
+          echo "PASS: GitHub-hosted macOS runner was allocated and initialized."
