@@ -27,6 +27,20 @@ final class ElixorGemmaModelManager: ObservableObject {
     private var observation: NSKeyValueObservation?
     private init() { refresh() }
 
+    /// Hashes large model artifacts incrementally so verification does not allocate
+    /// another multi-gigabyte Data buffer alongside the downloaded file.
+    private nonisolated static func sha256(fileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 8 * 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     var destinationURL: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return support.appendingPathComponent("Elixor/Models/\(Self.modelFileName)")
@@ -67,8 +81,9 @@ final class ElixorGemmaModelManager: ObservableObject {
                     guard (attributes[.size] as? NSNumber)?.int64Value == Self.expectedBytes else {
                         self.status = "Downloaded model size did not match the verified artifact."; return
                     }
-                    let data = try Data(contentsOf: temporaryURL, options: .mappedIfSafe)
-                    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                    let digest = try await Task.detached(priority: .utility) {
+                        try Self.sha256(fileAt: temporaryURL)
+                    }.value
                     guard digest == Self.expectedSHA256 else {
                         self.status = "Model integrity check failed. The file was discarded."; return
                     }
@@ -96,16 +111,39 @@ final class ElixorGemmaModelManager: ObservableObject {
         do {
             let cache = destinationURL.deletingLastPathComponent().appendingPathComponent("LiteRTCache", isDirectory: true)
             try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-            let config = try EngineConfig(modelPath: modelURLOnDevice.path, backend: .gpu(), maxNumTokens: 2048, cacheDir: cache.path)
-            let runtime = Engine(engineConfig: config)
-            try await runtime.initialize()
-            let session = try await runtime.createConversation(with: ConversationConfig(
-                systemMessage: Message("You are Elixor Guide, a concise and trustworthy private movie and television assistant. Never invent titles, release dates, franchise canon, watch history, or streaming availability. If verified app context is not provided, say so.")
-            ))
-            engine = runtime
-            conversation = session
+            let systemMessage = Message("You are Elixor Guide, a concise and trustworthy private movie and television assistant. Never invent titles, release dates, franchise canon, watch history, or streaming availability. If verified app context is not provided, say so.")
+            let conversationConfig = ConversationConfig(systemMessage: systemMessage)
+
+            // Prefer Metal GPU execution on supported iPhones. If the backend cannot
+            // initialize on a device, retry with CPU rather than leaving Guide unusable.
+            let gpuConfig = try EngineConfig(
+                modelPath: modelURLOnDevice.path,
+                backend: .gpu,
+                maxNumTokens: 2048,
+                cacheDir: cache.path
+            )
+            let gpuRuntime = Engine(engineConfig: gpuConfig)
+            do {
+                try await gpuRuntime.initialize()
+                let session = try await gpuRuntime.createConversation(with: conversationConfig)
+                engine = gpuRuntime
+                conversation = session
+                inferenceStatus = "Gemma is running locally with Metal GPU acceleration."
+            } catch {
+                let cpuConfig = try EngineConfig(
+                    modelPath: modelURLOnDevice.path,
+                    backend: .cpu(),
+                    maxNumTokens: 2048,
+                    cacheDir: cache.path
+                )
+                let cpuRuntime = Engine(engineConfig: cpuConfig)
+                try await cpuRuntime.initialize()
+                let session = try await cpuRuntime.createConversation(with: conversationConfig)
+                engine = cpuRuntime
+                conversation = session
+                inferenceStatus = "Gemma is running locally using CPU fallback."
+            }
             isReady = true
-            inferenceStatus = "Gemma is running locally on this device."
             status = "Model installed · local runtime ready"
         } catch {
             isReady = false
@@ -114,16 +152,43 @@ final class ElixorGemmaModelManager: ObservableObject {
         }
     }
 
-    func generateResponse(to prompt: String, verifiedContext: String = "") async throws -> String {
+    func generateResponse(
+        to prompt: String,
+        verifiedContext: String = "",
+        onPartialResponse: ((String) -> Void)? = nil
+    ) async throws -> String {
         if !isReady { await initializeRuntime() }
         guard isReady, let conversation else {
             throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus])
         }
-        let contextualPrompt = verifiedContext.isEmpty ? prompt : "Verified Elixor app context:\n\(verifiedContext)\n\nUser: \(prompt)"
-        let response = try await conversation.sendMessage(Message(contextualPrompt))
-        let answer = response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty else { throw NSError(domain: "ElixorGemma", code: 2, userInfo: [NSLocalizedDescriptionKey: "Gemma returned an empty response."]) }
-        return answer
+
+        let contextualPrompt = verifiedContext.isEmpty
+            ? prompt
+            : "Verified Elixor app context:\n\(verifiedContext)\n\nUser: \(prompt)"
+        var answer = ""
+
+        // Stream decoded text to Guide as Gemma generates it instead of blocking
+        // until the full response has been produced.
+        for try await chunk in conversation.sendMessageStream(
+            Message(contextualPrompt),
+            maxOutputTokens: 512
+        ) {
+            try Task.checkCancellation()
+            for content in chunk.contents {
+                if case .text(let text) = content {
+                    answer += text
+                    onPartialResponse?(answer)
+                }
+            }
+        }
+
+        let completed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !completed.isEmpty else {
+            throw NSError(domain: "ElixorGemma", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Gemma returned an empty response."
+            ])
+        }
+        return completed
     }
 
     func cancelDownload() {
