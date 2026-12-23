@@ -317,15 +317,8 @@ struct ElixorDiscoveryView: View {
             : selectedHomeFilter == "Shows"
                 ? (topShows.first ?? showTrendingFeed.first)
                 : (movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first)
-        let primary = selectedHomeFilter == "Movies"
-            ? uniqueDiscoveryTitles(topMovies + movieTrendingFeed + nowPlayingMovies + upcomingMovies, excluding: [])
-            : selectedHomeFilter == "Shows"
-                ? uniqueDiscoveryTitles(topShows + showTrendingFeed + airingTodayShows + onTheAirShows, excluding: [])
-                : uniqueDiscoveryTitles(movieTrendingFeed + topMovies + nowPlayingMovies, excluding: [])
-        let trending = selectedHomeFilter == "Shows" ? showTrendingFeed : movieTrendingFeed
-        let releases = selectedHomeFilter == "Shows" ? airingTodayShows + onTheAirShows : upcomingMovies + nowPlayingMovies
         return ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 25) {
+            VStack(alignment: .leading, spacing: 20) {
                 if selectedHomeFilter == "Categories" {
                     if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
                 } else if selectedHomeFilter == "Collections" {
@@ -333,20 +326,29 @@ struct ElixorDiscoveryView: View {
                 } else {
                     if let feature { violetCinemaHero(feature) }
                     violetJournalIndex
-                    if selectedHomeFilter == "For You", !watchHistory.continueWatching.isEmpty {
+                    if !watchHistory.continueWatching.isEmpty {
                         violetCinemaContinueWatching
                     }
-                    if !trending.isEmpty {
-                        violetCinemaPosterShelf(trending, title: "Trending Now")
-                    }
-                    if !releases.isEmpty {
-                        violetCinemaPosterShelf(uniqueDiscoveryTitles(releases, excluding: []), title: "New Releases")
-                    }
-                    if !primary.isEmpty {
-                        violetCinemaPosterShelf(primary, title: selectedHomeFilter == "Shows" ? "Popular Series" : "Popular Movies")
-                    }
-                    if selectedHomeFilter == "For You", !topShows.isEmpty {
-                        violetCinemaPosterShelf(topShows, title: "Popular Series")
+                    if selectedHomeFilter == "Movies" {
+                        if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
+                        if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
+                        if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "Now Playing") }
+                        if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
+                        if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
+                    } else if selectedHomeFilter == "Shows" {
+                        if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
+                        if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Shows") }
+                        if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
+                        if !showOnAirItems.isEmpty { violetCinemaPosterShelf(showOnAirItems, title: "On The Air") }
+                        if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
+                    } else {
+                        if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
+                        if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
+                        if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "Now Playing") }
+                        if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
+                        if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
+                        if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
+                        if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
                     }
                     // Franchise Central lives exclusively in the navigation rail.
                 }
@@ -406,7 +408,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(17)
             }
-             .frame(height: 325)
+             .frame(height: 430)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(accent.opacity(0.48), lineWidth: 1))
         }
@@ -1031,6 +1033,16 @@ struct ElixorDiscoveryView: View {
 
     private var categoryPickerPanel: some View {
         VStack(alignment: .leading, spacing: 24) {
+            Button {
+                selectedHomeFilter = "For You"
+                selectedGenre = nil
+                onDiscoveryFilterChange?(true)
+            } label: {
+                Label("Back to Discovery", systemImage: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 9) {
                 Text("THE ELIXOR UNIVERSE")
                     .font(.system(size: 8, weight: .bold))
@@ -1897,6 +1909,16 @@ struct ElixorDiscoveryView: View {
     private var selectedGenreGrid: some View {
         let items = selectedGenre?.name == "Holiday" ? holidayTitles : genreResults
         return VStack(alignment: .leading, spacing: 15) {
+            Button {
+                selectedGenre = nil
+                selectedHomeFilter = "Categories"
+            } label: {
+                Label("All Categories", systemImage: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
             HStack(alignment: .firstTextBaseline) {
                 Text(selectedGenre?.name ?? "Categories")
                     .font(.system(size: 23, weight: .medium, design: .serif))
