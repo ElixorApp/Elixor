@@ -268,8 +268,7 @@ struct ContentView: View {
             .padding(.top, 58).padding(.bottom, 32).padding(.horizontal, 20)
 
             railItem("Home", icon: "house")
-            railItem("Movies", icon: "film")
-            railItem("Shows", icon: "tv")
+            // Movies, TV Shows, and Categories live in Discovery beneath the hero.
             railItem("Collections", icon: "square.stack.3d.up")
             railItem("Library", icon: "books.vertical")
             railItem("Profile", icon: "person.crop.circle")
