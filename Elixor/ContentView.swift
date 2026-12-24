@@ -210,6 +210,7 @@ struct ContentView: View {
                     .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Search movies and shows")
             }
             Spacer(minLength: isVioletCinema ? 0 : 8)
@@ -242,6 +243,7 @@ struct ContentView: View {
                 Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
             }.buttonStyle(.plain).accessibilityLabel("Settings")
         }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12).background(background)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var violetNavigationRail: some View {
