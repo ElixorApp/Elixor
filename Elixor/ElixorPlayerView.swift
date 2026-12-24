@@ -1404,6 +1404,7 @@ struct ElixorPlayerView: View {
                             .frame(minWidth: 42, alignment: .leading)
 
                         CinematicTimeline(
+                            accent: accent,
                             value: isScrubbing ? scrubValue : controller.position,
                             duration: max(controller.duration, 1),
                             isScrubbing: $isScrubbing,
@@ -1913,6 +1914,7 @@ struct ElixorPlayerView: View {
 
 
 private struct CinematicTimeline: View {
+    let accent: Color
     let value: Double
     let duration: Double
     @Binding var isScrubbing: Bool
