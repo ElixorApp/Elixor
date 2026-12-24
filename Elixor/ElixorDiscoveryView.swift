@@ -3624,7 +3624,7 @@ struct ElixorTitleDetailView: View {
                                         HStack(spacing: 8) {
                                             if !episode.displayRuntime.isEmpty { Text(episode.displayRuntime) }
                                             if !episode.rating.isEmpty {
-                                                Label(episode.rating, systemImage: "star.fill").foregroundStyle(.yellow)
+                                                Label(episode.rating, systemImage: "star.fill").foregroundStyle(accent)
                                             }
                                         }
                                         .font(.system(size: 10, weight: .medium))
@@ -3694,7 +3694,7 @@ struct ElixorTitleDetailView: View {
                 Text("TMDB rating")
                 Spacer()
                 Label(currentTitle.rating, systemImage: "star.fill")
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(accent)
             }
         }
         .font(.system(size: 13, weight: .medium))
@@ -4222,7 +4222,7 @@ private struct DiscoveryCollectionView: View {
                                     if ranked {
                                         Text("#\(index + 1)")
                                             .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                            .foregroundStyle(Color(red: 0.98, green: 0.91, blue: 0.73))
+                                            .foregroundStyle(accent)
                                             .padding(.horizontal, 9)
                                             .padding(.vertical, 6)
                                             .background(.black.opacity(0.78), in: Capsule())
@@ -4275,7 +4275,7 @@ private struct DiscoveryCollectionView: View {
                         Task { await loadNextPageIfNeeded() }
                     }
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.84, green: 0.70, blue: 0.43))
+                    .foregroundStyle(accent)
                     .padding(.vertical, 18)
                 } else if genreID != nil && displayedItems.count > 0 {
                     Text("You're all caught up")
