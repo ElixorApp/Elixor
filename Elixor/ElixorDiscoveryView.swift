@@ -358,49 +358,115 @@ struct ElixorDiscoveryView: View {
                     Group {
                         if let url = item.backdropURL ?? item.posterURL {
                             AsyncImage(url: url) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() }
-                                else { featuredPlaceholder }
+                                if let image = phase.image {
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } else {
+                                    featuredPlaceholder
+                                }
                             }
-                        } else { featuredPlaceholder }
+                        } else {
+                            featuredPlaceholder
+                        }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
                 }
-                LinearGradient(colors: [.clear, .black.opacity(0.16), .black.opacity(0.9)], startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("FEATURED")
-                        .font(.system(size: 8, weight: .bold)).tracking(2.1)
-                        .foregroundStyle(.white.opacity(0.9))
-                    Text(item.displayTitle)
-                        .font(.system(size: 27, weight: .bold))
-                        .foregroundStyle(.white).lineLimit(2)
+
+                // Layered, restrained contrast keeps the artwork dominant while
+                // making the title and controls legible across bright backdrops.
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.03), location: 0),
+                        .init(color: .black.opacity(0.04), location: 0.34),
+                        .init(color: .black.opacity(0.52), location: 0.66),
+                        .init(color: .black.opacity(0.94), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                LinearGradient(
+                    colors: [accent.opacity(0.14), .clear, .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                VStack(alignment: .leading, spacing: 11) {
                     HStack(spacing: 7) {
+                        Circle().fill(accent).frame(width: 5, height: 5)
+                        Text("ELIXOR PREMIERE")
+                            .font(.system(size: 8, weight: .bold))
+                            .tracking(2.2)
+                        Spacer()
+                        Text(item.isTV ? "SERIES" : "FEATURED FILM")
+                            .font(.system(size: 7, weight: .bold))
+                            .tracking(1.4)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(.black.opacity(0.32), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.24), lineWidth: 0.8))
+                    }
+                    .foregroundStyle(.white.opacity(0.92))
+
+                    Spacer(minLength: 70)
+
+                    Text(item.displayTitle)
+                        .font(.system(size: 34, weight: .semibold, design: .serif))
+                        .tracking(-0.8)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.78)
+                        .shadow(color: .black.opacity(0.3), radius: 12, y: 3)
+
+                    HStack(spacing: 8) {
                         if !item.releaseYear.isEmpty { Text(item.releaseYear) }
                         Text("·")
-                        Text(item.isTV ? "SERIES" : "MOVIE")
-                        if !item.rating.isEmpty { Text("·  ★  " + item.rating) }
+                        if !item.rating.isEmpty {
+                            Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(accent)
+                            Text(item.rating)
+                            Text("·")
+                        }
+                        Text(item.isTV ? "TELEVISION" : "MOTION PICTURE")
                     }
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.0)
                     .foregroundStyle(.white.opacity(0.82))
+
                     HStack(spacing: 10) {
                         Label("Play", systemImage: "play.fill")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 19).padding(.vertical, 10)
+                            .padding(.horizontal, 20)
+                            .frame(height: 40)
                             .background(accent, in: Capsule())
-                        Text("Details")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 19).padding(.vertical, 10)
-                            .background(.black.opacity(0.35), in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.6), lineWidth: 1))
+                        HStack(spacing: 7) {
+                            Image(systemName: "info.circle")
+                            Text("Details")
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 17)
+                        .frame(height: 40)
+                        .background(.black.opacity(0.28), in: Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.62), lineWidth: 1))
                     }
+                    .padding(.top, 3)
                 }
-                .padding(17)
+                .padding(19)
             }
-             .frame(height: 455)
-            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(accent.opacity(0.48), lineWidth: 1))
+            .frame(height: 465)
+            .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [accent.opacity(0.72), .white.opacity(0.18), accent.opacity(0.28)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .black.opacity(0.24), radius: 18, y: 9)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
