@@ -1,5 +1,6 @@
 
 import SwiftUI
+import UIKit
 
 struct ElixorDiscoveryView: View {
     let searchMode: Bool
