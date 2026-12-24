@@ -58,9 +58,20 @@ final class ElixorGemmaModelManager: ObservableObject {
 
     func download() {
         guard !isDownloading else { return }
-        let capacity = try? destinationURL.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-        guard let capacity, Int64(capacity) > Self.expectedBytes + 512 * 1024 * 1024 else {
-            status = "Free at least 3.1 GB before downloading Gemma 4 E2B."
+        // Query the existing app container volume, not the not-yet-created
+        // Models directory. Some iOS versions return nil for capacity on a
+        // nonexistent destination URL even when the device has ample space.
+        let fileSystem = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+        let capacity = (fileSystem?[.systemFreeSize] as? NSNumber)?.int64Value
+        let required = Self.expectedBytes + 512 * 1024 * 1024
+        guard let capacity else {
+            status = "Couldn't verify available device storage. Check iPhone Storage and try again."
+            return
+        }
+        guard capacity > required else {
+            let availableGB = Double(capacity) / 1_000_000_000
+            let requiredGB = Double(required) / 1_000_000_000
+            status = String(format: "Gemma needs %.1f GB free; iOS reports %.1f GB available.", requiredGB, availableGB)
             return
         }
         do { try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true) }
