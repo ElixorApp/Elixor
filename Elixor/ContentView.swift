@@ -43,7 +43,7 @@ struct ContentView: View {
             return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", onNavigate: { selectedTab = $0 }))
         case "Collections":
             return AnyView(ElixorFranchiseCentralView())
-        case "Guide":
+        case "Assistant":
             return AnyView(ElixorGuideView())
         case "Profile":
             return AnyView(profileHub)
@@ -108,7 +108,7 @@ struct ContentView: View {
         .sheet(isPresented: $showingGuideOverlay) {
             ElixorGuideView()
                 .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+                .presentationDragIndicator(.hidden)
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
@@ -274,7 +274,7 @@ struct ContentView: View {
             railItem("Home", icon: "house")
             // Movies, TV Shows, and Categories live in Discovery beneath the hero.
             railItem("Collections", icon: "square.stack.3d.up")
-            railItem("Guide", icon: "sparkles")
+            railItem("Assistant", icon: "sparkles")
             railItem("Library", icon: "books.vertical")
             railItem("Profile", icon: "person.crop.circle")
             railItem("Settings", icon: "gearshape")
