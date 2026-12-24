@@ -323,47 +323,43 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalHome: some View {
-        let feature: TMDBTitle? = selectedHomeFilter == "Movies"
-            ? (topMovies.first ?? movieTrendingFeed.first)
-            : selectedHomeFilter == "Shows"
-                ? (topShows.first ?? showTrendingFeed.first)
-                : (movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first)
+        let feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
+        let weeklyTitles = uniqueDiscoveryTitles(
+            movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows
+        ).filter { !continueWatchingTitleKeys.contains(discoveryTitleKey($0)) }
 
-        // Keep the first viewport focused; the full Discovery catalog continues
-        // naturally below Continue Watching in the same vertical scroll.
-        return VStack(alignment: .leading, spacing: 25) {
+        return VStack(alignment: .leading, spacing: 27) {
             if let feature {
-                violetCinemaHero(feature)
+                violetCinemaHero(feature, height: 382)
             }
 
             violetJournalIndex
 
-            if !watchHistory.continueWatching.isEmpty {
-                violetCinemaContinueWatching
-            } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "play.rectangle")
-                        .font(.system(size: 27, weight: .regular))
-                        .foregroundStyle(theme.palette.accent)
-                    Text("Your next chapter starts here")
-                        .font(.headline)
-                        .foregroundStyle(theme.palette.primaryText)
-                    Text("Start watching something and it will appear here.")
-                        .font(.subheadline)
-                        .foregroundStyle(theme.palette.secondaryText)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .padding(.horizontal, 22)
+            if weeklyTitles.count >= 3 {
+                violetWeeklyFeature(Array(weeklyTitles.prefix(3)))
             }
 
-            // Editorial shelves remain part of Discovery; they simply sit
-            // below the first-screen hero, destinations, and Continue Watching.
+            if !watchHistory.continueWatching.isEmpty {
+                violetCinemaContinueWatching
+            }
+
+            if !personalizedRecommendations.isEmpty {
+                violetCinemaPosterShelf(personalizedRecommendations, title: "Because You Watched")
+            }
+
+            let trendingTitles = uniqueDiscoveryTitles(movieTrendingItems + showTrendingItems)
+            if !trendingTitles.isEmpty {
+                violetCinemaPosterShelf(trendingTitles, title: "Trending Now")
+            }
+
             if selectedHomeFilter == "Categories" {
                 if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
             } else if selectedHomeFilter == "Collections" {
                 featuredCollectionsSection
+            } else if selectedHomeFilter == "Anime" {
+                if !genreResults.isEmpty {
+                    violetCinemaPosterShelf(genreResults, title: "Anime & Animation")
+                }
             } else if selectedHomeFilter == "Movies" {
                 if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
                 if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
@@ -381,17 +377,75 @@ struct ElixorDiscoveryView: View {
             } else {
                 if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
                 if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
-                if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
-                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
-                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
-                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
-                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
-                if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
-                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
+                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Critically Acclaimed") }
+                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Series") }
             }
         }
         .padding(.top, 4)
-        .padding(.bottom, 28)
+        .padding(.bottom, 30)
+    }
+
+    private func violetWeeklyFeature(_ titles: [TMDBTitle]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("THE EDIT")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(2.1)
+                        .foregroundStyle(accent)
+                    Text("This Week on Elixor")
+                        .font(.system(size: 23, weight: .medium, design: .serif))
+                        .foregroundStyle(theme.palette.primaryText)
+                }
+                Spacer()
+                Text("SELECTED FOR YOU")
+                    .font(.system(size: 7, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(theme.palette.secondaryText)
+            }
+            .padding(.horizontal, 18)
+
+            HStack(spacing: 8) {
+                ForEach(Array(titles.prefix(3))) { item in
+                    Button {
+                        selectedResumePosition = 0
+                        selectedTitle = item
+                    } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            Group {
+                                if let url = item.backdropURL ?? item.posterURL {
+                                    AsyncImage(url: url) { phase in
+                                        if let image = phase.image {
+                                            image.resizable().scaledToFill()
+                                        } else {
+                                            posterPlaceholder
+                                        }
+                                    }
+                                } else {
+                                    posterPlaceholder
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 116)
+                            .clipped()
+                            LinearGradient(
+                                colors: [.clear, .black.opacity(0.78)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                            Text(item.displayTitle)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .padding(8)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
     }
 
     private var violetCinemaCatalogPage: some View {
