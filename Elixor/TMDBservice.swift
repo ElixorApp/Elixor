@@ -527,6 +527,33 @@ final class TMDBService {
         )
     }
 
+    /// Returns Marvel Studios titles by verified TMDB company association,
+    /// rather than broad text search. Adult titles are explicitly excluded.
+    func fetchMarvelFranchiseTitles() async throws -> [TMDBTitle] {
+        async let movies: TMDBResponse = request(
+            path: "/discover/movie",
+            queryItems: [
+                URLQueryItem(name: "with_companies", value: "420"),
+                URLQueryItem(name: "include_adult", value: "false"),
+                URLQueryItem(name: "sort_by", value: "popularity.desc"),
+                URLQueryItem(name: "page", value: "1")
+            ]
+        )
+        async let shows: TMDBResponse = request(
+            path: "/discover/tv",
+            queryItems: [
+                URLQueryItem(name: "with_companies", value: "420"),
+                URLQueryItem(name: "sort_by", value: "popularity.desc"),
+                URLQueryItem(name: "page", value: "1")
+            ]
+        )
+        let (movieResponse, showResponse) = try await (movies, shows)
+        var seen = Set<String>()
+        return (movieResponse.results + showResponse.results)
+            .filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
+            .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+    }
+
     func searchTitles(_ query: String) async throws -> [TMDBTitle] {
         let cleaned = query.trimmingCharacters(
             in: .whitespacesAndNewlines
