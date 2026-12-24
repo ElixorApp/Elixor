@@ -1977,15 +1977,16 @@ private struct SystemVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
         view.showsRouteButton = false
+        let activeAccent = UIColor(ElixorThemeManager.shared.palette.accent)
         DispatchQueue.main.async {
             guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else { return }
-            slider.minimumTrackTintColor = UIColor(accent)
+            slider.minimumTrackTintColor = activeAccent
             slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.24)
-            slider.thumbTintColor = UIColor(accent)
+            slider.thumbTintColor = activeAccent
             let thumbSize = CGSize(width: 14, height: 14)
             let renderer = UIGraphicsImageRenderer(size: thumbSize)
             let thumb = renderer.image { context in
-                UIColor(accent).setFill()
+                activeAccent.setFill()
                 context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: thumbSize))
             }
             view.setVolumeThumbImage(thumb, for: .normal)
