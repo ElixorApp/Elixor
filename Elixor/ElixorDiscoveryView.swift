@@ -322,9 +322,8 @@ struct ElixorDiscoveryView: View {
                 ? (topShows.first ?? showTrendingFeed.first)
                 : (movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first)
 
-        // Discovery is a focused landing page: one featured title, three
-        // clear destinations, and the user's in-progress viewing. Catalog
-        // shelves belong inside Movies and TV Shows, never below this hero.
+        // Keep the first viewport focused; the full Discovery catalog continues
+        // naturally below Continue Watching in the same vertical scroll.
         return VStack(alignment: .leading, spacing: 25) {
             if let feature {
                 violetCinemaHero(feature)
@@ -344,8 +343,36 @@ struct ElixorDiscoveryView: View {
                 .padding(.horizontal, 22)
             }
 
+            // Editorial shelves remain part of Discovery; they simply sit
+            // below the first-screen hero, destinations, and Continue Watching.
             if selectedHomeFilter == "Categories" {
                 if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
+            } else if selectedHomeFilter == "Collections" {
+                featuredCollectionsSection
+            } else if selectedHomeFilter == "Movies" {
+                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
+                if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
+                if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
+                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
+                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
+                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
+            } else if selectedHomeFilter == "Shows" {
+                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
+                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
+                if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Shows") }
+                if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
+                if !showOnAirItems.isEmpty { violetCinemaPosterShelf(showOnAirItems, title: "On The Air") }
+                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
+            } else {
+                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
+                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
+                if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
+                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
+                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
+                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
+                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
+                if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
+                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
             }
         }
         .padding(.top, 4)
