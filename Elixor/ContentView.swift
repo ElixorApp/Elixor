@@ -74,7 +74,6 @@ struct ContentView: View {
                 selectedScreen
                     .id(selectedTab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
                 if !isVioletCinema { bottomNavigation }
             }
             .offset(x: isVioletCinema && isVioletRailOpen ? min(UIScreen.main.bounds.width * 0.68, 270) : 0)
@@ -103,7 +102,6 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
         }
-        .animation(.easeInOut(duration: 0.22), value: selectedTab)
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
             MyListStore.shared.syncProfile()
