@@ -193,13 +193,16 @@ struct ElixorDiscoveryView: View {
             if isVioletCinema && initialFilter == nil {
                 await loadVioletLanding()
             } else {
+                // Violet Cinema Movies and Shows are editorial discovery pages,
+                // not generic all-title grids. Load every feed those pages need.
                 await loadDiscovery()
                 await loadSeasonalCollections()
             }
 
-            // Rail destinations open their own full-screen catalog instead of
-            // leaving the user on the Discovery landing page.
-            guard let initialFilter else { return }
+            // Original v1.1 keeps its established full-screen catalog behavior.
+            // Violet Cinema stays in its dedicated discovery layout and reveals
+            // Top 10, Trending, Popular, and other shelves in-page.
+            guard !isVioletCinema, let initialFilter else { return }
             switch initialFilter {
             case "Movies":
                 let catalog = uniqueDiscoveryTitles(
@@ -2549,11 +2552,11 @@ struct ElixorDiscoveryView: View {
                     if let rank {
                         Text("#\(rank)")
                             .font(.system(size: 17, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Color(red: 0.98, green: 0.91, blue: 0.73))
+                            .foregroundStyle(accent)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
                             .background(.black.opacity(0.80), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color(red: 0.84, green: 0.70, blue: 0.43).opacity(0.82), lineWidth: 1))
+                            .overlay(Capsule().strokeBorder(accent.opacity(0.82), lineWidth: 1))
                             .padding(7)
                     }
                 }
@@ -2571,7 +2574,7 @@ struct ElixorDiscoveryView: View {
                 HStack(spacing: 4) {
                     if !item.rating.isEmpty {
                         Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(accent)
                         Text(item.rating)
                     }
                     if !item.releaseYear.isEmpty {
@@ -2902,8 +2905,10 @@ struct ElixorTitleDetailView: View {
     @State private var showDownloadConfirmation = false
     @State private var downloadConfirmationTask: Task<Void, Never>?
 
-    private let accent = Color(red: 0.91, green: 0.70, blue: 0.38)
-    private let background = Color(red: 0.035, green: 0.04, blue: 0.055)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
+    private var background: Color { theme.palette.background }
+    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
 
     init(title: TMDBTitle, resumePosition: Double = 0, resumeEpisode: ElixorWatchHistoryEntry? = nil, autoPlay: Bool = false) {
         _currentTitle = State(initialValue: title)
@@ -3358,7 +3363,7 @@ struct ElixorTitleDetailView: View {
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
-                .background(LinearGradient(colors: [Color(red: 1.0, green: 0.86, blue: 0.58), accent], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .background(LinearGradient(colors: isVioletCinema ? [theme.palette.accent, theme.palette.secondaryAccent] : [Color(red: 1.0, green: 0.86, blue: 0.58), accent], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .disabled(isPreparingPlayback)
@@ -4177,6 +4182,9 @@ private struct DiscoveryCollectionView: View {
     @State private var nextPage = 2
     @State private var isLoadingMore = false
     @State private var loadError: String?
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
+    private var palette: ElixorThemePalette { theme.palette }
     private let columns = [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)]
 
     init(title: String, items: [TMDBTitle], genreID: Int? = nil, mediaType: String? = nil, totalPages: Int = 1, ranked: Bool = false) {
@@ -4218,7 +4226,7 @@ private struct DiscoveryCollectionView: View {
                                             .padding(.horizontal, 9)
                                             .padding(.vertical, 6)
                                             .background(.black.opacity(0.78), in: Capsule())
-                                            .overlay(Capsule().strokeBorder(Color(red: 0.84, green: 0.70, blue: 0.43).opacity(0.75), lineWidth: 1))
+                                            .overlay(Capsule().strokeBorder(accent.opacity(0.75), lineWidth: 1))
                                             .padding(7)
                                     }
                                 }
@@ -4247,7 +4255,7 @@ private struct DiscoveryCollectionView: View {
 
                 if isLoadingMore {
                     ProgressView()
-                        .tint(.white)
+                        .tint(accent)
                         .padding(.vertical, 22)
                 } else if let loadError {
                     VStack(spacing: 8) {
@@ -4259,7 +4267,7 @@ private struct DiscoveryCollectionView: View {
                             Task { await loadNextPageIfNeeded() }
                         }
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.84, green: 0.70, blue: 0.43))
+                        .foregroundStyle(accent)
                     }
                     .padding(.vertical, 18)
                 } else if genreID != nil && nextPage <= totalPages {
@@ -4276,7 +4284,7 @@ private struct DiscoveryCollectionView: View {
                         .padding(.vertical, 18)
                 }
             }
-            .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
+            .background(palette.background.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
