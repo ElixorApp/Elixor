@@ -334,12 +334,20 @@ struct ElixorDiscoveryView: View {
             if !watchHistory.continueWatching.isEmpty {
                 violetCinemaContinueWatching
             } else {
-                ContentUnavailableView(
-                    "Your next chapter starts here",
-                    systemImage: "play.rectangle",
-                    description: Text("Start watching something and it will appear here.")
-                )
-                .foregroundStyle(theme.palette.secondaryText)
+                VStack(spacing: 10) {
+                    Image(systemName: "play.rectangle")
+                        .font(.system(size: 27, weight: .regular))
+                        .foregroundStyle(theme.palette.accent)
+                    Text("Your next chapter starts here")
+                        .font(.headline)
+                        .foregroundStyle(theme.palette.primaryText)
+                    Text("Start watching something and it will appear here.")
+                        .font(.subheadline)
+                        .foregroundStyle(theme.palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
                 .padding(.horizontal, 22)
             }
 
