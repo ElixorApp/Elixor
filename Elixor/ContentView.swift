@@ -39,6 +39,8 @@ struct ContentView: View {
             return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", onNavigate: { selectedTab = $0 }))
         case "Shows":
             return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", onNavigate: { selectedTab = $0 }))
+        case "Anime":
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", onNavigate: { selectedTab = $0 }))
         case "Collections":
             return AnyView(ElixorFranchiseCentralView())
         case "Guide":
