@@ -83,6 +83,7 @@ struct ElixorDiscoveryView: View {
     }
 
     var body: some View {
+        GeometryReader { viewport in
         VStack(spacing: 0) {
             // Keep primary discovery navigation outside the scrolling content so
             // vertical scroll gesture handling can never swallow its taps.
@@ -172,9 +173,15 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(.top, isVioletCinema ? 15 : 8)
                 .padding(.bottom, 42)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             .opacity(discoveryContentOpacity)
+        }
+        .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
+        .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
