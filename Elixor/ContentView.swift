@@ -564,25 +564,29 @@ struct ContentView: View {
     }
 
     private func profileStat(value: String, label: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(accent)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(theme.palette.accent)
             Text(value)
-                .font(.system(size: 22, weight: .medium, design: .serif))
-                .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
-            Text(label)
-                .font(.system(size: 8, weight: .bold))
-                .tracking(1.1)
-                .foregroundStyle(.white.opacity(0.42))
+                .font(.system(size: 20, weight: .medium, design: .serif))
+                .foregroundStyle(theme.palette.primaryText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: 7, weight: .bold))
+                .tracking(0.9)
+                .foregroundStyle(theme.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(surface)
-        .clipShape(RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.07), lineWidth: 1))
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 11)
+        .background(theme.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(theme.palette.separator, lineWidth: 1))
     }
 
     private var profileChooser: some View {

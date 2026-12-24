@@ -126,7 +126,11 @@ struct ElixorDiscoveryView: View {
                     } else if let errorMessage, trending.isEmpty {
                         errorView(errorMessage)
                     } else if isVioletCinema {
-                        violetJournalHome
+                        if selectedHomeFilter == "Movies" || selectedHomeFilter == "Shows" {
+                            violetCinemaCatalogPage
+                        } else {
+                            violetJournalHome
+                        }
                     } else {
                         if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
                             featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
@@ -390,7 +394,59 @@ struct ElixorDiscoveryView: View {
         .padding(.bottom, 28)
     }
 
-    private func violetCinemaHero(_ item: TMDBTitle) -> some View {
+    private var violetCinemaCatalogPage: some View {
+        let isMovies = selectedHomeFilter == "Movies"
+        let feature = isMovies
+            ? (topMovies.first ?? movieTrendingFeed.first ?? nowPlayingMovies.first)
+            : (topShows.first ?? showTrendingFeed.first)
+        return VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL")
+                    .font(.system(size: 9, weight: .bold)).tracking(2.4)
+                    .foregroundStyle(theme.palette.accent)
+                Text(isMovies ? "Movies" : "TV Shows")
+                    .font(.system(size: 34, weight: .semibold, design: .serif))
+                    .foregroundStyle(theme.palette.primaryText)
+                Text(isMovies
+                    ? "The films shaping the conversation, arriving next, and worth discovering."
+                    : "The series everyone is watching, the stories still unfolding, and what to start next.")
+                    .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 18)
+
+            if let feature {
+                violetCinemaHero(feature, height: 350)
+            }
+
+            if isMovies {
+                violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies")
+                violetCinemaPosterShelf(movieTrendingItems, title: "Now Trending")
+                violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies")
+                violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters")
+                violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon")
+                violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies")
+            } else {
+                violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 TV Shows")
+                violetCinemaPosterShelf(showTrendingItems, title: "Now Trending")
+                violetCinemaPosterShelf(showPopularItems, title: "Popular TV Shows")
+                violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today")
+                violetCinemaPosterShelf(showOnAirItems, title: "Currently Airing")
+                violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated TV Shows")
+            }
+
+            if (isMovies && [topMovies, movieTrendingItems, moviePopularItems, movieNowPlayingItems, movieUpcomingItems, movieTopRatedItems].allSatisfy(\.isEmpty))
+                || (!isMovies && [topShows, showTrendingItems, showPopularItems, showAiringTodayItems, showOnAirItems, showTopRatedItems].allSatisfy(\.isEmpty)) {
+                Text("Discovery shelves will appear when TMDB finishes loading.")
+                    .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+                    .padding(.horizontal, 18)
+            }
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 30)
+    }
+
+    private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat = 465) -> some View {
         Button {
             selectedResumePosition = 0
             selectedTitle = item
@@ -495,7 +551,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(19)
             }
-            .frame(height: 465)
+            .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 19, style: .continuous)

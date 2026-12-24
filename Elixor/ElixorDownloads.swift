@@ -355,20 +355,20 @@ struct ElixorDownloadsView: View {
                         HStack(alignment: .lastTextBaseline) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("YOUR OFFLINE LIBRARY")
-                                    .font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(accent)
+                                    .font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(theme.palette.accent)
                                 Text("Downloads")
-                                    .font(.system(size: 29, weight: .medium, design: .serif)).foregroundStyle(.white)
+                                    .font(.system(size: 29, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
                             }
                             Spacer()
                             Text(ByteCountFormatter.string(fromByteCount: manager.totalStorageBytes, countStyle: .file))
-                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.palette.secondaryText)
                         }
                         HStack(spacing: 10) {
-                            Image(systemName: "internaldrive.fill").foregroundStyle(accent)
+                            Image(systemName: "internaldrive.fill").foregroundStyle(theme.palette.accent)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("On this device").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                                Text("On this device").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.palette.primaryText)
                                 Text("\(manager.activeProfileItems.filter { $0.status == .completed }.count) saved videos")
-                                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+                                    .font(.system(size: 10)).foregroundStyle(theme.palette.secondaryText)
                             }
                             Spacer()
                             Button("Clear completed", role: .destructive) { showingClearConfirmation = true }
@@ -376,13 +376,13 @@ struct ElixorDownloadsView: View {
                                 .disabled(!manager.activeProfileItems.contains { $0.status == .completed })
                         }
                         .padding(14)
-                        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+                        .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 14))
                         if manager.activeProfileItems.isEmpty {
                             VStack(spacing: 12) {
                                 Image(systemName: "arrow.down.to.line").font(.system(size: 34, weight: .light)).foregroundStyle(accent)
-                                Text("No downloads yet").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                                Text("No downloads yet").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.palette.primaryText)
                                 Text("Open a title, choose a playable source, and tap Download.")
-                                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+                                    .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText).multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 65)
                         } else {
@@ -435,15 +435,15 @@ struct ElixorDownloadsView: View {
             }
             .frame(width: 68, height: 96).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 7) {
-                Text(item.displayTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
+                Text(item.displayTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.palette.primaryText).lineLimit(2)
                 HStack(spacing: 5) {
                     Circle().fill(statusColor(item.status)).frame(width: 6, height: 6)
-                    Text(statusLabel(item)).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.62))
+                    Text(statusLabel(item)).font(.system(size: 10, weight: .medium)).foregroundStyle(theme.palette.secondaryText)
                 }
                 if item.status == .downloading || item.status == .paused {
                     ProgressView(value: item.progress).tint(accent)
                     Text("\(Int(item.progress * 100))% · \(item.formattedSize)")
-                        .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 9)).foregroundStyle(theme.palette.secondaryText)
                 } else if let error = item.errorMessage {
                     Text(error).font(.system(size: 9)).foregroundStyle(.red.opacity(0.85)).lineLimit(2)
                 } else if item.status == .completed {
@@ -466,7 +466,7 @@ struct ElixorDownloadsView: View {
             Spacer(minLength: 0)
         }
         .padding(11)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func statusLabel(_ item: ElixorDownloadItem) -> String {
@@ -481,10 +481,10 @@ struct ElixorDownloadsView: View {
 
     private func statusColor(_ status: ElixorDownloadStatus) -> Color {
         switch status {
-        case .completed: return accent
+        case .completed: return theme.palette.accent
         case .downloading: return .green
         case .failed: return .red
-        case .paused, .queued: return .orange
+        case .paused, .queued: return accent
         }
     }
 }

@@ -21,27 +21,66 @@ struct ElixorFranchiseMembership: Codable, Hashable {
 }
 
 struct ElixorFranchiseCatalog {
-    /// Reviewed release sequences only. Unknown universes intentionally have no order.
     private static let releaseOrders: [String: [String]] = [
         "jurassic": ["Jurassic Park", "The Lost World: Jurassic Park", "Jurassic Park III", "Jurassic World", "Jurassic World: Fallen Kingdom", "Jurassic World Dominion", "Jurassic World Rebirth"],
         "marvel": ["Iron Man", "The Incredible Hulk", "Iron Man 2", "Thor", "Captain America: The First Avenger", "The Avengers", "Iron Man 3", "Thor: The Dark World", "Captain America: The Winter Soldier", "Guardians of the Galaxy", "Avengers: Age of Ultron", "Ant-Man", "Captain America: Civil War", "Doctor Strange", "Guardians of the Galaxy Vol. 2", "Spider-Man: Homecoming", "Thor: Ragnarok", "Black Panther", "Avengers: Infinity War", "Ant-Man and the Wasp", "Captain Marvel", "Avengers: Endgame", "Spider-Man: Far From Home", "Black Widow", "Shang-Chi and the Legend of the Ten Rings", "Eternals", "Spider-Man: No Way Home", "Doctor Strange in the Multiverse of Madness", "Thor: Love and Thunder", "Black Panther: Wakanda Forever", "Ant-Man and the Wasp: Quantumania", "Guardians of the Galaxy Vol. 3", "The Marvels", "Deadpool & Wolverine", "Captain America: Brave New World", "Thunderbolts*"]
     ]
-    static func verifiedWatchOrder(for franchiseID: String) -> [String] { releaseOrders[franchiseID] ?? [] }
+
+    static func verifiedWatchOrder(for franchiseID: String) -> [String] {
+        releaseOrders[franchiseID] ?? []
+    }
+
+    static func matches(_ title: TMDBTitle, franchise: ElixorFranchise) -> Bool {
+        let normalizedTitle = normalize(title.displayTitle)
+        return franchise.searchAliases.contains { alias in
+            let term = normalize(alias)
+            return !term.isEmpty && normalizedTitle.contains(term)
+        }
+    }
+
+    private static func normalize(_ value: String) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     static let featured: [ElixorFranchise] = [
-        .init(id: "marvel", name: "Marvel", summary: "Stories from across Marvel's screen universes.", searchAliases: ["marvel", "mcu", "marvel cinematic universe"], sortOrder: 0),
-        .init(id: "dc", name: "DC", summary: "Heroes, villains, and worlds from DC.", searchAliases: ["dc", "dc universe", "dceu"], sortOrder: 1),
-        .init(id: "star-wars", name: "Star Wars", summary: "The stories and eras of a galaxy far, far away.", searchAliases: ["star wars", "starwars"], sortOrder: 2),
-        .init(id: "wizarding-world", name: "Wizarding World", summary: "The magical world of Harry Potter and beyond.", searchAliases: ["harry potter", "wizarding world", "fantastic beasts"], sortOrder: 3),
-        .init(id: "middle-earth", name: "Middle-earth", summary: "The legends and journeys of Middle-earth.", searchAliases: ["middle earth", "middle-earth", "lord of the rings", "the hobbit"], sortOrder: 4),
-        .init(id: "jurassic", name: "Jurassic", summary: "A world where prehistoric life returns.", searchAliases: ["jurassic park", "jurassic world"], sortOrder: 5),
-        .init(id: "fast-saga", name: "Fast Saga", summary: "High-speed stories about family and loyalty.", searchAliases: ["fast and furious", "fast & furious", "fast saga"], sortOrder: 6),
-        .init(id: "transformers", name: "Transformers", summary: "The ongoing battle between Autobots and Decepticons.", searchAliases: ["transformers"], sortOrder: 7),
-        .init(id: "mission-impossible", name: "Mission: Impossible", summary: "Impossible missions and high-stakes espionage.", searchAliases: ["mission impossible"], sortOrder: 8),
-        .init(id: "planet-of-the-apes", name: "Planet of the Apes", summary: "Humanity and apes across changing eras.", searchAliases: ["planet of the apes"], sortOrder: 9)
+        .init(id: "marvel", name: "Marvel", summary: "The Marvel screen universe, from the Avengers to street-level heroes.", searchAliases: ["marvel"], sortOrder: 0),
+        .init(id: "dc", name: "DC", summary: "Gotham, Metropolis, the Justice League, and the wider DC worlds.", searchAliases: ["batman", "superman", "wonder woman", "justice league", "aquaman", "the flash", "suicide squad", "shazam", "peacemaker", "titans", "doom patrol", "blue beetle"], sortOrder: 1),
+        .init(id: "star-wars", name: "Star Wars", summary: "The Skywalker saga, animated stories, and the eras of the galaxy.", searchAliases: ["star wars", "the mandalorian", "ahsoka", "andor", "the bad batch", "obi wan kenobi", "the book of boba fett"], sortOrder: 2),
+        .init(id: "wizarding-world", name: "Wizarding World", summary: "Harry Potter, Fantastic Beasts, and the wider wizarding world.", searchAliases: ["harry potter", "fantastic beasts"], sortOrder: 3),
+        .init(id: "middle-earth", name: "Middle-earth", summary: "The Lord of the Rings, The Hobbit, and the legends of Middle-earth.", searchAliases: ["lord of the rings", "the hobbit", "middle earth"], sortOrder: 4),
+        .init(id: "jurassic", name: "Jurassic", summary: "Jurassic Park and Jurassic World across generations.", searchAliases: ["jurassic park", "jurassic world"], sortOrder: 5),
+        .init(id: "fast-saga", name: "Fast Saga", summary: "Fast cars, impossible jobs, and a family that never quits.", searchAliases: ["fast and furious", "fast furious", "hobbs and shaw"], sortOrder: 6),
+        .init(id: "transformers", name: "Transformers", summary: "Autobots, Decepticons, and the battle for Cybertron and Earth.", searchAliases: ["transformers", "beast wars"], sortOrder: 7),
+        .init(id: "mission-impossible", name: "Mission: Impossible", summary: "Ethan Hunt and the Impossible Missions Force.", searchAliases: ["mission impossible"], sortOrder: 8),
+        .init(id: "planet-of-the-apes", name: "Planet of the Apes", summary: "A changing world shaped by the rise of the apes.", searchAliases: ["planet of the apes"], sortOrder: 9),
+        .init(id: "avatar", name: "Avatar", summary: "The worlds, people, and ecology of Pandora.", searchAliases: ["avatar"], sortOrder: 10),
+        .init(id: "sonic", name: "Sonic the Hedgehog", summary: "The Blue Blur and his friends across film and television.", searchAliases: ["sonic the hedgehog", "sonic prime"], sortOrder: 11),
+        .init(id: "super-mario", name: "Super Mario", summary: "The Mushroom Kingdom and its familiar heroes.", searchAliases: ["super mario", "the super mario bros"], sortOrder: 12),
+        .init(id: "monsterverse", name: "MonsterVerse", summary: "Godzilla, Kong, and the Titans of Legendary's MonsterVerse.", searchAliases: ["godzilla", "kong skull island", "monarch legacy of monsters"], sortOrder: 13),
+        .init(id: "toy-story", name: "Toy Story", summary: "Woody, Buzz, and the toys who come to life.", searchAliases: ["toy story", "lightyear"], sortOrder: 14),
+        .init(id: "shrek", name: "Shrek", summary: "Far Far Away, the ogre crew, and their fairy-tale neighbors.", searchAliases: ["shrek", "puss in boots"], sortOrder: 15),
+        .init(id: "despicable-me", name: "Despicable Me", summary: "Gru, the Minions, and the larger animated universe.", searchAliases: ["despicable me", "minions"], sortOrder: 16),
+        .init(id: "ice-age", name: "Ice Age", summary: "Manny, Sid, Diego, and their prehistoric adventures.", searchAliases: ["ice age"], sortOrder: 17),
+        .init(id: "kung-fu-panda", name: "Kung Fu Panda", summary: "Po and the Furious Five across the Valley of Peace.", searchAliases: ["kung fu panda"], sortOrder: 18),
+        .init(id: "how-to-train-your-dragon", name: "How to Train Your Dragon", summary: "Hiccup, Toothless, and the riders of Berk.", searchAliases: ["how to train your dragon", "dragons race to the edge"], sortOrder: 19),
+        .init(id: "hunger-games", name: "The Hunger Games", summary: "Panem, the districts, and the stories behind the rebellion.", searchAliases: ["hunger games"], sortOrder: 20),
+        .init(id: "john-wick", name: "John Wick", summary: "The Continental, the High Table, and the world of assassins.", searchAliases: ["john wick", "the continental"], sortOrder: 21),
+        .init(id: "rocky-creed", name: "Rocky & Creed", summary: "The boxing legacy of Rocky Balboa and Adonis Creed.", searchAliases: ["rocky", "creed"], sortOrder: 22),
+        .init(id: "james-bond", name: "James Bond", summary: "The missions and eras of 007.", searchAliases: ["james bond", "007"], sortOrder: 23),
+        .init(id: "bourne", name: "Bourne", summary: "Jason Bourne and the covert operations that shaped him.", searchAliases: ["bourne"], sortOrder: 24),
+        .init(id: "twilight", name: "The Twilight Saga", summary: "Forks, the Cullens, and the world of vampires and werewolves.", searchAliases: ["twilight"], sortOrder: 25),
+        .init(id: "dune", name: "Dune", summary: "The houses, prophecy, and political struggle of Arrakis.", searchAliases: ["dune"], sortOrder: 26),
+        .init(id: "scream", name: "Scream", summary: "Ghostface and the ever-changing rules of survival.", searchAliases: ["scream"], sortOrder: 27),
+        .init(id: "final-destination", name: "Final Destination", summary: "The survivors who try to outsmart the design of fate.", searchAliases: ["final destination"], sortOrder: 28),
+        .init(id: "alien", name: "Alien", summary: "The Xenomorph, Weyland-Yutani, and deep-space horror.", searchAliases: ["alien", "aliens", "prometheus"], sortOrder: 29),
+        .init(id: "predator", name: "Predator", summary: "The Yautja hunters and the humans who face them.", searchAliases: ["predator", "prey"], sortOrder: 30),
+        .init(id: "matrix", name: "The Matrix", summary: "The simulated world, the resistance, and the machines.", searchAliases: ["the matrix"], sortOrder: 31),
+        .init(id: "terminator", name: "Terminator", summary: "The war between humanity and Skynet.", searchAliases: ["terminator"], sortOrder: 32),
+        .init(id: "avatar-last-airbender", name: "Avatar: The Last Airbender", summary: "The Four Nations and the stories of the Avatar cycle.", searchAliases: ["avatar the last airbender", "the legend of korra"], sortOrder: 33)
     ]
 }
-
 /// Deterministic recommendations that remain available when Elixor Guide's
 /// optional on-device model has not been downloaded.
 enum ElixorIntelligence {

@@ -159,7 +159,7 @@ struct ElixorFranchiseCentralView: View {
     @MainActor private func preloadFeaturedArtwork() async {
         guard TMDBService.shared.hasSavedAccessToken else { return }
         await withTaskGroup(of: (String, URL?).self) { group in
-            for franchise in ElixorFranchiseCatalog.featured where artwork[franchise.id] == nil {
+            for franchise in ElixorFranchiseCatalog.featured.prefix(10) where artwork[franchise.id] == nil {
                 group.addTask {
                     do {
                         let query = franchise.id == "marvel" ? "Marvel Studios" : (franchise.searchAliases.first ?? franchise.name)
@@ -202,7 +202,7 @@ struct ElixorFranchiseCentralView: View {
                 for alias in franchise.searchAliases {
                     matches.append(contentsOf: try await TMDBService.shared.searchTitles(alias))
                 }
-                found = matches
+                found = matches.filter { ElixorFranchiseCatalog.matches($0, franchise: franchise) }
             }
             var seen = Set<String>()
             titles = found.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
@@ -232,6 +232,27 @@ struct ElixorFranchiseCentralView: View {
         case "fast-saga": return "car.fill"
         case "transformers": return "gearshape.2.fill"
         case "mission-impossible": return "scope"
+        case "avatar": return "sparkles"
+        case "sonic": return "bolt.fill"
+        case "super-mario": return "gamecontroller.fill"
+        case "monsterverse": return "pawprint.fill"
+        case "toy-story": return "figure.2"
+        case "shrek": return "leaf.fill"
+        case "despicable-me": return "face.smiling.fill"
+        case "ice-age": return "snowflake"
+        case "kung-fu-panda": return "figure.martial.arts"
+        case "how-to-train-your-dragon": return "bird.fill"
+        case "hunger-games": return "flame.fill"
+        case "john-wick": return "target"
+        case "rocky-creed": return "figure.boxing"
+        case "james-bond", "bourne": return "eye.fill"
+        case "twilight": return "moon.stars.fill"
+        case "dune": return "sun.max.fill"
+        case "scream", "final-destination": return "theatermasks.fill"
+        case "alien", "predator": return "moon.fill"
+        case "matrix": return "terminal.fill"
+        case "terminator": return "cpu.fill"
+        case "avatar-last-airbender": return "wind"
         default: return "globe.americas.fill"
         }
     }
