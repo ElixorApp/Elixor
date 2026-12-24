@@ -173,14 +173,15 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(.top, isVioletCinema ? 15 : 8)
                 .padding(.bottom, 42)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: viewport.size.width, alignment: .leading)
                 .clipped()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: viewport.size.width, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .opacity(discoveryContentOpacity)
         }
-        .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
+        .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: false)
         .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -735,19 +736,19 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalIndex: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             violetIndexButton("Movies", icon: "film") { onNavigate?("Movies") }
             violetIndexButton("TV Shows", icon: "tv") { onNavigate?("Shows") }
             violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
-            violetIndexButton("Collections", icon: "square.stack") { onNavigate?("Collections") }
-            violetIndexButton("Genres", icon: "circle.grid.2x2") {
+            violetIndexButton("Categories", icon: "square.grid.2x2") {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     selectedHomeFilter = "Categories"
                     selectedGenre = nil
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 18)
     }
 
     private func violetIndexButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
