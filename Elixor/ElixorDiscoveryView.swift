@@ -126,7 +126,7 @@ struct ElixorDiscoveryView: View {
                     } else if let errorMessage, trending.isEmpty {
                         errorView(errorMessage)
                     } else if isVioletCinema {
-                        if selectedHomeFilter == "Movies" || selectedHomeFilter == "Shows" {
+                        if selectedHomeFilter == "Movies" || selectedHomeFilter == "Shows" || selectedHomeFilter == "Anime" {
                             violetCinemaCatalogPage
                         } else {
                             violetJournalHome
@@ -201,6 +201,15 @@ struct ElixorDiscoveryView: View {
                 // not generic all-title grids. Load every feed those pages need.
                 await loadDiscovery()
                 await loadSeasonalCollections()
+                if isVioletCinema && initialFilter == "Anime" {
+                    if let page = try? await TMDBService.shared.fetchByGenrePage(
+                        16,
+                        mediaType: "tv",
+                        page: 1
+                    ) {
+                        genreResults = page.results
+                    }
+                }
             }
 
             // Original v1.1 keeps its established full-screen catalog behavior.
@@ -450,20 +459,25 @@ struct ElixorDiscoveryView: View {
 
     private var violetCinemaCatalogPage: some View {
         let isMovies = selectedHomeFilter == "Movies"
-        let feature = isMovies
-            ? (topMovies.first ?? movieTrendingFeed.first ?? nowPlayingMovies.first)
-            : (topShows.first ?? showTrendingFeed.first)
+        let isAnime = selectedHomeFilter == "Anime"
+        let feature = isAnime
+            ? genreResults.first
+            : (isMovies
+                ? (topMovies.first ?? movieTrendingFeed.first ?? nowPlayingMovies.first)
+                : (topShows.first ?? showTrendingFeed.first))
         return VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 7) {
-                Text(isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL")
-                    .font(.system(size: 9, weight: .bold)).tracking(2.4)
+                Text(isAnime ? "ANIMATION & JAPANESE SERIES" : (isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL"))
+                    .font(.system(size: 9, weight: .bold)).tracking(2.1)
                     .foregroundStyle(theme.palette.accent)
-                Text(isMovies ? "Movies" : "TV Shows")
-                    .font(.system(size: 34, weight: .semibold, design: .serif))
+                Text(isAnime ? "Anime" : (isMovies ? "Movies" : "TV Shows"))
+                    .font(.system(size: 34, weight: .medium, design: .serif))
                     .foregroundStyle(theme.palette.primaryText)
-                Text(isMovies
-                    ? "The films shaping the conversation, arriving next, and worth discovering."
-                    : "The series everyone is watching, the stories still unfolding, and what to start next.")
+                Text(isAnime
+                    ? "Animated stories and series selected from the Elixor catalog."
+                    : (isMovies
+                        ? "The films shaping the conversation, arriving next, and worth discovering."
+                        : "The series everyone is watching, the stories still unfolding, and what to start next."))
                     .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -473,7 +487,11 @@ struct ElixorDiscoveryView: View {
                 violetCinemaHero(feature, height: 350)
             }
 
-            if isMovies {
+            if isAnime {
+                if !genreResults.isEmpty {
+                    violetCinemaPosterShelf(genreResults, title: "Anime & Animation")
+                }
+            } else if isMovies {
                 violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies")
                 violetCinemaPosterShelf(movieTrendingItems, title: "Now Trending")
                 violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies")
@@ -488,19 +506,12 @@ struct ElixorDiscoveryView: View {
                 violetCinemaPosterShelf(showOnAirItems, title: "Currently Airing")
                 violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated TV Shows")
             }
-
-            if (isMovies && [topMovies, movieTrendingItems, moviePopularItems, movieNowPlayingItems, movieUpcomingItems, movieTopRatedItems].allSatisfy(\.isEmpty))
-                || (!isMovies && [topShows, showTrendingItems, showPopularItems, showAiringTodayItems, showOnAirItems, showTopRatedItems].allSatisfy(\.isEmpty)) {
-                Text("Discovery shelves will appear when TMDB finishes loading.")
-                    .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
-                    .padding(.horizontal, 18)
-            }
         }
         .padding(.top, 8)
         .padding(.bottom, 30)
     }
 
-    private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat = 465) -> some View {
+    private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat = 390) -> some View {
         Button {
             selectedResumePosition = 0
             selectedTitle = item
@@ -727,36 +738,42 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalIndex: some View {
-        HStack(spacing: 10) {
-            violetIndexButton("Movies", selected: false) {
-                onNavigate?("Movies")
-            }
-            violetIndexButton("TV Shows", selected: false) {
-                onNavigate?("Shows")
-            }
-            violetIndexButton("Categories", selected: selectedHomeFilter == "Categories") {
+        HStack(spacing: 7) {
+            violetIndexButton("Movies", icon: "film") { onNavigate?("Movies") }
+            violetIndexButton("TV Shows", icon: "tv") { onNavigate?("Shows") }
+            violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
+            violetIndexButton("Collections", icon: "square.stack") { onNavigate?("Collections") }
+            violetIndexButton("Genres", icon: "circle.grid.2x2") {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     selectedHomeFilter = "Categories"
                     selectedGenre = nil
                 }
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 12)
     }
 
-    private func violetIndexButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func violetIndexButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) { action() }
+            withAnimation(.easeInOut(duration: 0.18), action)
         } label: {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: selected ? .bold : .semibold))
-                .tracking(1.1)
-                .foregroundStyle(selected ? .white : theme.palette.secondaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: 42)
-                .background(selected ? accent : theme.palette.elevatedSurface, in: Capsule())
-                .overlay(Capsule().stroke(selected ? accent : theme.palette.separator, lineWidth: 1))
-                .contentShape(Capsule())
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(accent)
+                Text(title)
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundStyle(theme.palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 61)
+            .background(theme.palette.surface)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(theme.palette.separator).frame(height: 1)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
