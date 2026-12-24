@@ -174,13 +174,10 @@ struct ContentView: View {
                             Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).transition(.opacity.combined(with: .scale))
                         } else {
                             ZStack {
-                                Image("D1F87626-FFC3-40C6-85CB-CDACB130DF98")
-                                    .resizable()
-                                    .scaledToFit()
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(theme.palette.accent)
                                     .frame(width: 36, height: 36)
-                                    .clipShape(Circle())
-                                    .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(Circle()))
-                                EmptyView()
                         }
                         }
                     }.frame(width: 46, height: 46).contentShape(Circle())
@@ -323,64 +320,18 @@ struct ContentView: View {
 
     private var violetProfileHub: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("YOUR CINEMA")
-                            .font(.system(size: 9, weight: .bold)).tracking(2.2)
-                            .foregroundStyle(accent)
-                        Text("Profiles")
-                            .font(.system(size: 34, weight: .medium, design: .serif))
-                            .foregroundStyle(theme.palette.primaryText)
-                        Text("A personal space for every viewer.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(theme.palette.secondaryText)
-                    }
-                    Spacer(minLength: 8)
-                    Button { showingProfileChooser = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(theme.palette.primaryText)
-                            .frame(width: 44, height: 44)
-                            .background(theme.palette.surface, in: Circle())
-                            .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add profile")
-                }
-
-                HStack(spacing: 15) {
-                    PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
-                        profileAvatar(for: profiles.activeProfile, size: 58)
-                            .overlay(Circle().stroke(accent.opacity(0.75), lineWidth: 1.2).padding(-3))
-                            .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "camera.fill")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(theme.palette.background)
-                                    .frame(width: 21, height: 21)
-                                    .background(accent, in: Circle())
-                            }
-                    }
-                    .accessibilityLabel("Change profile picture")
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("WATCHING AS")
-                            .font(.system(size: 8, weight: .bold)).tracking(1.8)
-                            .foregroundStyle(accent)
-                        Text(profiles.activeProfile.name)
-                            .font(.system(size: 22, weight: .medium, design: .serif))
-                            .foregroundStyle(theme.palette.primaryText)
-                        Text("Your watchlist and viewing activity")
-                            .font(.system(size: 10))
-                            .foregroundStyle(theme.palette.secondaryText)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 19))
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("YOUR CINEMA")
+                        .font(.system(size: 9, weight: .bold)).tracking(2.2)
                         .foregroundStyle(accent)
+                    Text("Profiles")
+                        .font(.system(size: 34, weight: .medium, design: .serif))
+                        .foregroundStyle(theme.palette.primaryText)
+                    Text("A personal space for every viewer.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.palette.secondaryText)
                 }
-                .padding(16)
-                .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.palette.separator, lineWidth: 1))
 
                 HStack(spacing: 9) {
                     profileStat(value: "\(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
@@ -388,7 +339,7 @@ struct ContentView: View {
                     profileStat(value: "\(myListStore.titles.count)", label: "MY LIST", icon: "bookmark")
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 13) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("HOUSEHOLD")
                             .font(.system(size: 9, weight: .bold)).tracking(2.1)
@@ -398,83 +349,103 @@ struct ContentView: View {
                             .font(.system(size: 8, weight: .semibold)).tracking(1.2)
                             .foregroundStyle(theme.palette.secondaryText)
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(profiles.profiles) { profile in
-                            VStack(alignment: .leading, spacing: 11) {
-                                HStack(alignment: .top) {
-                                    Button {
-                                        profiles.selectProfile(profile.id)
-                                        selectedTab = "Home"
-                                    } label: {
-                                        profileAvatar(for: profile, size: 48)
+
+                    ForEach(profiles.profiles) { profile in
+                        HStack(spacing: 14) {
+                            PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
+                                profileAvatar(for: profile, size: 54)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if profile.id == profiles.activeProfileID {
+                                            Image(systemName: "camera.fill")
+                                                .font(.system(size: 8, weight: .bold))
+                                                .foregroundStyle(theme.palette.background)
+                                                .frame(width: 19, height: 19)
+                                                .background(accent, in: Circle())
+                                            .offset(x: 3, y: 3)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
-                                    Spacer(minLength: 4)
-                                    Menu {
-                                        Button {
-                                            selectedProfileForAction = profile.id
-                                            editingProfileName = profile.name
-                                            showingEditProfile = true
-                                        } label: { Label("Edit name", systemImage: "pencil") }
-                                        Button(role: .destructive) {
-                                            selectedProfileForAction = profile.id
-                                            showingDeleteProfileConfirmation = true
-                                        } label: { Label("Delete profile", systemImage: "trash") }
-                                            .disabled(profiles.profiles.count <= 1)
-                                    } label: {
-                                        Image(systemName: "ellipsis")
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(theme.palette.secondaryText)
-                                            .frame(width: 28, height: 28)
-                                            .contentShape(Rectangle())
-                                    }
-                                }
-                                Button {
-                                    profiles.selectProfile(profile.id)
-                                    selectedTab = "Home"
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(profile.name)
-                                            .font(.system(size: 16, weight: .medium, design: .serif))
-                                            .foregroundStyle(theme.palette.primaryText)
-                                            .lineLimit(1)
-                                        Text(profile.id == profiles.activeProfileID ? "ACTIVE PROFILE" : "SWITCH PROFILE")
-                                            .font(.system(size: 7, weight: .bold)).tracking(1.2)
-                                            .foregroundStyle(profile.id == profiles.activeProfileID ? accent : theme.palette.secondaryText)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
                             }
-                            .padding(13)
-                            .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
-                            .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 15))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 15)
-                                    .stroke(profile.id == profiles.activeProfileID ? accent.opacity(0.65) : theme.palette.separator, lineWidth: 1)
+                            .disabled(profile.id != profiles.activeProfileID)
+                            .accessibilityLabel("Change profile picture")
+
+                            Button {
+                                profiles.selectProfile(profile.id)
+                                selectedTab = "Home"
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(profile.name)
+                                        .font(.system(size: 19, weight: .medium, design: .serif))
+                                        .foregroundStyle(theme.palette.primaryText)
+                                        .lineLimit(1)
+                                    Text(profile.id == profiles.activeProfileID ? "CURRENT PROFILE" : "SWITCH PROFILE")
+                                        .font(.system(size: 8, weight: .bold)).tracking(1.5)
+                                        .foregroundStyle(profile.id == profiles.activeProfileID ? accent : theme.palette.secondaryText)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if profile.id == profiles.activeProfileID {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 19))
+                                    .foregroundStyle(accent)
+                            }
+
+                            Menu {
+                                Button {
+                                    selectedProfileForAction = profile.id
+                                    editingProfileName = profile.name
+                                    showingEditProfile = true
+                                } label: { Label("Edit name", systemImage: "pencil") }
+                                Button(role: .destructive) {
+                                    selectedProfileForAction = profile.id
+                                    showingDeleteProfileConfirmation = true
+                                } label: { Label("Delete profile", systemImage: "trash") }
+                                    .disabled(profiles.profiles.count <= 1)
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(theme.palette.secondaryText)
+                                    .frame(width: 30, height: 38)
+                                    .contentShape(Rectangle())
                             }
                         }
-                        Button { showingProfileChooser = true } label: {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundStyle(accent)
-                                    .frame(width: 48, height: 48)
-                                Text("Add profile")
-                                    .font(.system(size: 15, weight: .medium, design: .serif))
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 14)
+                        .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 17))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 17)
+                                .stroke(profile.id == profiles.activeProfileID ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1)
+                        }
+                    }
+
+                    Button { showingProfileChooser = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(accent)
+                                .frame(width: 38, height: 38)
+                                .background(theme.palette.accent.opacity(0.12), in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Add another profile")
+                                    .font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(theme.palette.primaryText)
-                                Text("A separate watch space")
-                                    .font(.system(size: 8))
+                                Text("A separate watchlist and viewing history")
+                                    .font(.system(size: 10))
                                     .foregroundStyle(theme.palette.secondaryText)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
-                            .padding(13)
-                            .background(theme.palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 15))
-                            .overlay(RoundedRectangle(cornerRadius: 15).stroke(theme.palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(theme.palette.secondaryText)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 12)
+                        .background(theme.palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 17))
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(theme.palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 20)
