@@ -69,37 +69,49 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            background.ignoresSafeArea()
+        // A parent screen must never size itself from an unbounded child. The
+        // Amethyst header contains flexible controls, so pin the complete app
+        // composition to the actual safe-area viewport before laying out screens.
+        GeometryReader { viewport in
+            ZStack(alignment: .leading) {
+                background.ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                topBar
-                selectedScreen
-                    .id(selectedTab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if !isVioletCinema { bottomNavigation }
-            }
-            .offset(x: isVioletCinema && isVioletRailOpen ? min(UIScreen.main.bounds.width * 0.68, 270) : 0)
-            .scaleEffect(isVioletCinema && isVioletRailOpen ? 0.965 : 1, anchor: .trailing)
-            .shadow(color: isVioletCinema && isVioletRailOpen ? .black.opacity(0.4) : .clear, radius: 22, x: -8, y: 0)
-            .zIndex(1)
-            .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
-
-            if isVioletCinema && isVioletRailOpen {
-                Color.black.opacity(0.48)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
+                VStack(spacing: 0) {
+                    topBar
+                        .frame(width: viewport.size.width, alignment: .leading)
+                    selectedScreen
+                        .id(selectedTab)
+                        .frame(width: viewport.size.width, maxHeight: .infinity, alignment: .topLeading)
+                    if !isVioletCinema {
+                        bottomNavigation
+                            .frame(width: viewport.size.width, alignment: .leading)
                     }
-                    .padding(.leading, min(UIScreen.main.bounds.width * 0.68, 270))
-                    .zIndex(2)
+                }
+                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+                .offset(x: isVioletCinema && isVioletRailOpen ? min(viewport.size.width * 0.68, 270) : 0)
+                .scaleEffect(isVioletCinema && isVioletRailOpen ? 0.965 : 1, anchor: .trailing)
+                .shadow(color: isVioletCinema && isVioletRailOpen ? .black.opacity(0.4) : .clear, radius: 22, x: -8, y: 0)
+                .zIndex(1)
+                .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
 
-                violetNavigationRail
-                    .frame(maxHeight: .infinity, alignment: .topLeading)
-                    .zIndex(3)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+                if isVioletCinema && isVioletRailOpen {
+                    Color.black.opacity(0.48)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
+                        }
+                        .padding(.leading, min(viewport.size.width * 0.68, 270))
+                        .zIndex(2)
+
+                    violetNavigationRail
+                        .frame(maxHeight: .infinity, alignment: .topLeading)
+                        .zIndex(3)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
             }
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+            .clipped()
         }
         .tint(accent)
         .fullScreenCover(isPresented: $showingProfileChooser) {
@@ -197,7 +209,11 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
-                        Text("Search movies, shows…").font(.system(size: 11, weight: .medium)).lineLimit(1)
+                        Text("Search movies, shows…")
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .truncationMode(.tail)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(theme.palette.secondaryText)
@@ -210,7 +226,10 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Search movies and shows")
             }
-            Spacer(minLength: isVioletCinema ? 0 : 8)
+            // The search field already expands to the remaining Amethyst
+            // header width. A second flexible Spacer here made the HStack
+            // report an oversized ideal width and pushed the whole screen off-axis.
+            if !isVioletCinema { Spacer(minLength: 8) }
             Menu {
                 Section("Switch profile") {
                     ForEach(profiles.profiles) { profile in
@@ -239,8 +258,13 @@ struct ContentView: View {
             Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
                 Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
             }.buttonStyle(.plain).accessibilityLabel("Settings")
-        }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12).background(background)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(background)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 
     private var violetNavigationRail: some View {
