@@ -350,17 +350,17 @@ struct ElixorDiscoveryView: View {
 
         return VStack(alignment: .leading, spacing: 27) {
             if let feature {
-                violetCinemaHero(feature, height: 382)
+                violetCinemaHero(feature, height: min(max(UIScreen.main.bounds.width * 0.74, 260), 320))
             }
 
             violetJournalIndex
 
-            if weeklyTitles.count >= 3 {
-                violetWeeklyFeature(Array(weeklyTitles.prefix(3)))
-            }
-
             if !watchHistory.continueWatching.isEmpty {
                 violetCinemaContinueWatching
+            }
+
+            if weeklyTitles.count >= 3 {
+                violetWeeklyFeature(Array(weeklyTitles.prefix(3)))
             }
 
             if !personalizedRecommendations.isEmpty {
@@ -495,7 +495,7 @@ struct ElixorDiscoveryView: View {
             .padding(.horizontal, 18)
 
             if let feature {
-                violetCinemaHero(feature, height: 350)
+                violetCinemaHero(feature, height: min(max(UIScreen.main.bounds.width * 0.70, 250), 305))
             }
 
             if isAnime {
