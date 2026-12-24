@@ -346,17 +346,17 @@ struct ContentView: View {
                     Spacer()
                 }
                 HStack(spacing: 0) {
-                    profileStat(value: "(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
+                    profileStat(value: "\(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
                     Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
-                    profileStat(value: "(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play")
+                    profileStat(value: "\(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play")
                     Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
-                    profileStat(value: "(myListStore.titles.count)", label: "SAVED", icon: "bookmark")
+                    profileStat(value: "\(myListStore.titles.count)", label: "SAVED", icon: "bookmark")
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("PROFILES").font(.system(size: 9, weight: .bold)).tracking(2.1).foregroundStyle(accent)
                         Spacer()
-                        Text("(profiles.profiles.count) MEMBERS").font(.system(size: 8, weight: .semibold)).tracking(1.2).foregroundStyle(theme.palette.secondaryText)
+                        Text("\(profiles.profiles.count) MEMBERS").font(.system(size: 8, weight: .semibold)).tracking(1.2).foregroundStyle(theme.palette.secondaryText)
                     }
                     ForEach(profiles.profiles) { profile in
                         HStack(spacing: 12) {
