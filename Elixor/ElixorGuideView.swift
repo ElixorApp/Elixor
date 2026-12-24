@@ -112,7 +112,7 @@ struct ElixorGuideView: View {
 
     private func restoreConversationIfNeeded() {
         guard messages.count == 1, !savedTranscript.isEmpty else { return }
-        let restored = savedTranscript.split(separator: "\\n").compactMap { line -> (String, Bool)? in
+        let restored = savedTranscript.split(separator: "\n").compactMap { line -> (String, Bool)? in
             guard line.count > 2 else { return nil }
             let role = line.prefix(2)
             let text = String(line.dropFirst(2))
@@ -126,14 +126,14 @@ struct ElixorGuideView: View {
         let value = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         messages.append((value, true))
-        savedTranscript += "U:" + value.replacingOccurrences(of: "\\n", with: " ") + "\\n"
+        savedTranscript += "U:" + value.replacingOccurrences(of: "\n", with: " ") + "\n"
         messages.append(("", false))
         let responseIndex = messages.count - 1
         prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
-        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\\n\\(savedTranscript)", franchiseContext]
-            .filter { !$0.isEmpty }.joined(separator: "\\n\\n")
+        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\n\\(savedTranscript)", franchiseContext]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
         loading = true
         Task { @MainActor in
             defer { loading = false }
@@ -147,7 +147,7 @@ struct ElixorGuideView: View {
                 }
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (answer, false)
-                    savedTranscript += "G:" + answer.replacingOccurrences(of: "\\n", with: " ") + "\\n"
+                    savedTranscript += "G:" + answer.replacingOccurrences(of: "\n", with: " ") + "\n"
                 }
             } catch {
                 let fallback = matches.first.map {
@@ -155,7 +155,7 @@ struct ElixorGuideView: View {
                 } ?? "Gemma couldn't complete this response. Check the model status above and try again. Runtime: \(error.localizedDescription)"
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (fallback, false)
-                    savedTranscript += "G:" + fallback.replacingOccurrences(of: "\\n", with: " ") + "\\n"
+                    savedTranscript += "G:" + fallback.replacingOccurrences(of: "\n", with: " ") + "\n"
                 }
             }
         }
