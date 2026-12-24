@@ -26,7 +26,7 @@ struct ElixorThemePalette {
         preferredColorScheme: .dark
     )
 
-    /// Violet Cinema's semantic palette. It is registered for design and
+    /// Amethyst's semantic palette. It is registered for design and
     /// preview work, but remains unavailable for selection until every screen
     /// has been implemented and regression-tested.
     static let violetCinema = ElixorThemePalette(
@@ -59,7 +59,7 @@ struct ElixorThemeDefinition: Identifiable {
 
     static let violetCinema = ElixorThemeDefinition(
         id: ElixorThemeManager.violetCinemaThemeID,
-        name: "Violet Cinema",
+        name: "Amethyst",
         subtitle: "A completely new layout and visual identity",
         palette: .violetCinema,
         isSelectable: true
@@ -68,7 +68,7 @@ struct ElixorThemeDefinition: Identifiable {
     static let all: [ElixorThemeDefinition] = [.original, .violetCinema]
 }
 
-/// Central theme state. Original remains the first-launch default; Violet Cinema
+/// Central theme state. Original remains the first-launch default; Amethyst
 /// is selectable on the development branch for incremental visual testing.
 @MainActor
 final class ElixorThemeManager: ObservableObject {

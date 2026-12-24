@@ -159,7 +159,7 @@ struct ElixorFranchiseCentralView: View {
     @MainActor private func preloadFeaturedArtwork() async {
         guard TMDBService.shared.hasSavedAccessToken else { return }
         await withTaskGroup(of: (String, URL?).self) { group in
-            for franchise in ElixorFranchiseCatalog.featured.prefix(10) where artwork[franchise.id] == nil {
+            for franchise in ElixorFranchiseCatalog.featured where artwork[franchise.id] == nil {
                 group.addTask {
                     do {
                         let query = franchise.id == "marvel" ? "Marvel Studios" : (franchise.searchAliases.first ?? franchise.name)

@@ -24,6 +24,8 @@ struct ElixorPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var watchHistory = WatchHistoryStore.shared
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
     @State private var didApplyResumePosition = false
     @State private var pendingResumePosition: Double
     @State private var didLogStartupCompletion = false
@@ -86,7 +88,6 @@ struct ElixorPlayerView: View {
     @State private var introLookupTask: Task<Void, Never>?
     let nextEpisode: TMDBEpisode?
     let onPlayNextEpisode: ((TMDBEpisode) -> Void)?
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
 
     init(
         url: URL,
@@ -802,7 +803,7 @@ struct ElixorPlayerView: View {
                                     .padding(.vertical, 10)
                                     .background(
                                         controller.videoDisplayMode == mode
-                                            ? Color(red: 0.84, green: 0.70, blue: 0.43)
+                                            ? accent
                                             : Color.white.opacity(0.07),
                                         in: RoundedRectangle(cornerRadius: 9)
                                     )
@@ -1940,7 +1941,7 @@ private struct CinematicTimeline: View {
                 }
                 Circle().fill(Color(red: 0.96, green: 0.84, blue: 0.61))
                     .frame(width: isScrubbing ? 11 : 8, height: isScrubbing ? 11 : 8)
-                    .shadow(color: Color(red: 0.84, green: 0.70, blue: 0.43).opacity(0.55), radius: 5)
+                    .shadow(color: accent.opacity(0.55), radius: 5)
                     .offset(x: min(width - 4, max(0, width * progress - 4)))
             }
             .frame(maxHeight: .infinity)
@@ -1978,13 +1979,13 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         view.showsRouteButton = false
         DispatchQueue.main.async {
             guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else { return }
-            slider.minimumTrackTintColor = UIColor(red: 0.84, green: 0.70, blue: 0.43, alpha: 1)
+            slider.minimumTrackTintColor = UIColor(accent)
             slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.24)
-            slider.thumbTintColor = UIColor(red: 0.96, green: 0.84, blue: 0.61, alpha: 1)
+            slider.thumbTintColor = UIColor(accent)
             let thumbSize = CGSize(width: 14, height: 14)
             let renderer = UIGraphicsImageRenderer(size: thumbSize)
             let thumb = renderer.image { context in
-                UIColor(red: 0.96, green: 0.84, blue: 0.61, alpha: 1).setFill()
+                UIColor(accent).setFill()
                 context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: thumbSize))
             }
             view.setVolumeThumbImage(thumb, for: .normal)
@@ -2019,6 +2020,8 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 // MARK: - Elixor Now Playing
 
 private struct ElixorNowPlayingView: View {
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
     let title: String
     let backdropURL: URL?
     let statusText: String
@@ -2040,8 +2043,7 @@ private struct ElixorNowPlayingView: View {
     @State private var scanSweep = false
     @State private var countAnimationTask: Task<Void, Never>?
 
-    private let gold = Color(red: 0.84, green: 0.70, blue: 0.43)
-    private let ivory = Color(red: 0.96, green: 0.94, blue: 0.88)
+        private let ivory = Color(red: 0.96, green: 0.94, blue: 0.88)
 
     private var providerNames: [String] {
         Array(Set(streams.map { $0.providerName }.filter { !$0.isEmpty })).sorted()
@@ -2120,18 +2122,18 @@ private struct ElixorNowPlayingView: View {
                     endPoint: .trailing
                 )
                 RadialGradient(
-                    colors: [gold.opacity(0.09), .clear],
+                    colors: [accent.opacity(0.09), .clear],
                     center: .init(x: 0.76, y: 0.48),
                     startRadius: 12,
                     endRadius: geometry.size.width * 0.62
                 )
 
-                // Sparse, slow-moving gold motes add depth without competing with artwork.
+                // Sparse, slow-moving accent motes add depth without competing with artwork.
                 GeometryReader { particleGeometry in
                     ZStack {
                         ForEach(0..<7, id: \.self) { index in
                             Circle()
-                                .fill(gold.opacity([0.10, 0.07, 0.12, 0.08, 0.09, 0.06, 0.11][index]))
+                                .fill(accent.opacity([0.10, 0.07, 0.12, 0.08, 0.09, 0.06, 0.11][index]))
                                 .frame(width: CGFloat([2.0, 2.5, 1.8, 2.2, 1.7, 2.4, 1.9][index]))
                                 .position(
                                     x: particleGeometry.size.width * [0.12, 0.28, 0.48, 0.63, 0.76, 0.88, 0.94][index],
@@ -2171,7 +2173,7 @@ private struct ElixorNowPlayingView: View {
                             .padding(.horizontal, 18)
                             .frame(height: 40)
                             .background(.black.opacity(0.36), in: Capsule())
-                            .overlay(Capsule().stroke(gold.opacity(0.68), lineWidth: 1))
+                            .overlay(Capsule().stroke(accent.opacity(0.68), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Skip opening screen")
@@ -2184,11 +2186,11 @@ private struct ElixorNowPlayingView: View {
                         // Title block.
                         VStack(alignment: .leading, spacing: 15) {
                             HStack(spacing: 9) {
-                                Capsule().fill(gold).frame(width: 23, height: 2)
+                                Capsule().fill(accent).frame(width: 23, height: 2)
                                 Text("NOW PLAYING")
                                     .font(.system(size: 10, weight: .bold))
                                     .tracking(3.1)
-                                    .foregroundStyle(gold)
+                                    .foregroundStyle(accent)
                             }
 
                             Text(title)
@@ -2213,58 +2215,58 @@ private struct ElixorNowPlayingView: View {
                                         VStack(spacing: 8) {
                                             ZStack {
                                                 Circle()
-                                                    .fill(index == activeStage ? gold.opacity(0.18) : .black.opacity(0.32))
+                                                    .fill(index == activeStage ? accent.opacity(0.18) : .black.opacity(0.32))
                                                 if index == activeStage && !reduceMotion {
                                                     Circle()
-                                                        .stroke(gold.opacity(0.42), lineWidth: 1)
+                                                        .stroke(accent.opacity(0.42), lineWidth: 1)
                                                         .scaleEffect(discoveryPulse ? 1.55 : 0.92)
                                                         .opacity(discoveryPulse ? 0 : 0.72)
                                                 }
                                                 Circle()
                                                     .stroke(
-                                                        index <= activeStage ? gold.opacity(index == activeStage ? 1 : 0.78) : .white.opacity(0.22),
+                                                        index <= activeStage ? accent.opacity(index == activeStage ? 1 : 0.78) : .white.opacity(0.22),
                                                         lineWidth: index == activeStage ? 1.8 : 1
                                                     )
                                                 if index < activeStage {
                                                     Image(systemName: "checkmark")
                                                         .font(.system(size: 12, weight: .bold))
-                                                        .foregroundStyle(gold)
+                                                        .foregroundStyle(accent)
                                                 } else {
                                                     Image(systemName: stage.1)
                                                         .font(.system(size: 13, weight: .semibold))
-                                                        .foregroundStyle(index == activeStage ? gold : ivory.opacity(0.48))
+                                                        .foregroundStyle(index == activeStage ? accent : ivory.opacity(0.48))
                                                 }
                                             }
                                             .frame(width: 39, height: 39)
                                             .scaleEffect(index == activeStage && stageTravel && !reduceMotion ? 1.045 : 1)
-                                            .shadow(color: index == activeStage ? gold.opacity(0.22) : .clear, radius: 14)
+                                            .shadow(color: index == activeStage ? accent.opacity(0.22) : .clear, radius: 14)
                                             .animation(.easeInOut(duration: 0.55), value: activeStage)
                                             .animation(.easeInOut(duration: 1.25), value: stageTravel)
 
                                             Text(stage.0)
                                                 .font(.system(size: 8, weight: .bold))
                                                 .tracking(1.25)
-                                                .foregroundStyle(index == activeStage ? gold : ivory.opacity(0.48))
+                                                .foregroundStyle(index == activeStage ? accent : ivory.opacity(0.48))
                                         }
                                         .frame(maxWidth: .infinity)
 
                                         if index < stages.count - 1 {
                                             ZStack(alignment: .leading) {
                                                 Capsule()
-                                                    .fill(index < activeStage ? gold.opacity(0.62) : .white.opacity(0.18))
+                                                    .fill(index < activeStage ? accent.opacity(0.62) : .white.opacity(0.18))
                                                     .frame(height: 1)
                                                 if index == activeStage && !reduceMotion {
                                                     Capsule()
                                                         .fill(
                                                             LinearGradient(
-                                                                colors: [.clear, ivory, gold, .clear],
+                                                                colors: [.clear, ivory, accent, .clear],
                                                                 startPoint: .leading,
                                                                 endPoint: .trailing
                                                             )
                                                         )
                                                         .frame(width: 15, height: 2)
                                                         .offset(x: scanSweep ? 25 : -15)
-                                                        .shadow(color: gold.opacity(0.8), radius: 4)
+                                                        .shadow(color: accent.opacity(0.8), radius: 4)
                                                 }
                                             }
                                             .frame(height: 2)
@@ -2284,13 +2286,13 @@ private struct ElixorNowPlayingView: View {
                                         RoundedRectangle(cornerRadius: 13)
                                             .fill(
                                                 LinearGradient(
-                                                    colors: [gold.opacity(0.22), gold.opacity(0.045)],
+                                                    colors: [accent.opacity(0.22), accent.opacity(0.045)],
                                                     startPoint: .topLeading,
                                                     endPoint: .bottomTrailing
                                                 )
                                             )
                                         RoundedRectangle(cornerRadius: 13)
-                                            .stroke(gold.opacity(0.28), lineWidth: 1)
+                                            .stroke(accent.opacity(0.28), lineWidth: 1)
                                         if isConnecting {
                                             // Elixor Signal Core: a small connected network, not a generic spinner.
                                             Path { path in
@@ -2303,28 +2305,28 @@ private struct ElixorNowPlayingView: View {
                                                 path.move(to: CGPoint(x: 22, y: 22))
                                                 path.addLine(to: CGPoint(x: 34, y: 33))
                                             }
-                                            .stroke(gold.opacity(0.72), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+                                            .stroke(accent.opacity(0.72), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
                                             .frame(width: 44, height: 44)
 
                                             Circle()
-                                                .fill(gold.opacity(0.12))
+                                                .fill(accent.opacity(0.12))
                                                 .frame(width: 29, height: 29)
-                                                .overlay(Circle().stroke(gold.opacity(0.30), lineWidth: 1))
+                                                .overlay(Circle().stroke(accent.opacity(0.30), lineWidth: 1))
                                                 .scaleEffect(signalWave && !reduceMotion ? 1.12 : 0.92)
 
                                             Circle()
                                                 .fill(
-                                                    RadialGradient(colors: [ivory, gold, gold.opacity(0.72)], center: .center, startRadius: 0, endRadius: 6)
+                                                    RadialGradient(colors: [ivory, accent, accent.opacity(0.72)], center: .center, startRadius: 0, endRadius: 6)
                                                 )
                                                 .frame(width: 8, height: 8)
-                                                .shadow(color: gold.opacity(0.95), radius: signalWave ? 11 : 5)
+                                                .shadow(color: accent.opacity(0.95), radius: signalWave ? 11 : 5)
 
                                             ForEach(0..<4, id: \.self) { node in
                                                 Circle()
-                                                    .fill(gold)
+                                                    .fill(accent)
                                                     .frame(width: 5, height: 5)
                                                     .overlay(Circle().stroke(ivory.opacity(0.75), lineWidth: 0.7))
-                                                    .shadow(color: gold.opacity(0.8), radius: 4)
+                                                    .shadow(color: accent.opacity(0.8), radius: 4)
                                                     .offset(
                                                         x: node.isMultiple(of: 2) ? -12 : 12,
                                                         y: node < 2 ? -11 : 11
@@ -2339,7 +2341,7 @@ private struct ElixorNowPlayingView: View {
                                                     .offset(x: signalWave ? 8 : -8, y: signalWave ? -7 : 7)
                                                     .opacity(0.95)
                                                 Circle()
-                                                    .fill(gold)
+                                                    .fill(accent)
                                                     .frame(width: 2.5, height: 2.5)
                                                     .offset(x: signalWave ? -8 : 8, y: signalWave ? 7 : -7)
                                                     .opacity(0.85)
@@ -2351,7 +2353,7 @@ private struct ElixorNowPlayingView: View {
                                                     ForEach(0..<3, id: \.self) { ring in
                                                         let cycle = (time / (ring == 0 ? 1.75 : (ring == 1 ? 2.25 : 2.8)) + Double(ring) / 3.0).truncatingRemainder(dividingBy: 1.0)
                                                         Circle()
-                                                            .stroke(ring == 1 ? ivory.opacity(0.36) : gold.opacity(ring == 0 ? 0.62 : 0.34), style: StrokeStyle(lineWidth: ring == 2 ? 0.8 : 1.15, dash: ring == 2 ? [2, 3] : []))
+                                                            .stroke(ring == 1 ? ivory.opacity(0.36) : accent.opacity(ring == 0 ? 0.62 : 0.34), style: StrokeStyle(lineWidth: ring == 2 ? 0.8 : 1.15, dash: ring == 2 ? [2, 3] : []))
                                                             .scaleEffect(0.72 + cycle * 1.48)
                                                             .opacity(0.92 * (1.0 - cycle))
                                                     }
@@ -2364,14 +2366,14 @@ private struct ElixorNowPlayingView: View {
                                                 let time = timeline.date.timeIntervalSinceReferenceDate
                                                 Image(systemName: "magnifyingglass")
                                                     .font(.system(size: 17, weight: .semibold))
-                                                    .foregroundStyle(gold)
+                                                    .foregroundStyle(accent)
                                                     .scaleEffect(reduceMotion ? 1.0 : 1.0 + (sin(time * 2.4) + 1.0) * 0.055)
-                                                    .shadow(color: gold.opacity(0.92), radius: reduceMotion ? 6 : 9 + (sin(time * 2.4) + 1.0) * 4)
+                                                    .shadow(color: accent.opacity(0.92), radius: reduceMotion ? 6 : 9 + (sin(time * 2.4) + 1.0) * 4)
                                             }
                                                 .font(.system(size: 17, weight: .semibold))
-                                                .foregroundStyle(gold)
+                                                .foregroundStyle(accent)
                                                 .scaleEffect(discoveryPulse && !reduceMotion ? 1.12 : 1.0)
-                                                .shadow(color: gold.opacity(discoveryPulse ? 0.95 : 0.48), radius: discoveryPulse ? 13 : 6)
+                                                .shadow(color: accent.opacity(discoveryPulse ? 0.95 : 0.48), radius: discoveryPulse ? 13 : 6)
                                         }
 
                                         if !reduceMotion {
@@ -2379,12 +2381,12 @@ private struct ElixorNowPlayingView: View {
                                                 let angle = timeline.date.timeIntervalSinceReferenceDate * 1.15
                                                 ZStack {
                                                     Circle()
-                                                        .stroke(gold.opacity(0.42), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                                                        .stroke(accent.opacity(0.42), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
                                                         .frame(width: 35, height: 35)
                                                     Circle()
                                                         .fill(ivory)
                                                         .frame(width: 4, height: 4)
-                                                        .shadow(color: gold, radius: 4)
+                                                        .shadow(color: accent, radius: 4)
                                                         .offset(y: -17.5)
                                                 }
                                                 .rotationEffect(.radians(angle))
@@ -2392,13 +2394,13 @@ private struct ElixorNowPlayingView: View {
                                         }
                                     }
                                     .frame(width: 44, height: 44)
-                                    .shadow(color: gold.opacity(discoveryPulse ? 0.34 : 0.16), radius: discoveryPulse ? 18 : 9)
+                                    .shadow(color: accent.opacity(discoveryPulse ? 0.34 : 0.16), radius: discoveryPulse ? 18 : 9)
 
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(isConnecting ? "ESTABLISHING CONNECTION" : (streams.isEmpty ? "DISCOVERING SOURCES" : "SOURCES READY"))
                                             .font(.system(size: 9, weight: .bold))
                                             .tracking(1.35)
-                                            .foregroundStyle(gold)
+                                            .foregroundStyle(accent)
                                         Text(statusText)
                                             .font(.system(size: 11, weight: .medium))
                                             .foregroundStyle(ivory.opacity(0.70))
@@ -2414,7 +2416,7 @@ private struct ElixorNowPlayingView: View {
                                             .foregroundStyle(ivory.opacity(0.48))
                                         Text(displayedStreamCount == 0 ? "—" : "\(displayedStreamCount)")
                                             .font(.system(size: 29, weight: .medium, design: .serif))
-                                            .foregroundStyle(gold)
+                                            .foregroundStyle(accent)
                                             .contentTransition(.numericText())
                                     }
                                 }
@@ -2424,7 +2426,7 @@ private struct ElixorNowPlayingView: View {
                                 HStack(spacing: 7) {
                                     Image(systemName: "server.rack")
                                         .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(gold.opacity(0.9))
+                                        .foregroundStyle(accent.opacity(0.9))
                                     Text(providerCount > 0 ? "\(providerCount) providers returned results" : "Contacting enabled providers")
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(ivory.opacity(0.66))
@@ -2435,9 +2437,9 @@ private struct ElixorNowPlayingView: View {
                                             ForEach(0..<5, id: \.self) { index in
                                                 let wave = reduceMotion ? 0.35 : (sin(time * 5.2 - Double(index) * 0.78) + 1.0) / 2.0
                                                 Capsule()
-                                                    .fill(gold.opacity(0.24 + wave * 0.76))
+                                                    .fill(accent.opacity(0.24 + wave * 0.76))
                                                     .frame(width: 2.5, height: 4 + wave * 11)
-                                                    .shadow(color: gold.opacity(wave * 0.62), radius: 1 + wave * 4)
+                                                    .shadow(color: accent.opacity(wave * 0.62), radius: 1 + wave * 4)
                                             }
                                         }
                                         .frame(height: 15)
@@ -2446,7 +2448,7 @@ private struct ElixorNowPlayingView: View {
                                     Text(isConnecting ? "CONNECTING" : (streams.isEmpty ? "SEARCHING" : "AVAILABLE"))
                                         .font(.system(size: 8, weight: .bold))
                                         .tracking(1.0)
-                                        .foregroundStyle(isConnecting ? gold : ivory.opacity(0.48))
+                                        .foregroundStyle(isConnecting ? accent : ivory.opacity(0.48))
                                 }
 
                                 if !providerNames.isEmpty {
@@ -2458,13 +2460,13 @@ private struct ElixorNowPlayingView: View {
                                                 .foregroundStyle(ivory.opacity(0.78))
                                                 .padding(.horizontal, 8)
                                                 .padding(.vertical, 5)
-                                                .background(gold.opacity(0.10), in: Capsule())
-                                                .overlay(Capsule().stroke(gold.opacity(0.20), lineWidth: 1))
+                                                .background(accent.opacity(0.10), in: Capsule())
+                                                .overlay(Capsule().stroke(accent.opacity(0.20), lineWidth: 1))
                                         }
                                         if providerNames.count > 4 {
                                             Text("+\(providerNames.count - 4)")
                                                 .font(.system(size: 7, weight: .bold))
-                                                .foregroundStyle(gold)
+                                                .foregroundStyle(accent)
                                         }
                                         Spacer(minLength: 0)
                                     }
@@ -2486,7 +2488,7 @@ private struct ElixorNowPlayingView: View {
                                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                                             .stroke(
                                                 LinearGradient(
-                                                    colors: [gold.opacity(0.48), .white.opacity(0.13), gold.opacity(0.16)],
+                                                    colors: [accent.opacity(0.48), .white.opacity(0.13), accent.opacity(0.16)],
                                                     startPoint: .topLeading,
                                                     endPoint: .bottomTrailing
                                                 ),
@@ -2497,7 +2499,7 @@ private struct ElixorNowPlayingView: View {
                                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                                             .fill(
                                                 RadialGradient(
-                                                    colors: [gold.opacity(0.055), .clear],
+                                                    colors: [accent.opacity(0.055), .clear],
                                                     center: .topLeading,
                                                     startRadius: 4,
                                                     endRadius: 230
@@ -2641,7 +2643,7 @@ struct ElixorPlaybackLaunchView: View {
             } else if url == nil {
                 VStack(spacing: 12) {
                     ProgressView()
-                        .tint(Color(red: 0.84, green: 0.70, blue: 0.43))
+                        .tint(accent)
                     Text("PREPARING YOUR STREAM")
                         .font(.system(size: 9, weight: .semibold))
                         .tracking(2.2)

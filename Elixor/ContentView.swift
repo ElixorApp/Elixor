@@ -253,7 +253,7 @@ struct ContentView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                         .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)))
                     Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
-                    Text("VIOLET CINEMA").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
+                    Text("AMETHYST").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
                 }
                 Spacer()
                 Button {
@@ -319,44 +319,48 @@ struct ContentView: View {
 
     private var violetProfileHub: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 27) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("THE PEOPLE BEHIND THE PLAY")
-                        .font(.system(size: 8, weight: .bold)).tracking(2.5).foregroundStyle(accent)
-                    Text("Your profiles")
-                        .font(.system(size: 34, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
-                    Text("One cinema. Different tastes.")
-                        .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("YOUR CINEMA").font(.system(size: 8, weight: .bold)).tracking(2.4).foregroundStyle(accent)
+                        Text("Profiles").font(.system(size: 35, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
+                        Text("A space for everyone watching.").font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
+                    }
+                    Spacer()
+                    Button { showingProfileChooser = true } label: {
+                        Image(systemName: "person.badge.plus").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(accent).frame(width: 42, height: 42)
+                            .background(theme.palette.surface, in: Circle()).overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
+                    }.buttonStyle(.plain).accessibilityLabel("Add or manage profiles")
                 }
                 HStack(spacing: 15) {
                     PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
-                        profileAvatar(for: profiles.activeProfile, size: 76)
-                            .overlay(Circle().stroke(accent.opacity(0.8), lineWidth: 1).padding(-5))
+                        profileAvatar(for: profiles.activeProfile, size: 70)
+                            .overlay(Circle().stroke(accent.opacity(0.8), lineWidth: 1.2).padding(-4))
                             .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.black).frame(width: 22, height: 22)
-                                    .background(accent, in: Circle())
+                                Image(systemName: "pencil").font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(theme.palette.background).frame(width: 23, height: 23).background(accent, in: Circle())
                             }
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("NOW WATCHING AS").font(.system(size: 8, weight: .bold)).tracking(1.8).foregroundStyle(accent)
+                        Text("CURRENT PROFILE").font(.system(size: 8, weight: .bold)).tracking(1.8).foregroundStyle(accent)
                         Text(profiles.activeProfile.name).font(.system(size: 23, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
-                        Text("Active profile").font(.system(size: 10)).foregroundStyle(theme.palette.secondaryText)
+                        Text("Your watch history and saved titles").font(.system(size: 10)).foregroundStyle(theme.palette.secondaryText)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
-                HStack(spacing: 0) {
-                    profileStat(value: "\(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
-                    Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
-                    profileStat(value: "\(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play")
-                    Rectangle().fill(theme.palette.separator).frame(width: 1, height: 38)
-                    profileStat(value: "\(myListStore.titles.count)", label: "SAVED", icon: "bookmark")
+                .padding(17).background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 19))
+                .overlay(RoundedRectangle(cornerRadius: 19).stroke(theme.palette.separator, lineWidth: 1))
+                HStack(spacing: 8) {
+                    profileStat(value: "\(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film").background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 15))
+                    profileStat(value: "\(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play").background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 15))
+                    profileStat(value: "\(myListStore.titles.count)", label: "SAVED", icon: "bookmark").background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 15))
                 }
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("PROFILES").font(.system(size: 9, weight: .bold)).tracking(2.1).foregroundStyle(accent)
+                        Text("HOUSEHOLD").font(.system(size: 9, weight: .bold)).tracking(2.1).foregroundStyle(accent)
                         Spacer()
-                        Text("\(profiles.profiles.count) MEMBERS").font(.system(size: 8, weight: .semibold)).tracking(1.2).foregroundStyle(theme.palette.secondaryText)
+                        Text("\(profiles.profiles.count) PROFILES").font(.system(size: 8, weight: .semibold)).tracking(1.2).foregroundStyle(theme.palette.secondaryText)
                     }
                     ForEach(profiles.profiles) { profile in
                         HStack(spacing: 12) {
@@ -365,14 +369,15 @@ struct ContentView: View {
                                 selectedTab = "Home"
                             } label: {
                                 HStack(spacing: 12) {
-                                    profileAvatar(for: profile, size: 48)
+                                    profileAvatar(for: profile, size: 46)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(profile.name).font(.system(size: 15, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
-                                        Text(profile.id == profiles.activeProfileID ? "CURRENT PROFILE" : "PROFILE")
-                                            .font(.system(size: 7, weight: .bold)).tracking(1.4)
+                                        Text(profile.id == profiles.activeProfileID ? "WATCHING NOW" : "SWITCH PROFILE")
+                                            .font(.system(size: 7, weight: .bold)).tracking(1.3)
                                             .foregroundStyle(profile.id == profiles.activeProfileID ? accent : theme.palette.secondaryText)
                                     }
-                                    Spacer()
+                                    Spacer(minLength: 0)
+                                    if profile.id == profiles.activeProfileID { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain)
                             Menu {
@@ -387,28 +392,26 @@ struct ContentView: View {
                                 } label: { Label("Delete profile", systemImage: "trash") }
                                     .disabled(profiles.profiles.count <= 1)
                             } label: {
-                                Image(systemName: "ellipsis").foregroundStyle(theme.palette.secondaryText).padding(10)
+                                Image(systemName: "ellipsis").foregroundStyle(theme.palette.secondaryText)
+                                    .frame(width: 34, height: 38).contentShape(Rectangle())
                             }
-                        }
-                        .padding(.vertical, 11)
-                        .overlay(alignment: .bottom) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
+                        }.padding(12).background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
                 Button { showingProfileChooser = true } label: {
-                    HStack {
-                        Image(systemName: "person.badge.plus")
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle.badge.plus")
                         Text("Manage profiles")
                         Spacer()
                         Image(systemName: "arrow.up.right")
                     }
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.palette.primaryText)
-                    .padding(.vertical, 16)
+                    .padding(.vertical, 15)
                     .overlay(alignment: .top) { Rectangle().fill(accent.opacity(0.65)).frame(height: 1) }
                 }.buttonStyle(.plain)
             }
-            .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 40)
-        }
-        .background(background)
+            .padding(.horizontal, 20).padding(.top, 25).padding(.bottom, 40)
+        }.background(background)
     }
 
     private var originalProfileHub: some View {

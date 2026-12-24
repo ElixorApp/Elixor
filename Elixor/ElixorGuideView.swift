@@ -3,6 +3,7 @@ import SwiftUI
 /// Elixor Guide always has a useful offline intelligence path. Gemma is an
 /// optional local runtime; no cloud inference or paid API is used.
 struct ElixorGuideView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var theme = ElixorThemeManager.shared
     @ObservedObject private var history = WatchHistoryStore.shared
     @State private var prompt = ""
@@ -16,23 +17,36 @@ struct ElixorGuideView: View {
     @State private var routeError: String?
     @State private var isGenerating = false
     @State private var isLoadingRecommendations = false
+    @State private var showClearConfirmation = false
     @ObservedObject private var model = ElixorGemmaModelManager.shared
 
     private var palette: ElixorThemePalette { theme.palette }
 
+    private var guideHeader: some View {
+        HStack(spacing: 12) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.primaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel("Back")
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ELIXOR GUIDE").font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(palette.accent)
+                Text("Your cinema companion").font(.system(size: 11)).foregroundStyle(palette.secondaryText)
+            }
+            Spacer()
+            Button { showClearConfirmation = true } label: {
+                Image(systemName: "trash").font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(palette.secondaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
+            }.buttonStyle(.plain).disabled(isGenerating || messages.count <= 1).accessibilityLabel("Clear chat")
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10).background(palette.background)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            guideHeader
             ScrollViewReader { scrollProxy in
                 ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("YOUR PERSONAL CINEMA COMPANION")
-                            .font(.system(size: 8, weight: .bold)).tracking(2.1).foregroundStyle(palette.accent)
-                        Text("Elixor Guide").font(.system(size: 32, weight: .semibold, design: .serif))
-                            .foregroundStyle(palette.primaryText)
-                        Text("Private by design. No subscriptions. No cloud AI.")
-                            .font(.system(size: 11)).foregroundStyle(palette.secondaryText)
-                    }
                     HStack(spacing: 10) {
                         Image(systemName: "cpu").foregroundStyle(palette.accent)
                         VStack(alignment: .leading, spacing: 3) {
@@ -115,6 +129,12 @@ struct ElixorGuideView: View {
             restoreConversationIfNeeded()
             await loadRecommendations()
         }
+        .confirmationDialog("Clear this conversation?", isPresented: $showClearConfirmation, titleVisibility: .visible) {
+            Button("Clear chat", role: .destructive) { clearConversation() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("This clears the saved Guide conversation on this device.")
+        }
     }
 
     private func parseTitleCommand(_ raw: String) -> (query: String, play: Bool)? {
@@ -142,14 +162,14 @@ struct ElixorGuideView: View {
             guard role == "U:" || role == "G:" else { return nil }
             return (text, role == "U:")
         }
-        if !restored.isEmpty { messages.append(contentsOf: restored) }
+        if !restored.isEmpty { messages.append(contentsOf: restored.suffix(30)) }
     }
 
     private func send() {
         let value = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         messages.append((value, true))
-        savedTranscript += "U:" + value.replacingOccurrences(of: "\n", with: " ") + "\n"
+        appendTranscript("U:", value)
 
         if let request = parseTitleCommand(value) {
             messages.append(("Searching Elixor for \(request.query)…", false))
@@ -173,20 +193,20 @@ struct ElixorGuideView: View {
                     guard let match = ranked.first else {
                         let answer = "I couldn't find “\(request.query)” in Elixor's catalog. Try another title or spelling."
                         messages[responseIndex] = (answer, false)
-                        savedTranscript += "G:" + answer + "\n"
+                        appendTranscript("G:", answer)
                         return
                     }
                     let answer = request.play
                         ? "Found \(match.displayTitle). Opening it and starting Elixor playback now."
                         : "Found \(match.displayTitle) in Elixor. Opening its details."
                     messages[responseIndex] = (answer, false)
-                    savedTranscript += "G:" + answer + "\n"
+                    appendTranscript("G:", answer)
                     routeShouldPlay = request.play
                     routedTitle = match
                 } catch {
                     let answer = "I couldn't search Elixor's catalog right now: \(error.localizedDescription)"
                     messages[responseIndex] = (answer, false)
-                    savedTranscript += "G:" + answer + "\n"
+                    appendTranscript("G:", answer)
                 }
             }
             return
@@ -197,7 +217,9 @@ struct ElixorGuideView: View {
         prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
-        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\n\(savedTranscript)", franchiseContext]
+        // Gemma's on-device context window is small. Keep only recent turns.
+        let recentTranscript = String(savedTranscript.suffix(1_400))
+        let context = [recentTranscript.isEmpty ? "" : "Recent conversation:\n\(recentTranscript)", franchiseContext]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         isGenerating = true
         Task { @MainActor in
@@ -212,7 +234,7 @@ struct ElixorGuideView: View {
                 }
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (answer, false)
-                    savedTranscript += "G:" + answer.replacingOccurrences(of: "\n", with: " ") + "\n"
+                    appendTranscript("G:", answer)
                 }
             } catch {
                 let fallback = matches.first.map {
@@ -220,10 +242,23 @@ struct ElixorGuideView: View {
                 } ?? "Gemma couldn't complete this response. Check the model status above and try again. Runtime: \(error.localizedDescription)"
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (fallback, false)
-                    savedTranscript += "G:" + fallback.replacingOccurrences(of: "\n", with: " ") + "\n"
+                    appendTranscript("G:", fallback)
                 }
             }
         }
+    }
+
+    private func appendTranscript(_ role: String, _ text: String) {
+        let line = role + text.replacingOccurrences(of: "\n", with: " ") + "\n"
+        savedTranscript = String((savedTranscript + line).suffix(12_000))
+    }
+
+    private func clearConversation() {
+        savedTranscript = ""
+        prompt = ""
+        messages = [
+            ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+        ]
     }
 
     @MainActor private func loadRecommendations() async {

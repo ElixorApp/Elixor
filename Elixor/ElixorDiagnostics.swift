@@ -350,13 +350,14 @@ private extension Data {
 }
 
 struct SupportAndDiagnosticsView: View {
+    @ObservedObject private var theme = ElixorThemeManager.shared
     @StateObject private var diagnostics = ElixorDiagnostics.shared
     @State private var exportURL: URL?
     @State private var showExportError = false
     @State private var copiedReport = false
     @State private var showClearConfirmation = false
 
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    private var accent: Color { theme.palette.accent }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -390,7 +391,7 @@ struct SupportAndDiagnosticsView: View {
                     .padding(15)
                     .background(
                         LinearGradient(
-                            colors: [accent, Color(red: 0.72, green: 0.55, blue: 0.29)],
+                            colors: [accent, theme.palette.secondaryAccent],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -544,7 +545,7 @@ struct SupportAndDiagnosticsView: View {
         .padding(17)
         .background(
             LinearGradient(
-                colors: [Color(red: 0.16, green: 0.13, blue: 0.085), Color.white.opacity(0.025)],
+                colors: [theme.palette.surface, theme.palette.elevatedSurface],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
