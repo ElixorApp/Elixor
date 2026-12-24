@@ -6,6 +6,7 @@ struct ElixorGuideView: View {
     @ObservedObject private var theme = ElixorThemeManager.shared
     @ObservedObject private var history = WatchHistoryStore.shared
     @State private var prompt = ""
+    @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
     @State private var messages: [(String, Bool)] = [
         ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
     ]
@@ -17,7 +18,8 @@ struct ElixorGuideView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(showsIndicators: false) {
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("YOUR PERSONAL CINEMA COMPANION")
@@ -60,6 +62,7 @@ struct ElixorGuideView: View {
                             if !message.1 { Spacer(minLength: 35) }
                         }
                     }
+                    Color.clear.frame(height: 1).id("guide-conversation-bottom")
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("PICK UP WHERE YOU LEFT OFF").font(.system(size: 8, weight: .bold)).tracking(1.5)
@@ -82,6 +85,12 @@ struct ElixorGuideView: View {
                         }
                     }
                 }.padding(18)
+                }
+                .onChange(of: messages.last?.0) { _ in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        scrollProxy.scrollTo("guide-conversation-bottom", anchor: .bottom)
+                    }
+                }
             }
             HStack(spacing: 9) {
                 TextField("Ask Guide…", text: $prompt, axis: .vertical)
@@ -95,18 +104,36 @@ struct ElixorGuideView: View {
             }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(palette.background)
         }.background(palette.background)
-        .task { await loadRecommendations() }
+        .task {
+            restoreConversationIfNeeded()
+            await loadRecommendations()
+        }
+    }
+
+    private func restoreConversationIfNeeded() {
+        guard messages.count == 1, !savedTranscript.isEmpty else { return }
+        let restored = savedTranscript.split(separator: "\\n").compactMap { line -> (String, Bool)? in
+            guard line.count > 2 else { return nil }
+            let role = line.prefix(2)
+            let text = String(line.dropFirst(2))
+            guard role == "U:" || role == "G:" else { return nil }
+            return (text, role == "U:")
+        }
+        if !restored.isEmpty { messages.append(contentsOf: restored) }
     }
 
     private func send() {
         let value = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         messages.append((value, true))
+        savedTranscript += "U:" + value.replacingOccurrences(of: "\\n", with: " ") + "\\n"
         messages.append(("", false))
         let responseIndex = messages.count - 1
         prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
-        let context = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
+        let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
+        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\\n\\(savedTranscript)", franchiseContext]
+            .filter { !$0.isEmpty }.joined(separator: "\\n\\n")
         loading = true
         Task { @MainActor in
             defer { loading = false }
@@ -120,6 +147,7 @@ struct ElixorGuideView: View {
                 }
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (answer, false)
+                    savedTranscript += "G:" + answer.replacingOccurrences(of: "\\n", with: " ") + "\\n"
                 }
             } catch {
                 let fallback = matches.first.map {
@@ -127,6 +155,7 @@ struct ElixorGuideView: View {
                 } ?? "Gemma couldn't complete this response. Check the model status above and try again. Runtime: \(error.localizedDescription)"
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (fallback, false)
+                    savedTranscript += "G:" + fallback.replacingOccurrences(of: "\\n", with: " ") + "\\n"
                 }
             }
         }
