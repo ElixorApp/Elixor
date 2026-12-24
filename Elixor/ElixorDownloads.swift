@@ -343,12 +343,13 @@ struct ElixorDownloadsView: View {
     @ObservedObject private var manager = ElixorDownloadManager.shared
     @State private var selectedDownload: ElixorDownloadItem?
     @State private var showingClearConfirmation = false
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.027, green: 0.035, blue: 0.058).ignoresSafeArea()
+                theme.palette.background.ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
                         HStack(alignment: .lastTextBaseline) {
