@@ -65,6 +65,7 @@ struct ElixorFranchiseCentralView: View {
                 }
             }
         }
+        .task { await preloadFeaturedArtwork() }
     }
 
     private func franchiseDetail(_ franchise: ElixorFranchise) -> some View {
@@ -152,6 +153,30 @@ struct ElixorFranchiseCentralView: View {
         }.task(id: franchise.id) { await load(franchise) }
     }
 
+    /// Populate collection-card art before a universe is opened. Previously
+    /// artwork was fetched only by the detail screen, leaving every landing
+    /// card stuck on its symbol until the user tapped it.
+    @MainActor private func preloadFeaturedArtwork() async {
+        guard TMDBService.shared.hasSavedAccessToken else { return }
+        await withTaskGroup(of: (String, URL?).self) { group in
+            for franchise in ElixorFranchiseCatalog.featured where artwork[franchise.id] == nil {
+                group.addTask {
+                    do {
+                        let query = franchise.id == "marvel" ? "Marvel Studios" : (franchise.searchAliases.first ?? franchise.name)
+                        let matches = try await TMDBService.shared.searchTitles(query)
+                        let url = matches.first(where: { $0.backdropURL != nil })?.backdropURL
+                        return (franchise.id, url)
+                    } catch {
+                        return (franchise.id, nil)
+                    }
+                }
+            }
+            for await (id, url) in group {
+                if let url { artwork[id] = url }
+            }
+        }
+    }
+
     private func open(_ franchise: ElixorFranchise) { selectedSection = "Overview"; selected = franchise }
 
     @ViewBuilder private func franchiseArtworkPlaceholder(_ franchise: ElixorFranchise) -> some View {
@@ -166,9 +191,18 @@ struct ElixorFranchiseCentralView: View {
         loading = true; errorMessage = nil
         defer { loading = false }
         do {
-            var found: [TMDBTitle] = []
-            for alias in franchise.searchAliases {
-                found.append(contentsOf: try await TMDBService.shared.searchTitles(alias))
+            let found: [TMDBTitle]
+            if franchise.id == "marvel" {
+                // Search/multi("marvel") is far too broad: it mixes unrelated
+                // matches (and can surface adult titles). Use TMDB's Marvel
+                // Studios company relationship instead.
+                found = try await TMDBService.shared.fetchMarvelFranchiseTitles()
+            } else {
+                var matches: [TMDBTitle] = []
+                for alias in franchise.searchAliases {
+                    matches.append(contentsOf: try await TMDBService.shared.searchTitles(alias))
+                }
+                found = matches
             }
             var seen = Set<String>()
             titles = found.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
