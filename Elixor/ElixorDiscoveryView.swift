@@ -202,12 +202,20 @@ struct ElixorDiscoveryView: View {
                 await loadDiscovery()
                 await loadSeasonalCollections()
                 if isVioletCinema && initialFilter == "Anime" {
-                    if let page = try? await TMDBService.shared.fetchByGenrePage(
+                    async let animeShows = TMDBService.shared.fetchByGenrePage(
                         16,
                         mediaType: "tv",
-                        page: 1
-                    ) {
-                        genreResults = page.results
+                        page: 1,
+                        originalLanguage: "ja"
+                    )
+                    async let animeMovies = TMDBService.shared.fetchByGenrePage(
+                        16,
+                        mediaType: "movie",
+                        page: 1,
+                        originalLanguage: "ja"
+                    )
+                    if let (showsPage, moviesPage) = try? await (animeShows, animeMovies) {
+                        genreResults = uniqueDiscoveryTitles(showsPage.results + moviesPage.results)
                     }
                 }
             }
@@ -467,14 +475,14 @@ struct ElixorDiscoveryView: View {
                 : (topShows.first ?? showTrendingFeed.first))
         return VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 7) {
-                Text(isAnime ? "ANIMATION & JAPANESE SERIES" : (isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL"))
+                Text(isAnime ? "JAPANESE ANIMATION" : (isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL"))
                     .font(.system(size: 9, weight: .bold)).tracking(2.1)
                     .foregroundStyle(theme.palette.accent)
                 Text(isAnime ? "Anime" : (isMovies ? "Movies" : "TV Shows"))
                     .font(.system(size: 34, weight: .medium, design: .serif))
                     .foregroundStyle(theme.palette.primaryText)
                 Text(isAnime
-                    ? "Animated stories and series selected from the Elixor catalog."
+                    ? "Japanese animated films and series, selected from the Elixor catalog."
                     : (isMovies
                         ? "The films shaping the conversation, arriving next, and worth discovering."
                         : "The series everyone is watching, the stories still unfolding, and what to start next."))
@@ -547,12 +555,6 @@ struct ElixorDiscoveryView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                LinearGradient(
-                    colors: [accent.opacity(0.14), .clear, .clear],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
                 VStack(alignment: .leading, spacing: 11) {
                     HStack(spacing: 7) {
                         Circle().fill(accent).frame(width: 5, height: 5)
@@ -563,10 +565,6 @@ struct ElixorDiscoveryView: View {
                         Text(item.isTV ? "SERIES" : "FEATURED FILM")
                             .font(.system(size: 7, weight: .bold))
                             .tracking(1.4)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(.black.opacity(0.32), in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.24), lineWidth: 0.8))
                     }
                     .foregroundStyle(.white.opacity(0.92))
 
@@ -617,19 +615,11 @@ struct ElixorDiscoveryView: View {
                 .padding(19)
             }
             .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [accent.opacity(0.72), .white.opacity(0.18), accent.opacity(0.28)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(.white.opacity(0.16), lineWidth: 0.8)
             }
-            .shadow(color: .black.opacity(0.24), radius: 18, y: 9)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
