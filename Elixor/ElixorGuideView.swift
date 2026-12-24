@@ -11,7 +11,8 @@ struct ElixorGuideView: View {
         ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
-    @State private var loading = false
+    @State private var isGenerating = false
+    @State private var isLoadingRecommendations = false
     @ObservedObject private var model = ElixorGemmaModelManager.shared
 
     private var palette: ElixorThemePalette { theme.palette }
@@ -70,7 +71,7 @@ struct ElixorGuideView: View {
                             Button("Refresh") { Task { await loadRecommendations() } }
                                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
                         }.foregroundStyle(palette.secondaryText)
-                        if loading { ProgressView().tint(palette.accent) }
+                        if isLoadingRecommendations { ProgressView().tint(palette.accent) }
                         ForEach(recommendations) { title in
                             HStack(spacing: 10) {
                                 AsyncImage(url: title.posterURL) { $0.resizable().scaledToFill() }
@@ -100,7 +101,7 @@ struct ElixorGuideView: View {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white).frame(width: 40, height: 40)
                         .background(palette.accent, in: Circle())
-                }.disabled(loading || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.disabled(isGenerating || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(palette.background)
         }.background(palette.background)
@@ -132,11 +133,11 @@ struct ElixorGuideView: View {
         prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
-        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\n\\(savedTranscript)", franchiseContext]
+        let context = [savedTranscript.isEmpty ? "" : "Conversation so far (oldest first):\n\(savedTranscript)", franchiseContext]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
-        loading = true
+        isGenerating = true
         Task { @MainActor in
-            defer { loading = false }
+            defer { isGenerating = false }
             do {
                 let answer = try await model.generateResponse(
                     to: value,
@@ -163,7 +164,7 @@ struct ElixorGuideView: View {
 
     @MainActor private func loadRecommendations() async {
         guard TMDBService.shared.hasSavedAccessToken else { return }
-        loading = true; defer { loading = false }
+        isLoadingRecommendations = true; defer { isLoadingRecommendations = false }
         do {
             let trending = try await TMDBService.shared.fetchTrending()
             recommendations = ElixorIntelligence.rank(
