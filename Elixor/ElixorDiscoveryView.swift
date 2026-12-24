@@ -2854,6 +2854,7 @@ struct ElixorTitleDetailView: View {
     @State private var currentTitle: TMDBTitle
     private let resumePosition: Double
     private let resumeEpisode: ElixorWatchHistoryEntry?
+    private let autoPlayOnOpen: Bool
     @State private var selectedEpisodeResumePosition: Double = 0
     @ObservedObject private var myListStore = MyListStore.shared
     @ObservedObject private var watchHistory = WatchHistoryStore.shared
@@ -2896,10 +2897,11 @@ struct ElixorTitleDetailView: View {
     private let accent = Color(red: 0.91, green: 0.70, blue: 0.38)
     private let background = Color(red: 0.035, green: 0.04, blue: 0.055)
 
-    init(title: TMDBTitle, resumePosition: Double = 0, resumeEpisode: ElixorWatchHistoryEntry? = nil) {
+    init(title: TMDBTitle, resumePosition: Double = 0, resumeEpisode: ElixorWatchHistoryEntry? = nil, autoPlay: Bool = false) {
         _currentTitle = State(initialValue: title)
         self.resumePosition = resumePosition
         self.resumeEpisode = resumeEpisode
+        self.autoPlayOnOpen = autoPlay
         _selectedEpisodeResumePosition = State(initialValue: resumeEpisode?.position ?? 0)
     }
 
@@ -3009,7 +3011,10 @@ struct ElixorTitleDetailView: View {
                 streams: $availableStreams
             )
         }
-        .task(id: currentTitle.id) { await loadTitleInformation() }
+        .task(id: currentTitle.id) {
+            await loadTitleInformation()
+            if autoPlayOnOpen { await playCurrentTitle() }
+        }
         .preferredColorScheme(.dark)
     }
 
