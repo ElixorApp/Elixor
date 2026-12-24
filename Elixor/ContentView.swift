@@ -237,7 +237,7 @@ struct ContentView: View {
                     .background(surface, in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open Elixor Guide")
+            .accessibilityLabel("Open Elixor Assistant")
             Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
                 Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
             }.buttonStyle(.plain).accessibilityLabel("Settings")
