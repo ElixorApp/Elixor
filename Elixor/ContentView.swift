@@ -777,24 +777,6 @@ struct ContentView: View {
                                 .shadow(color: accent.opacity(0.20), radius: 8, x: 0, y: 2)
                                 .frame(width: 112, height: 52)
                                 .matchedGeometryEffect(id: "bottom-active-pill", in: navNamespace)
-                                .overlay {
-                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
-                                        GeometryReader { geometry in
-                                            let cycle = timeline.date.timeIntervalSinceReferenceDate
-                                                .truncatingRemainder(dividingBy: 3.1) / 3.1
-                                            let shimmerOffset = -1.8 + (cycle * 3.6)
-                                            LinearGradient(
-                                                colors: [.clear, Color.white.opacity(0.30), .clear],
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            )
-                                            .frame(width: geometry.size.width * 0.42)
-                                            .offset(x: shimmerOffset * geometry.size.width)
-                                            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
-                                            .mask(Capsule())
-                                        }
-                                    }
-                                }
                         }
                         VStack(spacing: 4) {
                             Image(systemName: icon)
