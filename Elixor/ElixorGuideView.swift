@@ -11,6 +11,9 @@ struct ElixorGuideView: View {
         ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
+    @State private var routedTitle: TMDBTitle?
+    @State private var routeShouldPlay = false
+    @State private var routeError: String?
     @State private var isGenerating = false
     @State private var isLoadingRecommendations = false
     @ObservedObject private var model = ElixorGemmaModelManager.shared
@@ -105,10 +108,29 @@ struct ElixorGuideView: View {
             }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(palette.background)
         }.background(palette.background)
+        .fullScreenCover(item: $routedTitle) { title in
+            ElixorTitleDetailView(title: title, autoPlay: routeShouldPlay)
+        }
         .task {
             restoreConversationIfNeeded()
             await loadRecommendations()
         }
+    }
+
+    private func parseTitleCommand(_ raw: String) -> (query: String, play: Bool)? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = cleaned.lowercased()
+        let playPrefixes = ["play ", "start ", "watch "]
+        let openPrefixes = ["take me to ", "open ", "show me ", "go to ", "find "]
+        for prefix in playPrefixes where normalized.hasPrefix(prefix) {
+            let query = String(cleaned.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return query.isEmpty ? nil : (query, true)
+        }
+        for prefix in openPrefixes where normalized.hasPrefix(prefix) {
+            let query = String(cleaned.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return query.isEmpty ? nil : (query, false)
+        }
+        return nil
     }
 
     private func restoreConversationIfNeeded() {
@@ -128,6 +150,48 @@ struct ElixorGuideView: View {
         guard !value.isEmpty else { return }
         messages.append((value, true))
         savedTranscript += "U:" + value.replacingOccurrences(of: "\n", with: " ") + "\n"
+
+        if let request = parseTitleCommand(value) {
+            messages.append(("Searching Elixor for \(request.query)…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    let results = try await TMDBService.shared.searchTitles(request.query)
+                    let normalized = request.query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let ranked = results.sorted { lhs, rhs in
+                        let left = lhs.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                        let right = rhs.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                        let leftExact = left == normalized
+                        let rightExact = right == normalized
+                        if leftExact != rightExact { return leftExact }
+                        return (lhs.popularity ?? 0) > (rhs.popularity ?? 0)
+                    }
+                    guard let match = ranked.first else {
+                        let answer = "I couldn't find “\(request.query)” in Elixor's catalog. Try another title or spelling."
+                        messages[responseIndex] = (answer, false)
+                        savedTranscript += "G:" + answer + "\n"
+                        return
+                    }
+                    let answer = request.play
+                        ? "Found \(match.displayTitle). Opening it and starting Elixor playback now."
+                        : "Found \(match.displayTitle) in Elixor. Opening its details."
+                    messages[responseIndex] = (answer, false)
+                    savedTranscript += "G:" + answer + "\n"
+                    routeShouldPlay = request.play
+                    routedTitle = match
+                } catch {
+                    let answer = "I couldn't search Elixor's catalog right now: \(error.localizedDescription)"
+                    messages[responseIndex] = (answer, false)
+                    savedTranscript += "G:" + answer + "\n"
+                }
+            }
+            return
+        }
+
         messages.append(("", false))
         let responseIndex = messages.count - 1
         prompt = ""
