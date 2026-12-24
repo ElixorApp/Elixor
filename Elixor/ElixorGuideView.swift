@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Elixor Guide always has a useful offline intelligence path. Gemma is an
+/// Elixor Assistant always has a useful offline intelligence path. Gemma is an
 /// optional local runtime; no cloud inference or paid API is used.
 struct ElixorGuideView: View {
     @Environment(\.dismiss) private var dismiss
@@ -9,7 +9,7 @@ struct ElixorGuideView: View {
     @State private var prompt = ""
     @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
     @State private var messages: [(String, Bool)] = [
-        ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+        ("I'm Elixor Assistant. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
     @State private var routedTitle: TMDBTitle?
@@ -29,7 +29,7 @@ struct ElixorGuideView: View {
                     .foregroundStyle(palette.primaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel("Back")
             VStack(alignment: .leading, spacing: 3) {
-                Text("ELIXOR GUIDE").font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(palette.accent)
+                Text("ASSISTANT").font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(palette.accent)
                 Text("Your cinema companion").font(.system(size: 11)).foregroundStyle(palette.secondaryText)
             }
             Spacer()
@@ -111,7 +111,7 @@ struct ElixorGuideView: View {
                 }
             }
             HStack(spacing: 9) {
-                TextField("Ask Guide…", text: $prompt, axis: .vertical)
+                TextField("Ask Assistant…", text: $prompt, axis: .vertical)
                     .font(.system(size: 12)).lineLimit(1...4).padding(11)
                     .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
                 Button { send() } label: {
@@ -133,7 +133,7 @@ struct ElixorGuideView: View {
             Button("Clear chat", role: .destructive) { clearConversation() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("This clears the saved Guide conversation on this device.")
+            Text("This clears the saved Assistant conversation on this device.")
         }
     }
 
@@ -257,7 +257,7 @@ struct ElixorGuideView: View {
         savedTranscript = ""
         prompt = ""
         messages = [
-            ("I'm Elixor Guide. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+            ("I'm Elixor Assistant. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
         ]
     }
 
