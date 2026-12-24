@@ -2587,6 +2587,8 @@ private struct ElixorNowPlayingView: View {
 
 // Presents the Now Playing opening immediately, then hands off to the MPV player.
 struct ElixorPlaybackLaunchView: View {
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
     let url: URL?
     let title: String
     let historyTitle: TMDBTitle?
