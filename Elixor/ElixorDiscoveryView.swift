@@ -330,18 +330,22 @@ struct ElixorDiscoveryView: View {
                         violetCinemaContinueWatching
                     }
                     if selectedHomeFilter == "Movies" {
+                        if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
                         if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
                         if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
                         if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "Now Playing") }
                         if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
                         if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
                     } else if selectedHomeFilter == "Shows" {
+                        if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
                         if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
                         if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Shows") }
                         if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
                         if !showOnAirItems.isEmpty { violetCinemaPosterShelf(showOnAirItems, title: "On The Air") }
                         if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
                     } else {
+                        if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
+                        if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
                         if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
                         if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
                         if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "Now Playing") }
@@ -408,7 +412,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .padding(17)
             }
-             .frame(height: 430)
+             .frame(height: 390)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(accent.opacity(0.48), lineWidth: 1))
         }
@@ -2555,6 +2559,11 @@ struct ElixorDiscoveryView: View {
         featuredPopularMovies = uniqueDiscoveryTitles(newMovies.filter { !$0.isTV })
         featuredCriticsMovies = uniqueDiscoveryTitles(newTopRatedMovies.filter { !$0.isTV })
         isLoading = false
+
+        // Dedicated Movies/Shows destinations should become interactive as soon
+        // as their first page is ready. Do not hold tab navigation hostage while
+        // the home feed downloads dozens of extra pages.
+        if initialFilter != nil { return }
 
         // Fetch three pages per feed. A failed page is isolated and cannot
         // erase successful results from another shelf.
