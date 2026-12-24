@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var isHomeTransitioning = false
     @Namespace private var navNamespace
     @State private var showingProfileChooser = false
+    @State private var showingGuideOverlay = false
     @State private var newProfileName = ""
     @State private var profileStatus = ""
     @State private var selectedProfileForAction: UUID?
@@ -101,6 +102,11 @@ struct ContentView: View {
         .tint(accent)
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
+        }
+        .sheet(isPresented: $showingGuideOverlay) {
+            ElixorGuideView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
@@ -218,6 +224,18 @@ struct ContentView: View {
             } label: {
                 HStack(spacing: 7) { profileAvatar(for: profiles.activeProfile, size: 30); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.65)) }.padding(.horizontal, 6).padding(.vertical, 5).background(surface).clipShape(Capsule())
             }.accessibilityLabel("Switch profile")
+            Button {
+                isVioletRailOpen = false
+                showingGuideOverlay = true
+            } label: {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(accent)
+                    .frame(width: 37, height: 37)
+                    .background(surface, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Elixor Guide")
             Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
                 Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
             }.buttonStyle(.plain).accessibilityLabel("Settings")
