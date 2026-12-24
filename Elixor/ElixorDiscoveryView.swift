@@ -190,8 +190,12 @@ struct ElixorDiscoveryView: View {
         .task {
             guard !searchMode else { return }
             watchHistory.syncProfile()
-            await loadDiscovery()
-            await loadSeasonalCollections()
+            if isVioletCinema && initialFilter == nil {
+                await loadVioletLanding()
+            } else {
+                await loadDiscovery()
+                await loadSeasonalCollections()
+            }
 
             // Rail destinations open their own full-screen catalog instead of
             // leaving the user on the Discovery landing page.
@@ -2154,7 +2158,7 @@ struct ElixorDiscoveryView: View {
     @MainActor
     private func loadPersonalizedRecommendations() async {
         let seeds = recommendationSeeds
-        guard selectedHomeFilter == "For You" else { return }
+        guard !isVioletCinema, selectedHomeFilter == "For You" else { return }
         guard !seeds.isEmpty else {
             personalizedRecommendations = []
             return
@@ -2558,6 +2562,28 @@ struct ElixorDiscoveryView: View {
     }
 
     @MainActor
+    /// The Amethyst landing page only needs a single featured title. Avoid
+    /// warming every catalog shelf and personalized recommendation feed until
+    /// the user actually enters Movies or TV Shows.
+    private func loadVioletLanding() async {
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let featured = try await TMDBService.shared.fetchTrendingMovies(page: 1)
+            let titles = uniqueDiscoveryTitles(featured.filter { !$0.isTV })
+            movieTrendingFeed = titles
+            trending = titles
+            topMovies = Array(titles.prefix(10))
+            featuredTrendingMovies = titles
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = "Discovery could not load right now. Pull to try again."
+            print("Elixor Violet landing error: \(error.localizedDescription)")
+        }
+    }
+
     private func loadDiscovery() async {
         guard !isLoading || trending.isEmpty else { return }
 
