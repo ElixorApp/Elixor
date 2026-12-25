@@ -81,7 +81,8 @@ struct ContentView: View {
                         .frame(width: viewport.size.width, alignment: .leading)
                     selectedScreen
                         .id(selectedTab)
-                        .frame(width: viewport.size.width, maxHeight: .infinity, alignment: .topLeading)
+                        .frame(width: viewport.size.width, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .topLeading)
                     if !isVioletCinema {
                         bottomNavigation
                             .frame(width: viewport.size.width, alignment: .leading)
