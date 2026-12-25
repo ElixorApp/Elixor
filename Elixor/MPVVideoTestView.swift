@@ -521,7 +521,27 @@ final class MPVVideoController: ObservableObject {
                     let end = UnsafePointer<mpv_event_end_file>(OpaquePointer(data)).pointee
                     if end.reason == MPV_END_FILE_REASON_ERROR {
                         let message = errorDescription(end.error)
-                        DispatchQueue.main.async { self.error = message; self.status =    private func refreshPlaybackState(_ context: OpaquePointer) {
+                        DispatchQueue.main.async { self.error = message; self.status = "Playback error." }
+                        log("END_FILE ERROR: \(message)")
+                    } else if end.reason == MPV_END_FILE_REASON_EOF {
+                        log("EVENT: END_FILE reached natural EOF.")
+                        DispatchQueue.main.async {
+                            self.didReachEnd = true
+                            self.status = "Episode finished."
+                        }
+                    } else {
+                        log("EVENT: END_FILE reason=\(end.reason) (not natural EOF).")
+                    }
+                }
+            case MPV_EVENT_SHUTDOWN:
+                return
+            default:
+                break
+            }
+        }
+    }
+
+    private func refreshPlaybackState(_ context: OpaquePointer) {
         let time = getDouble(context, "time-pos")
         let length = getDouble(context, "duration")
         let isPaused = getFlag(context, "pause")
