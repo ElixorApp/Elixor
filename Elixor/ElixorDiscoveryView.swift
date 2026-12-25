@@ -280,11 +280,11 @@ struct ElixorDiscoveryView: View {
                     }
                     // Keep each feed isolated so one failed request cannot
                     // hide every other Anime shelf.
-                    animePopular = (try? await animePopularFeed) ?? []
-                    animeTrending = (try? await animeTrendingFeed) ?? []
-                    animeTopRated = (try? await animeTopRatedFeed) ?? []
-                    animeAiring = (try? await animeAiringFeed) ?? []
-                    animeFilms = (try? await animeFilmFeed) ?? []
+                    animePopular = uniqueDiscoveryTitles((try? await animePopularFeed) ?? [])
+                    animeTrending = uniqueDiscoveryTitles((try? await animeTrendingFeed) ?? [])
+                    animeTopRated = uniqueDiscoveryTitles((try? await animeTopRatedFeed) ?? [])
+                    animeAiring = uniqueDiscoveryTitles((try? await animeAiringFeed) ?? [])
+                    animeFilms = uniqueDiscoveryTitles((try? await animeFilmFeed) ?? [])
                 }
             }
 
@@ -735,7 +735,7 @@ struct ElixorDiscoveryView: View {
             .padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 11) {
-                    ForEach(Array(uniqueDiscoveryTitles(titles, excluding: []).prefix(12))) { item in
+                    ForEach(Array(titles.prefix(12))) { item in
                         Button {
                             selectedResumePosition = 0
                             selectedTitle = item
@@ -2453,9 +2453,9 @@ struct ElixorDiscoveryView: View {
                 page: nextPage,
                 originalLanguage: categoryMediaType == "anime" ? "ja" : nil
             )
-            let existingIDs = Set(genreResults.map { "\($0.mediaType)-\($0.id)" })
+            var existingIDs = Set(genreResults.map { "\($0.mediaType)-\($0.id)" })
             genreResults.append(contentsOf: page.results.filter {
-                !existingIDs.contains("\($0.mediaType)-\($0.id)")
+                existingIDs.insert("\($0.mediaType)-\($0.id)").inserted
             })
             genrePage = nextPage
             genreTotalPages = page.totalPages
@@ -2489,7 +2489,7 @@ struct ElixorDiscoveryView: View {
                 page: 1,
                 originalLanguage: categoryMediaType == "anime" ? "ja" : nil
             )
-            genreResults = page.results
+            genreResults = uniqueDiscoveryTitles(page.results)
             genrePage = 1
             genreTotalPages = page.totalPages
         } catch {
