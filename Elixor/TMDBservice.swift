@@ -497,6 +497,29 @@ final class TMDBService {
             .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
     }
 
+    func fetchAnimeDiscover(
+        mediaType: String,
+        sortBy: String = "popularity.desc",
+        page: Int = 1,
+        minimumVoteCount: Int? = nil
+    ) async throws -> [TMDBTitle] {
+        var queryItems = [
+            URLQueryItem(name: "with_genres", value: "16"),
+            URLQueryItem(name: "with_original_language", value: "ja"),
+            URLQueryItem(name: "sort_by", value: sortBy),
+            URLQueryItem(name: "include_adult", value: "false"),
+            URLQueryItem(name: "page", value: String(page))
+        ]
+        if let minimumVoteCount {
+            queryItems.append(URLQueryItem(name: "vote_count.gte", value: String(minimumVoteCount)))
+        }
+        let response: TMDBResponse = try await request(
+            path: "/discover/\\(mediaType)",
+            queryItems: queryItems
+        )
+        return response.results
+    }
+
     func fetchByGenre(_ genreID: Int, mediaType: String) async throws -> [TMDBTitle] {
         let page = try await fetchByGenrePage(genreID, mediaType: mediaType, page: 1)
         return page.results
@@ -552,6 +575,19 @@ final class TMDBService {
         return (movieResponse.results + showResponse.results)
             .filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
             .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+    }
+
+    func searchMovies(_ query: String) async throws -> [TMDBTitle] {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        let response: TMDBResponse = try await request(
+            path: "/search/movie",
+            queryItems: [
+                URLQueryItem(name: "query", value: cleaned),
+                URLQueryItem(name: "include_adult", value: "false")
+            ]
+        )
+        return response.results
     }
 
     func searchTitles(_ query: String) async throws -> [TMDBTitle] {

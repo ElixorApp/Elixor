@@ -160,16 +160,15 @@ struct ElixorGuideView: View {
     private func parseCastQuery(_ raw: String) -> String? {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
-            #"(?i)^who(?:'s| is) (?:in|the cast of) (.+?)[?!.]*$"#,
-            #"(?i)^what(?:'s| is) the cast of (.+?)[?!.]*$"#,
-            #"(?i)^cast of (.+?)[?!.]*$"#,
-            #"(?i)^actors? in (.+?)[?!.]*$"#
+            #"(?i)^(?:who(?:'s| is)\s+(?:in|the cast of)|what(?:'s| is)\s+the cast of|(?:show|list)\s+(?:me\s+)?the cast of|cast of|cast for|actors? in)\s+(.+?)[?!.]*$"#,
+            #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern),
                   let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
                   let range = Range(match.range(at: 1), in: cleaned) else { continue }
-            let title = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = String(cleaned[range])
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             return title.isEmpty ? nil : title
         }
         return nil
@@ -201,21 +200,17 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let results = try await TMDBService.shared.searchTitles(castTitle)
+                    let results = try await TMDBService.shared.searchMovies(castTitle)
                     let normalized = castTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    let candidates = results.filter { !$0.isTV }
-                    let exactMatches = candidates.filter {
+                    let exactMatches = results.filter {
                         $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
                     }
-                    let ranked = (exactMatches.isEmpty ? candidates : exactMatches).sorted {
-                        let leftYear = Int($0.releaseYear) ?? Int.max
-                        let rightYear = Int($1.releaseYear) ?? Int.max
-                        if leftYear != rightYear { return leftYear < rightYear }
-                        return ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                    let ranked = exactMatches.sorted {
+                        ($0.popularity ?? 0) > ($1.popularity ?? 0)
                     }
                     guard let match = ranked.first else {
-                        let answer = "I couldn't identify a matching movie for “\\(castTitle)” in TMDB. Which movie and year did you mean?"
+                        let answer = "I couldn't confidently identify “\\(castTitle)” as an exact movie title in TMDB. Please include its release year so I don't give you the wrong cast."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
                         return
@@ -229,9 +224,9 @@ struct ElixorGuideView: View {
                     }
                     let names = cast.prefix(12).map { member in
                         if let character = member.character, !character.isEmpty {
-                            return "• **\\(member.name)** as \\(character)"
+                            return "- **\\(member.name)** as \\(character)"
                         }
-                        return "• **\\(member.name)**"
+                        return "- **\\(member.name)**"
                     }.joined(separator: "\\n")
                     let answer = "**\\(match.displayTitle) (\\(match.releaseYear)) — principal cast**\\n\\n\\(names)\\n\\n*Cast data: TMDB.*"
                     messages[responseIndex] = (answer, false)

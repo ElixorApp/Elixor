@@ -41,6 +41,13 @@ struct ElixorDiscoveryView: View {
     @State private var featuredCriticsMovies: [TMDBTitle] = []
     @State private var featuredPopularMovies: [TMDBTitle] = []
     @State private var genreResults: [TMDBTitle] = []
+    @State private var animeTrending: [TMDBTitle] = []
+    @State private var animePopular: [TMDBTitle] = []
+    @State private var animeTopRated: [TMDBTitle] = []
+    @State private var animeAiring: [TMDBTitle] = []
+    @State private var animeFilms: [TMDBTitle] = []
+    @State private var showCategoriesScreen = false
+    @State private var categoryMediaType = "movie"
     @State private var genreTotalPages = 1
     @State private var genrePage = 1
     @State private var isLoadingGenreMore = false
@@ -199,6 +206,16 @@ struct ElixorDiscoveryView: View {
                 ranked: collection.ranked
             )
         }
+        .fullScreenCover(isPresented: $showCategoriesScreen) {
+            ZStack {
+                theme.palette.background.ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    categoryPickerPanel
+                        .padding(.top, 12)
+                }
+            }
+            .preferredColorScheme(.dark)
+        }
         .onAppear {
             if let initialFilter, !searchMode { selectedHomeFilter = initialFilter }
         }
@@ -225,8 +242,22 @@ struct ElixorDiscoveryView: View {
                         page: 1,
                         originalLanguage: "ja"
                     )
+                    async let animePopularFeed = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "popularity.desc")
+                    async let animeTrendingFeed = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "vote_count.desc")
+                    async let animeTopRatedFeed = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "vote_average.desc", minimumVoteCount: 100)
+                    async let animeAiringFeed = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "first_air_date.desc")
+                    async let animeFilmFeed = TMDBService.shared.fetchAnimeDiscover(mediaType: "movie", sortBy: "popularity.desc")
                     if let (showsPage, moviesPage) = try? await (animeShows, animeMovies) {
                         genreResults = uniqueDiscoveryTitles(showsPage.results + moviesPage.results)
+                    }
+                    if let (popular, trendingFeed, topRated, airing, films) = try? await (
+                        animePopularFeed, animeTrendingFeed, animeTopRatedFeed, animeAiringFeed, animeFilmFeed
+                    ) {
+                        animePopular = popular
+                        animeTrending = trendingFeed
+                        animeTopRated = topRated
+                        animeAiring = airing
+                        animeFilms = films
                     }
                 }
             }
@@ -380,6 +411,17 @@ struct ElixorDiscoveryView: View {
                 violetCinemaPosterShelf(trendingTitles, title: "Trending Now")
             }
 
+            if selectedHomeFilter == "For You" {
+                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
+                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Series") }
+                if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
+                if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Series") }
+                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
+                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
+                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Films") }
+                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Series") }
+            }
+
             if selectedHomeFilter == "Categories" {
                 if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
             } else if selectedHomeFilter == "Collections" {
@@ -507,7 +549,12 @@ struct ElixorDiscoveryView: View {
             }
 
             if isAnime {
-                if !genreResults.isEmpty {
+                if !animeTrending.isEmpty { violetCinemaPosterShelf(animeTrending, title: "Trending Anime") }
+                if !animePopular.isEmpty { violetCinemaPosterShelf(animePopular, title: "Popular Anime") }
+                if !animeTopRated.isEmpty { violetCinemaPosterShelf(animeTopRated, title: "Top Rated Anime") }
+                if !animeAiring.isEmpty { violetCinemaPosterShelf(animeAiring, title: "Recently Airing") }
+                if !animeFilms.isEmpty { violetCinemaPosterShelf(animeFilms, title: "Popular Anime Films") }
+                if animeTrending.isEmpty && animePopular.isEmpty && !genreResults.isEmpty {
                     violetCinemaPosterShelf(genreResults, title: "Anime & Animation")
                 }
             } else if isMovies {
@@ -754,10 +801,10 @@ struct ElixorDiscoveryView: View {
                 violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
                     .frame(width: tileWidth)
                 violetIndexButton("Categories", icon: "square.grid.2x2") {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedHomeFilter = "Categories"
-                        selectedGenre = nil
-                    }
+                    categoryMediaType = "movie"
+                    selectedHomeFilter = "Categories"
+                    selectedGenre = nil
+                    showCategoriesScreen = true
                 }
                 .frame(width: tileWidth)
             }
@@ -1281,6 +1328,7 @@ struct ElixorDiscoveryView: View {
             Button {
                 selectedHomeFilter = "For You"
                 selectedGenre = nil
+                showCategoriesScreen = false
                 onDiscoveryFilterChange?(true)
             } label: {
                 Label("Back to Discovery", systemImage: "chevron.left")
@@ -1303,13 +1351,35 @@ struct ElixorDiscoveryView: View {
             }
             .padding(.top, 12)
 
+            HStack(spacing: 8) {
+                ForEach(["Movies", "TV", "Anime"], id: \\.self) { option in
+                    let value = option == "Movies" ? "movie" : (option == "TV" ? "tv" : "anime")
+                    Button {
+                        categoryMediaType = value
+                    } label: {
+                        Text(option.uppercased())
+                            .font(.system(size: 9, weight: categoryMediaType == value ? .bold : .medium))
+                            .tracking(1.1)
+                            .foregroundStyle(categoryMediaType == value ? theme.palette.primaryText : theme.palette.secondaryText)
+                            .padding(.horizontal, 13)
+                            .frame(height: 34)
+                            .background(categoryMediaType == value ? theme.palette.elevatedSurface : Color.clear, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
             HStack(alignment: .top, spacing: 22) {
-                genreIndexColumn(Array(genreOptions.enumerated()).filter { $0.offset % 2 == 0 })
-                genreIndexColumn(Array(genreOptions.enumerated()).filter { $0.offset % 2 != 0 })
+                genreIndexColumn(Array(categoryGenres.enumerated()).filter { $0.offset % 2 == 0 })
+                genreIndexColumn(Array(categoryGenres.enumerated()).filter { $0.offset % 2 != 0 })
             }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 28)
+    }
+
+    private var categoryGenres: [(name: String, movieID: Int, tvID: Int)] {
+        categoryMediaType == "anime" ? genreOptions.filter { $0.name == "Animation" } : genreOptions
     }
 
     private func genreIndexColumn(_ genres: [(offset: Int, element: (name: String, movieID: Int, tvID: Int))]) -> some View {
@@ -1318,13 +1388,14 @@ struct ElixorDiscoveryView: View {
                 let genre = entry.element
                 Button {
                     Task {
-                        let mediaType = selectedHomeFilter == "Shows" ? "tv" : "movie"
+                        let mediaType = categoryMediaType == "movie" ? "movie" : "tv"
                         selectedGenre = genre
                         genreMediaType = mediaType
                         genrePage = 1
                         selectedHomeFilter = "Categories"
                         spotlightIndex = 0
                         isCategoryMenuPresented = false
+                        showCategoriesScreen = false
                         onDiscoveryFilterChange?(false)
                         await loadGenre(genre, mediaType: mediaType)
                     }
@@ -2232,7 +2303,8 @@ struct ElixorDiscoveryView: View {
             let page = try await TMDBService.shared.fetchByGenrePage(
                 genreID,
                 mediaType: genreMediaType,
-                page: nextPage
+                page: nextPage,
+                originalLanguage: categoryMediaType == "anime" ? "ja" : nil
             )
             let existingIDs = Set(genreResults.map { "\($0.mediaType)-\($0.id)" })
             genreResults.append(contentsOf: page.results.filter {
@@ -2262,7 +2334,12 @@ struct ElixorDiscoveryView: View {
                 genreResults = []
                 return
             }
-            let page = try await TMDBService.shared.fetchByGenrePage(genreID, mediaType: mediaType, page: 1)
+            let page = try await TMDBService.shared.fetchByGenrePage(
+                genreID,
+                mediaType: mediaType,
+                page: 1,
+                originalLanguage: categoryMediaType == "anime" ? "ja" : nil
+            )
             genreResults = page.results
             genrePage = 1
             genreTotalPages = page.totalPages
