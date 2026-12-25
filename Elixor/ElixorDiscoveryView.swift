@@ -342,6 +342,10 @@ struct ElixorDiscoveryView: View {
             guard isVioletCinema else { return }
             rebuildAmethystShelfSnapshot()
         }
+        .onChange(of: theme.selectedThemeID) { _ in
+            guard isVioletCinema else { return }
+            rebuildAmethystShelfSnapshot()
+        }
         .onChange(of: isCategoryMenuPresented) { presented in
             onDiscoveryFilterChange?(selectedHomeFilter == "For You" && !presented && selectedGenre == nil)
         }
