@@ -732,18 +732,31 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalIndex: some View {
-        HStack(spacing: 8) {
-            violetIndexButton("Movies", icon: "film") { onNavigate?("Movies") }
-            violetIndexButton("TV Shows", icon: "tv") { onNavigate?("Shows") }
-            violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
-            violetIndexButton("Categories", icon: "square.grid.2x2") {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    selectedHomeFilter = "Categories"
-                    selectedGenre = nil
+        // A vertical ScrollView can let flexible HStack children claim more
+        // than the visible width. Give each navigation tile a measured,
+        // equal share of the actual viewport instead of four infinite widths.
+        GeometryReader { viewport in
+            let spacing: CGFloat = 8
+            let tileWidth = max(0, (viewport.size.width - spacing * 3) / 4)
+
+            HStack(spacing: spacing) {
+                violetIndexButton("Movies", icon: "film") { onNavigate?("Movies") }
+                    .frame(width: tileWidth)
+                violetIndexButton("TV Shows", icon: "tv") { onNavigate?("Shows") }
+                    .frame(width: tileWidth)
+                violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
+                    .frame(width: tileWidth)
+                violetIndexButton("Categories", icon: "square.grid.2x2") {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        selectedHomeFilter = "Categories"
+                        selectedGenre = nil
+                    }
                 }
+                .frame(width: tileWidth)
             }
+            .frame(width: viewport.size.width, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
+        .frame(height: 61)
         .padding(.horizontal, 18)
     }
 
