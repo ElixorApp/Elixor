@@ -2418,6 +2418,11 @@ struct ElixorDiscoveryView: View {
     }
 
     private var recommendationSeedKey: String {
+        // Amethyst does not load personalized recommendations. Keep its task
+        // identity constant instead of rebuilding seed/history keys on every
+        // Discovery body evaluation.
+        guard !isVioletCinema else { return "amethyst-no-personalized-recommendations" }
+
         let seeds = recommendationSeeds
             .map { "\($0.mediaType)-\($0.id)" }
             .joined(separator: ",")
@@ -2433,8 +2438,8 @@ struct ElixorDiscoveryView: View {
 
     @MainActor
     private func loadPersonalizedRecommendations() async {
-        let seeds = recommendationSeeds
         guard !isVioletCinema, selectedHomeFilter == "For You" else { return }
+        let seeds = recommendationSeeds
         guard !seeds.isEmpty else {
             personalizedRecommendations = []
             return
