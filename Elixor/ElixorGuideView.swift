@@ -9,7 +9,7 @@ struct ElixorGuideView: View {
     @State private var prompt = ""
     @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
     @State private var messages: [(String, Bool)] = [
-        ("I'm Elixor Assistant. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+        ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
     @State private var routedTitle: TMDBTitle?
@@ -199,7 +199,7 @@ struct ElixorGuideView: View {
         appendTranscript("U:", value)
 
         if let castTitle = parseCastQuery(value) {
-            messages.append(("Checking verified cast credits for \\(castTitle)…", false))
+            messages.append(("Checking verified cast credits for \(castTitle)…", false))
             let responseIndex = messages.count - 1
             prompt = ""
             isGenerating = true
@@ -216,29 +216,29 @@ struct ElixorGuideView: View {
                         ($0.popularity ?? 0) > ($1.popularity ?? 0)
                     }
                     guard let match = ranked.first else {
-                        let answer = "I couldn't confidently identify “\\(castTitle)” as an exact movie title in TMDB. Please include its release year so I don't give you the wrong cast."
+                        let answer = "I couldn't confidently identify “\(castTitle)” as an exact movie title in TMDB. Please include its release year so I don't give you the wrong cast."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
                         return
                     }
                     let cast = try await TMDBService.shared.fetchCast(for: match)
                     guard !cast.isEmpty else {
-                        let answer = "I found \\(match.displayTitle) (\\(match.releaseYear)), but TMDB didn't return cast credits."
+                        let answer = "I found \(match.displayTitle) (\(match.releaseYear)), but TMDB didn't return cast credits."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
                         return
                     }
                     let names = cast.prefix(12).map { member in
                         if let character = member.character, !character.isEmpty {
-                            return "- **\\(member.name)** as \\(character)"
+                            return "- **\(member.name)** as \(character)"
                         }
-                        return "- **\\(member.name)**"
-                    }.joined(separator: "\\n")
-                    let answer = "**\\(match.displayTitle) (\\(match.releaseYear)) — principal cast**\\n\\n\\(names)\\n\\n*Cast data: TMDB.*"
+                        return "- **\(member.name)**"
+                    }.joined(separator: "\n")
+                    let answer = "**\(match.displayTitle) (\(match.releaseYear)) — principal cast**\n\n\(names)\n\n*Cast data: TMDB.*"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                 } catch {
-                    let answer = "I couldn't retrieve verified cast credits for \\(castTitle) right now. Please try again. (\\(error.localizedDescription))"
+                    let answer = "I couldn't retrieve verified cast credits for \(castTitle) right now. Please try again. (\(error.localizedDescription))"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                 }
@@ -293,9 +293,18 @@ struct ElixorGuideView: View {
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
         // Gemma's on-device context window is small. Keep only recent turns.
-        let recentTranscript = String(savedTranscript.suffix(1_400))
-        let context = [recentTranscript.isEmpty ? "" : "Recent conversation:\n\(recentTranscript)", franchiseContext]
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let recentTranscript = String(savedTranscript.suffix(2_400))
+        let recentWatchHistory = history.recentlyWatched.prefix(8).map { entry in
+            let progress = entry.isCompleted ? "completed" : "started"
+            return "- \(entry.title.displayTitle) (\(entry.title.releaseYear)); \(progress)"
+        }.joined(separator: "\n")
+        let watchContext = recentWatchHistory.isEmpty ? "" :
+            "Recent viewing history for optional recommendation personalization (do not bring this up unless relevant):\n\(recentWatchHistory)"
+        let context = [
+            recentTranscript.isEmpty ? "" : "Recent conversation (use this to understand follow-ups and references):\n\(recentTranscript)",
+            franchiseContext,
+            watchContext
+        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
         isGenerating = true
         Task { @MainActor in
             defer { isGenerating = false }
@@ -332,7 +341,7 @@ struct ElixorGuideView: View {
         savedTranscript = ""
         prompt = ""
         messages = [
-            ("I'm Elixor Assistant. I can help you explore franchises and find what to watch next. Download the optional on-device model to enable free, private generative conversations.", false)
+            ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
         ]
     }
 
