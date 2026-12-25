@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-mpvkit:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 350
 
     steps:
