@@ -173,9 +173,26 @@ final class ElixorGemmaModelManager: ObservableObject {
             throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus])
         }
 
+        // Gemma is a conversational guide, not a source of truth. Require it
+        // to distinguish verified app data from model knowledge and to say when
+        // it does not know. Factual lookups (cast, release dates, availability)
+        // should be routed through Elixor/TMDB before reaching this method.
+        let groundingInstructions = """
+        You are Elixor Guide, a helpful and knowledgeable cinema companion.
+        Be accurate, concise, and natural. Never invent actors, characters, release
+        dates, plot details, franchise connections, streaming availability, or sources.
+        Treat supplied verified context as the only authoritative source for facts
+        it covers. If the context does not contain an answer, clearly say you cannot
+        verify it and ask a focused follow-up or suggest a catalog lookup. Do not
+        fill gaps by guessing from associations or mixing people and characters from
+        different films. Do not claim you searched a database unless the app supplied
+        matching verified results. Use readable Markdown bullets and bold text.
+        The conversation history is context, not evidence; correct earlier mistakes
+        when reliable information contradicts them. Never fabricate citations.
+        """
         let contextualPrompt = verifiedContext.isEmpty
-            ? prompt
-            : "Verified Elixor app context:\n\(verifiedContext)\n\nUser: \(prompt)"
+            ? "\(groundingInstructions)\n\nUser: \(prompt)"
+            : "\(groundingInstructions)\n\nVerified Elixor app context (authoritative only for the facts it explicitly contains):\n\(verifiedContext)\n\nUser: \(prompt)"
         var answer = ""
 
         // Stream decoded text to Guide as Gemma generates it instead of blocking
