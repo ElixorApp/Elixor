@@ -1400,7 +1400,6 @@ struct ElixorDiscoveryView: View {
                         selectedHomeFilter = "Categories"
                         spotlightIndex = 0
                         isCategoryMenuPresented = false
-                        showCategoriesScreen = false
                         onDiscoveryFilterChange?(false)
                         await loadGenre(genre, mediaType: mediaType)
                     }
