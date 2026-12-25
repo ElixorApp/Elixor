@@ -2,7 +2,8 @@ name: Build Custom MPVKit for iOS
 
 on:
   workflow_dispatch:
-  # Rebuild only when this build pipeline itself changes; ordinary app commits stay fast.
+  # Rebuild when the MPVKit pipeline is deliberately refreshed; ordinary app commits stay fast.
+  # This commit intentionally triggers a fresh framework artifact for the Elixor iOS workflow.
   push:
     paths:
       - ".github/workflows/build-mpvkit.yml"
