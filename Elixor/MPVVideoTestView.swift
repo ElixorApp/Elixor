@@ -491,7 +491,19 @@ final class MPVVideoController: ObservableObject {
                 logSubtitleRenderSnapshot("PLAYBACK_RESTART")
                 DispatchQueue.main.async { self.status = "Playing with MPV." }
             case MPV_EVENT_PROPERTY_CHANGE:
-                refresh(context)
+                // MPV sends time-pos frequently. Only rebuild track metadata when
+                // the track-list itself changes; playback-state events stay cheap.
+                guard let data = event.pointee.data else { continue }
+                let property = UnsafePointer<mpv_event_property>(OpaquePointer(data)).pointee
+                guard let propertyName = property.name.map({ String(cString: $0) }) else { continue }
+                switch propertyName {
+                case "time-pos", "duration", "pause", "eof-reached":
+                    refreshPlaybackState(context)
+                case "track-list":
+                    refresh(context)
+                default:
+                    break
+                }
             case MPV_EVENT_LOG_MESSAGE:
                 if let data = event.pointee.data {
                     let message = UnsafePointer<mpv_event_log_message>(OpaquePointer(data)).pointee
@@ -509,32 +521,30 @@ final class MPVVideoController: ObservableObject {
                     let end = UnsafePointer<mpv_event_end_file>(OpaquePointer(data)).pointee
                     if end.reason == MPV_END_FILE_REASON_ERROR {
                         let message = errorDescription(end.error)
-                        DispatchQueue.main.async { self.error = message; self.status = "Playback error." }
-                        log("END_FILE ERROR: \(message)")
-                    } else if end.reason == MPV_END_FILE_REASON_EOF {
-                        log("EVENT: END_FILE reached natural EOF.")
-                        DispatchQueue.main.async {
-                            self.didReachEnd = true
-                            self.status = "Episode finished."
-                        }
-                    } else {
-                        log("EVENT: END_FILE reason=\(end.reason) (not natural EOF).")
-                    }
-                }
-            case MPV_EVENT_SHUTDOWN:
-                return
-            default:
-                break
-            }
-        }
-    }
-
-    private func refresh(_ context: OpaquePointer) {
+                        DispatchQueue.main.async { self.error = message; self.status =    private func refreshPlaybackState(_ context: OpaquePointer) {
         let time = getDouble(context, "time-pos")
         let length = getDouble(context, "duration")
         let isPaused = getFlag(context, "pause")
         let eofReached = getFlag(context, "eof-reached")
         logSubtitlePlaybackTelemetryIfNeeded(context, position: time, paused: isPaused)
+        DispatchQueue.main.async {
+            self.position = time.isFinite ? max(0, time) : 0
+            self.duration = length.isFinite ? max(0, length) : 0
+            self.paused = isPaused
+            if eofReached && !self.didReachEnd {
+                self.didReachEnd = true
+                self.status = "Episode finished."
+                self.log("PROPERTY: eof-reached=true; natural playback completion detected.")
+            }
+        }
+    }
+
+    private func refresh(_ context: OpaquePointer) {
+        refreshPlaybackState(context)
+        refreshTrackList(context)
+    }
+
+    private func refreshTrackList(_ context: OpaquePointer) {
         let count = max(0, min(getInt(context, "track-list/count"), 100))
         var found: [MPVVideoTrack] = []
         if count > 0 {
@@ -623,17 +633,9 @@ final class MPVVideoController: ObservableObject {
             }
         }
         DispatchQueue.main.async {
-            self.position = time.isFinite ? max(0, time) : 0
-            self.duration = length.isFinite ? max(0, length) : 0
-            self.paused = isPaused
             self.tracks = found
             self.selectedAudioID = audio
             self.selectedSubtitleID = subtitle
-            if eofReached && !self.didReachEnd {
-                self.didReachEnd = true
-                self.status = "Episode finished."
-                self.log("PROPERTY: eof-reached=true; natural playback completion detected.")
-            }
         }
     }
 
