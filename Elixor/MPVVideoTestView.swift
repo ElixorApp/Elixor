@@ -106,6 +106,10 @@ final class MPVVideoController: ObservableObject {
     private var mpv: OpaquePointer?
     private weak var outputLayer: CAMetalLayer?
     private let eventQueue = DispatchQueue(label: "com.elixor.mpv.video.events", qos: .userInitiated)
+    // Coalesce verbose MPV output so the player view is not invalidated for every log line.
+    private let logBufferLock = NSLock()
+    private var pendingLogEntries: [String] = []
+    private var logFlushScheduled = false
     private var isStopping = false
     private var isDestroying = false
     private var lastAudioPreferenceSignature = ""
@@ -1346,10 +1350,30 @@ final class MPVVideoController: ObservableObject {
 
     private func log(_ message: String) {
         let entry = "[\(Date().formatted(date: .omitted, time: .standard))] \(message)"
-        DispatchQueue.main.async {
-            self.logLines.append(entry)
-            if self.logLines.count > 120 { self.logLines.removeFirst(self.logLines.count - 120) }
-            ElixorDiagnostics.shared.log("MPV VIDEO TEST: \(message)")
+
+        // Diagnostics owns its own main-queue handoff; do not nest it inside
+        // another main-queue closure for every MPV event.
+        ElixorDiagnostics.shared.log("MPV VIDEO TEST: \(message)")
+
+        logBufferLock.lock()
+        pendingLogEntries.append(entry)
+        let shouldScheduleFlush = !logFlushScheduled
+        if shouldScheduleFlush { logFlushScheduled = true }
+        logBufferLock.unlock()
+
+        guard shouldScheduleFlush else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            self.logBufferLock.lock()
+            let batch = Array(self.pendingLogEntries.suffix(120))
+            self.pendingLogEntries.removeAll(keepingCapacity: true)
+            self.logFlushScheduled = false
+            self.logBufferLock.unlock()
+
+            self.logLines.append(contentsOf: batch)
+            if self.logLines.count > 120 {
+                self.logLines.removeFirst(self.logLines.count - 120)
+            }
         }
     }
 }
