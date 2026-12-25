@@ -292,16 +292,16 @@ struct ElixorGuideView: View {
         prompt = ""
         let matches = ElixorIntelligence.matchingFranchises(for: value)
         let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
-        // Gemma's on-device context window is small. Keep only recent turns.
-        let recentTranscript = String(savedTranscript.suffix(2_400))
-        let recentWatchHistory = history.recentlyWatched.prefix(8).map { entry in
+        // LiteRT-LM already retains the active conversation in its native KV
+        // cache. Do not replay the persisted display transcript into every turn;
+        // the model manager maintains a bounded handoff summary when it rolls sessions.
+        let recentWatchHistory = history.recentlyWatched.prefix(5).map { entry in
             let progress = entry.isCompleted ? "completed" : "started"
             return "- \(entry.title.displayTitle) (\(entry.title.releaseYear)); \(progress)"
         }.joined(separator: "\n")
         let watchContext = recentWatchHistory.isEmpty ? "" :
-            "Recent viewing history for optional recommendation personalization (do not bring this up unless relevant):\n\(recentWatchHistory)"
+            "Recent viewing history (use only when relevant):\n\(recentWatchHistory)"
         let context = [
-            recentTranscript.isEmpty ? "" : "Recent conversation (use this to understand follow-ups and references):\n\(recentTranscript)",
             franchiseContext,
             watchContext
         ].filter { !$0.isEmpty }.joined(separator: "\n\n")
