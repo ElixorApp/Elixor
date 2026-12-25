@@ -242,25 +242,20 @@ final class ElixorGemmaModelManager: ObservableObject {
         }
         message += prompt
 
-        do {
-            let tokenCount = try activeConversation.getTokenCount()
-            if tokenCount >= rolloverTokenThreshold {
-                try await startFreshConversation()
-                let freshMessage = compactRecentContext().isEmpty
-                    ? message
-                    : "Brief context from our earlier conversation:\n\(compactRecentContext())\n\n" +
-                      (safeVerifiedContext.isEmpty ? "" : "Relevant Elixor context:\n\(safeVerifiedContext)\n\n") + prompt
-                guard let fresh = conversation else { throw NSError(domain: "ElixorGemma", code: 4) }
-                message = freshMessage
-                let answer = try await streamResponse(using: fresh, message: message, onPartialResponse: onPartialResponse)
-                recentTurns.append((prompt, answer))
-                if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
-                return answer
+        let tokenCount = (try? activeConversation.getTokenCount()) ?? 0
+        if tokenCount >= rolloverTokenThreshold {
+            try await startFreshConversation()
+            let freshMessage = compactRecentContext().isEmpty
+                ? message
+                : "Brief context from our earlier conversation:\n\(compactRecentContext())\n\n" +
+                  (safeVerifiedContext.isEmpty ? "" : "Relevant Elixor context:\n\(safeVerifiedContext)\n\n") + prompt
+            guard let fresh = conversation else {
+                throw NSError(domain: "ElixorGemma", code: 4, userInfo: [NSLocalizedDescriptionKey: "Gemma could not refresh its conversation."])
             }
-        } catch {
-            // Token-count inspection is advisory. Do not fail a user turn just
-            // because a runtime build cannot report its cache count.
-            if error.localizedDescription.contains("RESOURCE_EXHAUSTED") { throw error }
+            let answer = try await streamResponse(using: fresh, message: freshMessage, onPartialResponse: onPartialResponse)
+            recentTurns.append((prompt, answer))
+            if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
+            return answer
         }
 
         do {
