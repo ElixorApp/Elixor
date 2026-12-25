@@ -84,6 +84,9 @@ final class ElixorDiagnostics: ObservableObject {
             return (header + ["", "No playback diagnostics have been recorded yet."]).joined(separator: "\n")
         }
 
+        // Parse each entry timestamp once. Failure windows below can otherwise
+        // repeatedly scan and parse the same log lines for every failure.
+        let timestamps = source.map { Self.timestamp(in: $0, formatter: timestampFormatter) }
         let failures = source.indices.filter { Self.isFailure(source[$0]) }
         var selected = Set<Int>()
 
@@ -95,14 +98,14 @@ final class ElixorDiagnostics: ObservableObject {
         // Preserve the 60 seconds before and 25 seconds after every failure/recovery point.
         // If a line has no parseable timestamp, retain a small neighboring index window.
         for failureIndex in failures {
-            guard let failureDate = Self.timestamp(in: source[failureIndex], formatter: timestampFormatter) else {
+            guard let failureDate = timestamps[failureIndex] else {
                 let lower = max(0, failureIndex - 12)
                 let upper = min(source.count - 1, failureIndex + 8)
                 if lower <= upper { for index in lower...upper { selected.insert(index) } }
                 continue
             }
             for index in source.indices {
-                guard let date = Self.timestamp(in: source[index], formatter: timestampFormatter) else { continue }
+                guard let date = timestamps[index] else { continue }
                 let delta = date.timeIntervalSince(failureDate)
                 if delta >= -60 && delta <= 25 { selected.insert(index) }
             }
@@ -348,6 +351,9 @@ final class ElixorDiagnostics: ObservableObject {
         DispatchQueue.main.async {
             self.entries.removeAll()
             self.pendingPersistenceWorkItem?.cancel()
+            // Clear the visible/copyable report immediately; an in-flight build
+            // will detect the changed snapshot and cannot publish stale content.
+            self.compactReportText = self.buildCompactReport(source: [], header: self.deviceHeader)
             self.refreshCompactReport()
             let key = self.storageKey
             self.persistenceQueue.async { UserDefaults.standard.removeObject(forKey: key) }
