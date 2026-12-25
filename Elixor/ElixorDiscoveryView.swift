@@ -84,17 +84,22 @@ struct ElixorDiscoveryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Keep primary discovery navigation outside the scrolling content so
-            // vertical scroll gesture handling can never swallow its taps.
-            if !searchMode && !isVioletCinema {
-                discoveryMasthead
-                    .zIndex(11)
-                homeCategoryBar
-                    .zIndex(10)
-            }
+        // Measure the real Discovery viewport once and use that exact width for
+        // both the vertical feed and its content. A maxWidth proposal alone can
+        // still let wide child layouts (especially nested horizontal shelves)
+        // establish an oversized ideal width and get clipped by the parent.
+        GeometryReader { viewport in
+            VStack(spacing: 0) {
+                // Keep primary discovery navigation outside the scrolling content so
+                // vertical scroll gesture handling can never swallow its taps.
+                if !searchMode && !isVioletCinema {
+                    discoveryMasthead
+                        .zIndex(11)
+                    homeCategoryBar
+                        .zIndex(10)
+                }
 
-            ScrollView(showsIndicators: false) {
+                ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
                     if searchMode {
                         if isVioletCinema {
@@ -171,14 +176,16 @@ struct ElixorDiscoveryView: View {
                         }
                     }
                 }
-                .padding(.top, isVioletCinema ? 15 : 8)
-                .padding(.bottom, 42)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, isVioletCinema ? 15 : 8)
+                    .padding(.bottom, 42)
+                    .frame(width: viewport.size.width, alignment: .leading)
+                }
+                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .clipped()
+                .opacity(discoveryContentOpacity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
             .clipped()
-            .opacity(discoveryContentOpacity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
