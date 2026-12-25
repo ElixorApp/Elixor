@@ -2,6 +2,21 @@
 import SwiftUI
 import UIKit
 
+private struct AmethystDiscoveryShelfSnapshot {
+    var weekly: [TMDBTitle] = []
+    var trending: [TMDBTitle] = []
+    var moviePopular: [TMDBTitle] = []
+    var movieNowPlaying: [TMDBTitle] = []
+    var movieUpcoming: [TMDBTitle] = []
+    var movieTopRated: [TMDBTitle] = []
+    var movieTrending: [TMDBTitle] = []
+    var showPopular: [TMDBTitle] = []
+    var showTrending: [TMDBTitle] = []
+    var showAiringToday: [TMDBTitle] = []
+    var showOnAir: [TMDBTitle] = []
+    var showTopRated: [TMDBTitle] = []
+}
+
 struct ElixorDiscoveryView: View {
     let searchMode: Bool
     var initialFilter: String? = nil
@@ -40,6 +55,7 @@ struct ElixorDiscoveryView: View {
     @State private var featuredTrendingMovies: [TMDBTitle] = []
     @State private var featuredCriticsMovies: [TMDBTitle] = []
     @State private var featuredPopularMovies: [TMDBTitle] = []
+    @State private var amethystShelfSnapshot = AmethystDiscoveryShelfSnapshot()
     @State private var genreResults: [TMDBTitle] = []
     @State private var animeTrending: [TMDBTitle] = []
     @State private var animePopular: [TMDBTitle] = []
@@ -318,6 +334,14 @@ struct ElixorDiscoveryView: View {
         .onChange(of: selectedHomeFilter) { newValue in
             onDiscoveryFilterChange?(newValue == "For You" && !isCategoryMenuPresented && selectedGenre == nil)
         }
+        .onReceive(watchHistory.$entries) { _ in
+            guard isVioletCinema else { return }
+            rebuildAmethystShelfSnapshot()
+        }
+        .onReceive(myListStore.$lists) { _ in
+            guard isVioletCinema else { return }
+            rebuildAmethystShelfSnapshot()
+        }
         .onChange(of: isCategoryMenuPresented) { presented in
             onDiscoveryFilterChange?(selectedHomeFilter == "For You" && !presented && selectedGenre == nil)
         }
@@ -392,9 +416,7 @@ struct ElixorDiscoveryView: View {
 
     private var violetJournalHome: some View {
         let feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
-        let weeklyTitles = uniqueDiscoveryTitles(
-            movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows
-        ).filter { !continueWatchingTitleKeys.contains(discoveryTitleKey($0)) }
+        let weeklyTitles = amethystShelfSnapshot.weekly
 
         return VStack(alignment: .leading, spacing: 27) {
             if let feature {
@@ -415,7 +437,7 @@ struct ElixorDiscoveryView: View {
                 violetCinemaPosterShelf(personalizedRecommendations, title: "Because You Watched")
             }
 
-            let trendingTitles = uniqueDiscoveryTitles(movieTrendingItems + showTrendingItems)
+            let trendingTitles = amethystShelfSnapshot.trending
             if !trendingTitles.isEmpty {
                 violetCinemaPosterShelf(trendingTitles, title: "Trending Now")
             }
@@ -423,12 +445,12 @@ struct ElixorDiscoveryView: View {
             if selectedHomeFilter == "For You" {
                 if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
                 if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Series") }
-                if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
-                if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Series") }
-                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
-                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
-                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Films") }
-                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Series") }
+                if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
+                if !amethystShelfSnapshot.showPopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Series") }
+                if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
+                if !amethystShelfSnapshot.movieUpcoming.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon") }
+                if !amethystShelfSnapshot.movieTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Films") }
+                if !amethystShelfSnapshot.showTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated Series") }
             }
 
             if selectedHomeFilter == "Categories" {
@@ -441,18 +463,18 @@ struct ElixorDiscoveryView: View {
                 }
             } else if selectedHomeFilter == "Movies" {
                 if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
-                if !movieTrendingItems.isEmpty { violetCinemaPosterShelf(movieTrendingItems, title: "Trending Movies") }
-                if !moviePopularItems.isEmpty { violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies") }
-                if !movieNowPlayingItems.isEmpty { violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters") }
-                if !movieUpcomingItems.isEmpty { violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon") }
-                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies") }
+                if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
+                if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
+                if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
+                if !amethystShelfSnapshot.movieUpcoming.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon") }
+                if !amethystShelfSnapshot.movieTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Movies") }
             } else if selectedHomeFilter == "Shows" {
                 if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
-                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Shows") }
-                if !showPopularItems.isEmpty { violetCinemaPosterShelf(showPopularItems, title: "Popular Shows") }
-                if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
-                if !showOnAirItems.isEmpty { violetCinemaPosterShelf(showOnAirItems, title: "On The Air") }
-                if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
+                if !amethystShelfSnapshot.showTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Trending Shows") }
+                if !amethystShelfSnapshot.showPopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Shows") }
+                if !amethystShelfSnapshot.showAiringToday.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today") }
+                if !amethystShelfSnapshot.showOnAir.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showOnAir, title: "On The Air") }
+                if !amethystShelfSnapshot.showTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated Shows") }
             }
         }
         .padding(.top, 4)
@@ -1997,6 +2019,103 @@ struct ElixorDiscoveryView: View {
         }
     }
 
+    private func rebuildAmethystShelfSnapshot() {
+        guard isVioletCinema else { return }
+
+        let continueKeys = continueWatchingTitleKeys
+        let unique: ([TMDBTitle], Set<String>) -> [TMDBTitle] = { items, excluded in
+            var seen = excluded
+            return items.filter { seen.insert(self.discoveryTitleKey($0)).inserted }
+        }
+
+        let moviePopular = unique(movies.filter { !$0.isTV }, Set(topMovies.map(discoveryTitleKey)))
+        let now = Date()
+        let cutoff = Calendar.current.date(byAdding: .day, value: -90, to: now) ?? .distantPast
+        let movieNowPlayingEligible = nowPlayingMovies.filter {
+            guard !$0.isTV, let date = $0.releaseDateValue else { return false }
+            return date >= cutoff && date <= now
+        }
+        let movieNowPlaying = unique(
+            movieNowPlayingEligible,
+            Set(topMovies.map(discoveryTitleKey)).union(moviePopular.map(discoveryTitleKey))
+        )
+        let movieUpcomingEligible = upcomingMovies.filter {
+            guard !$0.isTV, let date = $0.releaseDateValue else { return false }
+            return date > now
+        }
+        let movieUpcoming = unique(
+            movieUpcomingEligible,
+            Set(topMovies.map(discoveryTitleKey))
+                .union(moviePopular.map(discoveryTitleKey))
+                .union(movieNowPlaying.map(discoveryTitleKey))
+        ).sorted {
+            ($0.releaseDateValue ?? .distantFuture) < ($1.releaseDateValue ?? .distantFuture)
+        }
+        let movieTopRated = unique(
+            topRatedMovies.filter { !$0.isTV },
+            Set(topMovies.map(discoveryTitleKey))
+                .union(moviePopular.map(discoveryTitleKey))
+                .union(movieNowPlaying.map(discoveryTitleKey))
+                .union(movieUpcoming.map(discoveryTitleKey))
+        )
+        let movieTrending = unique(
+            movieTrendingFeed.filter { !$0.isTV },
+            Set(topMovies.map(discoveryTitleKey))
+                .union(moviePopular.map(discoveryTitleKey))
+                .union(movieNowPlaying.map(discoveryTitleKey))
+                .union(movieUpcoming.map(discoveryTitleKey))
+                .union(movieTopRated.map(discoveryTitleKey))
+        )
+
+        let showPopular = unique(shows.filter(\.isTV), Set(topShows.map(discoveryTitleKey)))
+        let showTrending = unique(
+            showTrendingFeed.filter(\.isTV),
+            Set(topShows.map(discoveryTitleKey)).union(showPopular.map(discoveryTitleKey))
+        )
+        let showAiringToday = unique(
+            airingTodayShows.filter(\.isTV),
+            Set(topShows.map(discoveryTitleKey))
+                .union(showPopular.map(discoveryTitleKey))
+                .union(showTrending.map(discoveryTitleKey))
+        )
+        let showOnAir = unique(
+            onTheAirShows.filter(\.isTV),
+            Set(topShows.map(discoveryTitleKey))
+                .union(showPopular.map(discoveryTitleKey))
+                .union(showTrending.map(discoveryTitleKey))
+                .union(showAiringToday.map(discoveryTitleKey))
+        )
+        let showTopRated = unique(
+            topRatedShows.filter(\.isTV),
+            Set(topShows.map(discoveryTitleKey))
+                .union(showPopular.map(discoveryTitleKey))
+                .union(showTrending.map(discoveryTitleKey))
+                .union(showAiringToday.map(discoveryTitleKey))
+                .union(showOnAir.map(discoveryTitleKey))
+        )
+
+        let weekly = unique(
+            movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows,
+            []
+        ).filter { !continueKeys.contains(discoveryTitleKey($0)) }
+        let trending = unique(movieTrending + showTrending, [])
+
+        amethystShelfSnapshot = AmethystDiscoveryShelfSnapshot(
+            weekly: weekly,
+            trending: trending,
+            moviePopular: moviePopular,
+            movieNowPlaying: movieNowPlaying,
+            movieUpcoming: movieUpcoming,
+            movieTopRated: movieTopRated,
+            movieTrending: movieTrending,
+            showPopular: showPopular,
+            showTrending: showTrending,
+            showAiringToday: showAiringToday,
+            showOnAir: showOnAir,
+            showTopRated: showTopRated
+        )
+    }
+
     private func discoveryTitleKey(_ item: TMDBTitle) -> String {
         "\(item.mediaType)-\(item.id)"
     }
@@ -2908,6 +3027,7 @@ struct ElixorDiscoveryView: View {
         featuredTrendingMovies = movieTrendingItems
         featuredPopularMovies = uniqueDiscoveryTitles(newMovies.filter { !$0.isTV })
         featuredCriticsMovies = uniqueDiscoveryTitles(newTopRatedMovies.filter { !$0.isTV })
+        rebuildAmethystShelfSnapshot()
         isLoading = false
 
         // Dedicated Movies/Shows destinations should become interactive as soon
@@ -3035,6 +3155,7 @@ struct ElixorDiscoveryView: View {
         // Keep the Discovery-wide trending shelf rich while ensuring each
         // dedicated tab uses only its own media type and valid release dates.
         trending = uniqueDiscoveryTitles(newTrending + allMovieTrending + allShowTrending)
+        rebuildAmethystShelfSnapshot()
         featuredTrendingMovies = uniqueDiscoveryTitles(allMovieTrending)
         featuredPopularMovies = uniqueDiscoveryTitles(movies.filter { !$0.isTV })
         featuredCriticsMovies = uniqueDiscoveryTitles(topRatedMovies.filter { !$0.isTV })
