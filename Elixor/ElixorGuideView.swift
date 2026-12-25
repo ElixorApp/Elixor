@@ -166,7 +166,7 @@ struct ElixorGuideView: View {
             .replacingOccurrences(of: "‘", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
-            #"(?i)^(?:who(?:'s| is)\s+(?:in|the cast of)|what(?:'s| is)\s+(?:the\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?cast of|cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
+            #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?cast of|cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
