@@ -351,6 +351,11 @@ struct ElixorDiscoveryView: View {
             // Refresh date-filtered shelves after the app returns from the background.
             rebuildAmethystShelfSnapshot()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            guard isVioletCinema else { return }
+            // Refresh date-filtered shelves at local midnight without a repeating timer.
+            rebuildAmethystShelfSnapshot()
+        }
         .onChange(of: isCategoryMenuPresented) { presented in
             onDiscoveryFilterChange?(selectedHomeFilter == "For You" && !presented && selectedGenre == nil)
         }
