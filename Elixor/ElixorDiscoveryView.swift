@@ -56,6 +56,7 @@ struct ElixorDiscoveryView: View {
     @State private var featuredCriticsMovies: [TMDBTitle] = []
     @State private var featuredPopularMovies: [TMDBTitle] = []
     @State private var amethystShelfSnapshot = AmethystDiscoveryShelfSnapshot()
+    @State private var lastAmethystContinueWatchingKeys = Set<String>()
     @State private var genreResults: [TMDBTitle] = []
     @State private var animeTrending: [TMDBTitle] = []
     @State private var animePopular: [TMDBTitle] = []
@@ -336,14 +337,18 @@ struct ElixorDiscoveryView: View {
         }
         .onReceive(watchHistory.$entries) { _ in
             guard isVioletCinema else { return }
-            rebuildAmethystShelfSnapshot()
-        }
-        .onReceive(myListStore.$lists) { _ in
-            guard isVioletCinema else { return }
+            let updatedKeys = continueWatchingTitleKeys
+            guard updatedKeys != lastAmethystContinueWatchingKeys else { return }
+            lastAmethystContinueWatchingKeys = updatedKeys
             rebuildAmethystShelfSnapshot()
         }
         .onChange(of: theme.selectedThemeID) { _ in
             guard isVioletCinema else { return }
+            rebuildAmethystShelfSnapshot()
+        }
+        .onChange(of: scenePhase) { phase in
+            guard isVioletCinema, phase == .active else { return }
+            // Refresh date-filtered shelves after the app returns from the background.
             rebuildAmethystShelfSnapshot()
         }
         .onChange(of: isCategoryMenuPresented) { presented in
@@ -2027,6 +2032,7 @@ struct ElixorDiscoveryView: View {
         guard isVioletCinema else { return }
 
         let continueKeys = continueWatchingTitleKeys
+        lastAmethystContinueWatchingKeys = continueKeys
         let unique: ([TMDBTitle], Set<String>) -> [TMDBTitle] = { items, excluded in
             var seen = excluded
             return items.filter { seen.insert(self.discoveryTitleKey($0)).inserted }
