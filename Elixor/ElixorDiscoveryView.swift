@@ -81,6 +81,10 @@ struct ElixorDiscoveryView: View {
     }
 
     private var spotlightRotationActive: Bool {
+        // Amethyst does not render the rotating spotlight. Keep its feed from
+        // deriving spotlight candidates or running a timer that invalidates the
+        // entire Discovery view every seven seconds.
+        !isVioletCinema &&
         !searchMode &&
         selectedHomeFilter == "For You" &&
         spotlightItems.count > 1 &&
