@@ -678,7 +678,9 @@ final class TMDBService {
             path: "/\(title.mediaType)/\(title.id)/credits"
         )
 
-        return Array(response.cast.prefix(15))
+        // Return the complete cast list. Guide can present the principal
+        // billing first while still honoring explicit full-cast requests.
+        return response.cast
     }
 
     func fetchVideos(for title: TMDBTitle) async throws -> [TMDBVideo] {
