@@ -158,7 +158,13 @@ struct ElixorGuideView: View {
     /// Detect factual cast questions so Guide can answer from TMDB credits
     /// instead of asking a small local model to recall filmography from memory.
     private func parseCastQuery(_ raw: String) -> String? {
-        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // iOS keyboards commonly insert a typographic apostrophe in
+        // "What's". Normalize it before parsing so cast lookups never fall
+        // through to free-form Gemma generation because of punctuation.
+        let cleaned = raw
+            .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "‘", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
             #"(?i)^(?:who(?:'s| is)\s+(?:in|the cast of)|what(?:'s| is)\s+(?:the\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?cast of|cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
