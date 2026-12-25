@@ -2141,17 +2141,20 @@ struct ElixorDiscoveryView: View {
             candidates.append(("Holiday Movie Night", "Seasonal favorites", holidayTitles.filter { !$0.isTV }))
         }
 
-        // Keep the editorial shelves distinct from the rest of For You as well
-        // as from one another. Each source still contributes only its own titles.
-        var usedTitleKeys = Set(spotlightItems.map(discoveryTitleKey))
-            .union(continueWatchingTitleKeys)
+        // Amethyst uses these editorial collections without the Original
+        // For You spotlight/shelf exclusions. Keep only personal-history exclusions
+        // so Collections does not evaluate unrelated spotlight-derived feeds.
+        var usedTitleKeys = Set(continueWatchingTitleKeys)
             .union(watchHistory.recentlyWatched.map { discoveryTitleKey($0.title) })
             .union(myListStore.lists.flatMap { $0.titles }.map(discoveryTitleKey))
-            .union(forYouPickedItems.map(discoveryTitleKey))
-            .union(forYouTopMovieItems.map(discoveryTitleKey))
-            .union(forYouTopShowItems.map(discoveryTitleKey))
-            .union(forYouTrendingItems.map(discoveryTitleKey))
-            .union(forYouNowPlayingItems.map(discoveryTitleKey))
+        if !isVioletCinema {
+            usedTitleKeys.formUnion(spotlightItems.map(discoveryTitleKey))
+            usedTitleKeys.formUnion(forYouPickedItems.map(discoveryTitleKey))
+            usedTitleKeys.formUnion(forYouTopMovieItems.map(discoveryTitleKey))
+            usedTitleKeys.formUnion(forYouTopShowItems.map(discoveryTitleKey))
+            usedTitleKeys.formUnion(forYouTrendingItems.map(discoveryTitleKey))
+            usedTitleKeys.formUnion(forYouNowPlayingItems.map(discoveryTitleKey))
+        }
         var collections: [(title: String, detail: String, items: [TMDBTitle])] = []
         for (title, detail, items) in candidates {
             // Each editorial shelf is filled only from its own source feed.
