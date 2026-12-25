@@ -45,22 +45,34 @@ final class ElixorDiagnostics: ObservableObject {
     private let persistenceQueue = DispatchQueue(label: "com.elixor.diagnostics.persistence", qos: .utility)
     private let reportQueue = DispatchQueue(label: "com.elixor.diagnostics.report", qos: .utility)
     private var pendingPersistenceWorkItem: DispatchWorkItem?
-    private var pendingReportWorkItem: DispatchWorkItem?
+    // Accessed only on the main queue. Coalesces bursts into one report build.
+    private var reportRefreshScheduled = false
 
     private func refreshCompactReport() {
-        let snapshot = entries
-        let header = deviceHeader
-        pendingReportWorkItem?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        guard !reportRefreshScheduled else { return }
+        reportRefreshScheduled = true
+
+        // A single trailing refresh prevents a report build from being enqueued
+        // for every MPV log line during continuous playback.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
             guard let self else { return }
-            let report = self.buildCompactReport(source: snapshot, header: header)
-            DispatchQueue.main.async {
-                guard self.entries == snapshot else { return }
-                self.compactReportText = report
+            let snapshot = self.entries
+            let header = self.deviceHeader
+            self.reportQueue.async { [weak self] in
+                guard let self else { return }
+                let report = self.buildCompactReport(source: snapshot, header: header)
+                DispatchQueue.main.async {
+                    self.reportRefreshScheduled = false
+                    if self.entries == snapshot {
+                        self.compactReportText = report
+                    } else {
+                        // New entries arrived during generation; build once for
+                        // the newest snapshot rather than publishing stale data.
+                        self.refreshCompactReport()
+                    }
+                }
             }
         }
-        pendingReportWorkItem = work
-        reportQueue.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 
     private func buildCompactReport(source: [String], header: [String]) -> String {
@@ -334,7 +346,6 @@ final class ElixorDiagnostics: ObservableObject {
         DispatchQueue.main.async {
             self.entries.removeAll()
             self.pendingPersistenceWorkItem?.cancel()
-            self.pendingReportWorkItem?.cancel()
             self.refreshCompactReport()
             let key = self.storageKey
             self.persistenceQueue.async { UserDefaults.standard.removeObject(forKey: key) }
