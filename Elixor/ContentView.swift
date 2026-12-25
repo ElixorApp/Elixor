@@ -27,7 +27,7 @@ struct ContentView: View {
     private var background: Color { theme.palette.background }
     private var surface: Color { theme.palette.surface }
     private var accent: Color { theme.palette.accent }
-    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
+    private var isVioletCinema: Bool { theme.composition == .amethyst }
 
     private var selectedScreen: AnyView {
         switch selectedTab {

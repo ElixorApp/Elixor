@@ -1,6 +1,14 @@
 import SwiftUI
 import Combine
 
+/// A theme's screen-composition identity is separate from its semantic colors.
+/// New themes can introduce distinct layouts without coupling layout decisions
+/// to palette values or hard-coded theme identifiers.
+enum ElixorThemeComposition {
+    case original
+    case amethyst
+}
+
 /// Shared semantic colors for the app. Screens should consume semantic roles
 /// from the active palette rather than defining theme-specific colors locally.
 struct ElixorThemePalette {
@@ -47,6 +55,7 @@ struct ElixorThemeDefinition: Identifiable {
     let name: String
     let subtitle: String
     let palette: ElixorThemePalette
+    let composition: ElixorThemeComposition
     let isSelectable: Bool
 
     static let original = ElixorThemeDefinition(
@@ -54,6 +63,7 @@ struct ElixorThemeDefinition: Identifiable {
         name: "Original",
         subtitle: "The original Elixor v1.1 design",
         palette: .original,
+        composition: .original,
         isSelectable: true
     )
 
@@ -62,6 +72,7 @@ struct ElixorThemeDefinition: Identifiable {
         name: "Amethyst",
         subtitle: "A completely new layout and visual identity",
         palette: .violetCinema,
+        composition: .amethyst,
         isSelectable: true
     )
 
@@ -95,6 +106,7 @@ final class ElixorThemeManager: ObservableObject {
     }
 
     var palette: ElixorThemePalette { activeDefinition.palette }
+    var composition: ElixorThemeComposition { activeDefinition.composition }
     var displayName: String { activeDefinition.name }
 
     func selectTheme(id: String) {

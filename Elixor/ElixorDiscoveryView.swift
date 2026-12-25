@@ -84,7 +84,7 @@ struct ElixorDiscoveryView: View {
     @ObservedObject private var theme = ElixorThemeManager.shared
     private var accent: Color { theme.palette.accent }
     private var background: Color { theme.palette.background }
-    private var isVioletCinema: Bool { theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID }
+    private var isVioletCinema: Bool { theme.composition == .amethyst }
 
     private var spotlightItems: [TMDBTitle] {
         var items = uniqueDiscoveryTitles(trending, excluding: continueWatchingTitleKeys)
