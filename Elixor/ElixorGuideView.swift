@@ -74,7 +74,9 @@ struct ElixorGuideView: View {
                     ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
                         HStack {
                             if message.1 { Spacer(minLength: 35) }
-                            Text(message.0).font(.system(size: 12)).foregroundStyle(palette.primaryText)
+                            Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.primaryText)
                                 .padding(13).background(message.1 ? palette.accent.opacity(0.22) : palette.surface,
                                                        in: RoundedRectangle(cornerRadius: 14))
                             if !message.1 { Spacer(minLength: 35) }
@@ -153,6 +155,26 @@ struct ElixorGuideView: View {
         return nil
     }
 
+    /// Detect factual cast questions so Guide can answer from TMDB credits
+    /// instead of asking a small local model to recall filmography from memory.
+    private func parseCastQuery(_ raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = [
+            #"(?i)^who(?:'s| is) (?:in|the cast of) (.+?)[?!.]*$"#,
+            #"(?i)^what(?:'s| is) the cast of (.+?)[?!.]*$"#,
+            #"(?i)^cast of (.+?)[?!.]*$"#,
+            #"(?i)^actors? in (.+?)[?!.]*$"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            let title = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return title.isEmpty ? nil : title
+        }
+        return nil
+    }
+
     private func restoreConversationIfNeeded() {
         guard messages.count == 1, !savedTranscript.isEmpty else { return }
         let restored = savedTranscript.split(separator: "\n").compactMap { line -> (String, Bool)? in
@@ -170,6 +192,58 @@ struct ElixorGuideView: View {
         guard !value.isEmpty else { return }
         messages.append((value, true))
         appendTranscript("U:", value)
+
+        if let castTitle = parseCastQuery(value) {
+            messages.append(("Checking verified cast credits for \\(castTitle)…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    let results = try await TMDBService.shared.searchTitles(castTitle)
+                    let normalized = castTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let candidates = results.filter { !$0.isTV }
+                    let exactMatches = candidates.filter {
+                        $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
+                    }
+                    let ranked = (exactMatches.isEmpty ? candidates : exactMatches).sorted {
+                        let leftYear = Int($0.releaseYear) ?? Int.max
+                        let rightYear = Int($1.releaseYear) ?? Int.max
+                        if leftYear != rightYear { return leftYear < rightYear }
+                        return ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                    }
+                    guard let match = ranked.first else {
+                        let answer = "I couldn't identify a matching movie for “\\(castTitle)” in TMDB. Which movie and year did you mean?"
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    let cast = try await TMDBService.shared.fetchCast(for: match)
+                    guard !cast.isEmpty else {
+                        let answer = "I found \\(match.displayTitle) (\\(match.releaseYear)), but TMDB didn't return cast credits."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    let names = cast.prefix(12).map { member in
+                        if let character = member.character, !character.isEmpty {
+                            return "• **\\(member.name)** as \\(character)"
+                        }
+                        return "• **\\(member.name)**"
+                    }.joined(separator: "\\n")
+                    let answer = "**\\(match.displayTitle) (\\(match.releaseYear)) — principal cast**\\n\\n\\(names)\\n\\n*Cast data: TMDB.*"
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                } catch {
+                    let answer = "I couldn't retrieve verified cast credits for \\(castTitle) right now. Please try again. (\\(error.localizedDescription))"
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
 
         if let request = parseTitleCommand(value) {
             messages.append(("Searching Elixor for \(request.query)…", false))
