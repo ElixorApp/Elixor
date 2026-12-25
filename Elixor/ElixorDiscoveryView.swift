@@ -1352,7 +1352,7 @@ struct ElixorDiscoveryView: View {
             .padding(.top, 12)
 
             HStack(spacing: 8) {
-                ForEach(["Movies", "TV", "Anime"], id: \\.self) { option in
+                ForEach(["Movies", "TV", "Anime"], id: \.self) { option in
                     let value = option == "Movies" ? "movie" : (option == "TV" ? "tv" : "anime")
                     Button {
                         categoryMediaType = value
