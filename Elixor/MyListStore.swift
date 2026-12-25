@@ -21,6 +21,7 @@ final class MyListStore: ObservableObject {
     private let legacyStorageKey = "com.elixor.my-list.v1"
     private let unscopedCollectionsKey = "com.elixor.my-list.collections.v2"
     private var loadedProfileID: UUID
+    private let persistenceQueue = DispatchQueue(label: "com.elixor.my-list.persistence", qos: .utility)
 
     @Published private(set) var lists: [ElixorSavedList]
 
@@ -136,7 +137,18 @@ final class MyListStore: ObservableObject {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(lists) else { return }
-        UserDefaults.standard.set(data, forKey: storageKey(for: loadedProfileID))
+        let snapshot = lists
+        let key = storageKey(for: loadedProfileID)
+        persistenceQueue.async {
+            let started = DispatchTime.now().uptimeNanoseconds
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            UserDefaults.standard.set(data, forKey: key)
+            ElixorPerformanceMetrics.record(
+                "my_list_persist",
+                elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
+                itemCount: snapshot.reduce(0) { $0 + $1.titles.count },
+                payloadBytes: data.count
+            )
+        }
     }
 }

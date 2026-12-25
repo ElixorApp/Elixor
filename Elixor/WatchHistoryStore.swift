@@ -48,6 +48,7 @@ final class WatchHistoryStore: ObservableObject {
     private var loadedProfileID: UUID
     private var lastWriteByTitle: [String: Date] = [:]
     private let defaults = UserDefaults.standard
+    private let persistenceQueue = DispatchQueue(label: "com.elixor.watch-history.persistence", qos: .utility)
 
     private init() {
         loadedProfileID = ProfileManager.shared.activeProfileID
@@ -115,8 +116,19 @@ final class WatchHistoryStore: ObservableObject {
     }
 
     private func persistFeedback() {
-        guard let data = try? JSONEncoder().encode(feedbackByTitle) else { return }
-        defaults.set(data, forKey: feedbackStorageKey)
+        let snapshot = feedbackByTitle
+        let key = feedbackStorageKey
+        persistenceQueue.async {
+            let started = DispatchTime.now().uptimeNanoseconds
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            UserDefaults.standard.set(data, forKey: key)
+            ElixorPerformanceMetrics.record(
+                "watch_history_feedback_persist",
+                elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
+                itemCount: snapshot.count,
+                payloadBytes: data.count
+            )
+        }
     }
 
     func recordMoviePlaybackStarted(for title: TMDBTitle) {
@@ -308,7 +320,18 @@ final class WatchHistoryStore: ObservableObject {
     }
 
     private func persistEntries() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        defaults.set(data, forKey: storageKey)
+        let snapshot = entries
+        let key = storageKey
+        persistenceQueue.async {
+            let started = DispatchTime.now().uptimeNanoseconds
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            UserDefaults.standard.set(data, forKey: key)
+            ElixorPerformanceMetrics.record(
+                "watch_history_entries_persist",
+                elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
+                itemCount: snapshot.count,
+                payloadBytes: data.count
+            )
+        }
     }
 }
