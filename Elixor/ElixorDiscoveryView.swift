@@ -2984,6 +2984,8 @@ struct ElixorDiscoveryView: View {
 
         isLoading = true
         errorMessage = nil
+        let discoveryLoadStartedAt = DispatchTime.now().uptimeNanoseconds
+        let initialFetchStartedAt = discoveryLoadStartedAt
 
         // First pages populate the screen quickly. Each category has its own
         // endpoint so Movie and Show shelves never accidentally mix media types.
@@ -3014,6 +3016,13 @@ struct ElixorDiscoveryView: View {
         let newAiringToday = await airingTodayTask ?? []
         let newOnTheAir = await onTheAirTask ?? []
         let newTopRatedShows = await topRatedShowsTask ?? []
+        ElixorPerformanceMetrics.record(
+            "discovery.initial_fetch",
+            elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - initialFetchStartedAt,
+            itemCount: [newTrending, newMovieTrending, newShowTrending, newMovies, newShows, newTopMovies, newTopShows, newNowPlaying, newUpcoming, newTopRatedMovies, newAiringToday, newOnTheAir, newTopRatedShows].reduce(0) { $0 + $1.count },
+            payloadBytes: 0
+        )
+        let initialAssemblyStartedAt = DispatchTime.now().uptimeNanoseconds
 
         trending = uniqueDiscoveryTitles(newTrending + newMovieTrending + newShowTrending)
         movieTrendingFeed = uniqueDiscoveryTitles(newMovieTrending)
@@ -3038,6 +3047,12 @@ struct ElixorDiscoveryView: View {
         featuredPopularMovies = uniqueDiscoveryTitles(newMovies.filter { !$0.isTV })
         featuredCriticsMovies = uniqueDiscoveryTitles(newTopRatedMovies.filter { !$0.isTV })
         rebuildAmethystShelfSnapshot()
+        ElixorPerformanceMetrics.record(
+            "discovery.initial_assembly",
+            elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - initialAssemblyStartedAt,
+            itemCount: trending.count + movies.count + shows.count + topMovies.count + topShows.count + nowPlayingMovies.count + upcomingMovies.count + topRatedMovies.count + airingTodayShows.count + onTheAirShows.count + topRatedShows.count,
+            payloadBytes: 0
+        )
         isLoading = false
 
         // Dedicated Movies/Shows destinations should become interactive as soon
@@ -3047,6 +3062,7 @@ struct ElixorDiscoveryView: View {
 
         // Fetch three pages per feed. A failed page is isolated and cannot
         // erase successful results from another shelf.
+        let expandedFetchStartedAt = DispatchTime.now().uptimeNanoseconds
         async let movieTrending2Task: [TMDBTitle]? = try? await TMDBService.shared.fetchTrendingMovies(page: 2)
         async let movieTrending3Task: [TMDBTitle]? = try? await TMDBService.shared.fetchTrendingMovies(page: 3)
         async let movieTrending4Task: [TMDBTitle]? = try? await TMDBService.shared.fetchTrendingMovies(page: 4)
@@ -3151,6 +3167,14 @@ struct ElixorDiscoveryView: View {
         topShowPages.append(contentsOf: topShowsPage2)
         topShowPages.append(contentsOf: topShowsPage3)
 
+        ElixorPerformanceMetrics.record(
+            "discovery.expanded_fetch",
+            elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - expandedFetchStartedAt,
+            itemCount: movieTrendingPages.count + showTrendingPages.count + moviePages.count + showPages.count + topMoviePages.count + nowPlayingPages.count + upcomingPages.count + airingPages.count + onAirPages.count + topShowPages.count,
+            payloadBytes: 0
+        )
+        let expandedAssemblyStartedAt = DispatchTime.now().uptimeNanoseconds
+
         movieTrendingFeed = allMovieTrending
         showTrendingFeed = allShowTrending
         movies = uniqueDiscoveryTitles(moviePages.filter { !$0.isTV })
@@ -3174,6 +3198,18 @@ struct ElixorDiscoveryView: View {
             errorMessage = "Discovery couldn't load. Check your connection and try again."
         }
         isLoading = false
+        ElixorPerformanceMetrics.record(
+            "discovery.expanded_assembly",
+            elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - expandedAssemblyStartedAt,
+            itemCount: trending.count + movies.count + shows.count + topRatedMovies.count + topRatedShows.count,
+            payloadBytes: 0
+        )
+        ElixorPerformanceMetrics.record(
+            "discovery.total_load",
+            elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - discoveryLoadStartedAt,
+            itemCount: trending.count + movies.count + shows.count,
+            payloadBytes: 0
+        )
     }
 
     @MainActor
