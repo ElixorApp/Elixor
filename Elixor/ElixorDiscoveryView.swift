@@ -47,6 +47,7 @@ struct ElixorDiscoveryView: View {
     @State private var animeAiring: [TMDBTitle] = []
     @State private var animeFilms: [TMDBTitle] = []
     @State private var showCategoriesScreen = false
+    @State private var isLoadingGenre = false
     @State private var categoryMediaType = "movie"
     @State private var genreTotalPages = 1
     @State private var genrePage = 1
@@ -210,8 +211,14 @@ struct ElixorDiscoveryView: View {
             ZStack {
                 theme.palette.background.ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
-                    categoryPickerPanel
-                        .padding(.top, 12)
+                    if selectedGenre != nil {
+                        selectedGenreGrid
+                            .padding(.top, 12)
+                            .padding(.bottom, 36)
+                    } else {
+                        categoryPickerPanel
+                            .padding(.top, 12)
+                    }
                 }
             }
             .preferredColorScheme(.dark)
@@ -250,15 +257,13 @@ struct ElixorDiscoveryView: View {
                     if let (showsPage, moviesPage) = try? await (animeShows, animeMovies) {
                         genreResults = uniqueDiscoveryTitles(showsPage.results + moviesPage.results)
                     }
-                    if let (popular, trendingFeed, topRated, airing, films) = try? await (
-                        animePopularFeed, animeTrendingFeed, animeTopRatedFeed, animeAiringFeed, animeFilmFeed
-                    ) {
-                        animePopular = popular
-                        animeTrending = trendingFeed
-                        animeTopRated = topRated
-                        animeAiring = airing
-                        animeFilms = films
-                    }
+                    // Keep each feed isolated so one failed request cannot
+                    // hide every other Anime shelf.
+                    animePopular = (try? await animePopularFeed) ?? []
+                    animeTrending = (try? await animeTrendingFeed) ?? []
+                    animeTopRated = (try? await animeTopRatedFeed) ?? []
+                    animeAiring = (try? await animeAiringFeed) ?? []
+                    animeFilms = (try? await animeFilmFeed) ?? []
                 }
             }
 
@@ -444,11 +449,6 @@ struct ElixorDiscoveryView: View {
                 if !showAiringTodayItems.isEmpty { violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today") }
                 if !showOnAirItems.isEmpty { violetCinemaPosterShelf(showOnAirItems, title: "On The Air") }
                 if !showTopRatedItems.isEmpty { violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated Shows") }
-            } else {
-                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
-                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
-                if !movieTopRatedItems.isEmpty { violetCinemaPosterShelf(movieTopRatedItems, title: "Critically Acclaimed") }
-                if !showTrendingItems.isEmpty { violetCinemaPosterShelf(showTrendingItems, title: "Trending Series") }
             }
         }
         .padding(.top, 4)
@@ -1379,7 +1379,12 @@ struct ElixorDiscoveryView: View {
     }
 
     private var categoryGenres: [(name: String, movieID: Int, tvID: Int)] {
-        categoryMediaType == "anime" ? genreOptions.filter { $0.name == "Animation" } : genreOptions
+        guard categoryMediaType == "anime" else { return genreOptions }
+        let animeRelevantGenres: Set<String> = [
+            "Action", "Adventure", "Animation", "Comedy", "Drama",
+            "Family", "Fantasy", "Mystery", "Science Fiction"
+        ]
+        return genreOptions.filter { animeRelevantGenres.contains($0.name) }
     }
 
     private func genreIndexColumn(_ genres: [(offset: Int, element: (name: String, movieID: Int, tvID: Int))]) -> some View {
@@ -2246,26 +2251,33 @@ struct ElixorDiscoveryView: View {
             }
             .padding(.horizontal, 20)
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 12),
-                    GridItem(.flexible(), spacing: 12),
-                    GridItem(.flexible(), spacing: 12)
-                ],
-                alignment: .center,
-                spacing: 18
-            ) {
-                ForEach(items) { item in
-                    posterCard(item, width: nil)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .onAppear {
-                            if item.id == items.last?.id {
-                                Task { await loadNextGenrePageIfNeeded() }
+            if isLoadingGenre {
+                ProgressView()
+                    .tint(accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+            } else {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ],
+                    alignment: .center,
+                    spacing: 18
+                ) {
+                    ForEach(items) { item in
+                        posterCard(item, width: nil)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .onAppear {
+                                if item.id == items.last?.id {
+                                    Task { await loadNextGenrePageIfNeeded() }
+                                }
                             }
-                        }
+                    }
                 }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
 
             if isLoadingGenreMore {
                 ProgressView().tint(accent).padding(.vertical, 18)
@@ -2321,6 +2333,8 @@ struct ElixorDiscoveryView: View {
     private func loadGenre(_ genre: (name: String, movieID: Int, tvID: Int), mediaType: String) async {
         genrePage = 1
         isLoadingGenreMore = false
+        isLoadingGenre = true
+        defer { isLoadingGenre = false }
         genreResults = []
         holidayTitles = []
         do {
@@ -2818,26 +2832,11 @@ struct ElixorDiscoveryView: View {
     }
 
     @MainActor
-    /// The Amethyst landing page only needs a single featured title. Avoid
-    /// warming every catalog shelf and personalized recommendation feed until
-    /// the user actually enters Movies or TV Shows.
+    /// Populate the landing page with independent editorial feeds. The old
+    /// one-request shortcut reused Trending as Top 10 and left the remaining
+    /// shelves without data.
     private func loadVioletLanding() async {
-        isLoading = true
-        errorMessage = nil
-
-        do {
-            let featured = try await TMDBService.shared.fetchTrendingMovies(page: 1)
-            let titles = uniqueDiscoveryTitles(featured.filter { !$0.isTV })
-            movieTrendingFeed = titles
-            trending = titles
-            topMovies = Array(titles.prefix(10))
-            featuredTrendingMovies = titles
-            isLoading = false
-        } catch {
-            isLoading = false
-            errorMessage = "Discovery could not load right now. Pull to try again."
-            print("Elixor Violet landing error: \(error.localizedDescription)")
-        }
+        await loadDiscovery()
     }
 
     private func loadDiscovery() async {

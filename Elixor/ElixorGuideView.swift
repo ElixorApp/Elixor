@@ -160,7 +160,7 @@ struct ElixorGuideView: View {
     private func parseCastQuery(_ raw: String) -> String? {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
-            #"(?i)^(?:who(?:'s| is)\s+(?:in|the cast of)|what(?:'s| is)\s+the cast of|(?:show|list)\s+(?:me\s+)?the cast of|cast of|cast for|actors? in)\s+(.+?)[?!.]*$"#,
+            #"(?i)^(?:who(?:'s| is)\s+(?:in|the cast of)|what(?:'s| is)\s+(?:the\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?cast of|cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {

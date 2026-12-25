@@ -514,7 +514,7 @@ final class TMDBService {
             queryItems.append(URLQueryItem(name: "vote_count.gte", value: String(minimumVoteCount)))
         }
         let response: TMDBResponse = try await request(
-            path: "/discover/\\(mediaType)",
+            path: "/discover/\(mediaType)",
             queryItems: queryItems
         )
         return response.results
