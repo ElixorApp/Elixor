@@ -19,7 +19,9 @@ final class ElixorDiagnostics: ObservableObject {
         if entries != storedEntries {
             UserDefaults.standard.set(entries, forKey: storageKey)
         }
-        refreshCompactReport()
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshCompactReport()
+        }
     }
 
     private var deviceHeader: [String] {
