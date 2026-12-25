@@ -157,16 +157,30 @@ struct ElixorGuideView: View {
 
     /// Detect factual cast questions so Guide can answer from TMDB credits
     /// instead of asking a small local model to recall filmography from memory.
+    private func lastDiscussedMovieTitle() -> String? {
+        // Resolve short follow-ups such as "the full cast" against the most
+        // recent explicit film title already present in this conversation.
+        let yearPattern = #"(?i)([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\((19|20)\d{2}\)"#
+        guard let regex = try? NSRegularExpression(pattern: yearPattern) else { return nil }
+        for (text, _) in messages.reversed() {
+            let range = NSRange(text.startIndex..., in: text)
+            guard let match = regex.matches(in: text, range: range).last,
+                  let titleRange = Range(match.range(at: 1), in: text) else { continue }
+            let title = text[titleRange].trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            if !title.isEmpty { return title }
+        }
+        return nil
+    }
+
+    /// Route cast questions to TMDB rather than asking the small local model
+    /// to recall factual credits. Supports both explicit titles and follow-ups.
     private func parseCastQuery(_ raw: String) -> String? {
-        // iOS keyboards commonly insert a typographic apostrophe in
-        // "What's". Normalize it before parsing so cast lookups never fall
-        // through to free-form Gemma generation because of punctuation.
         let cleaned = raw
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "‘", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
-            #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?cast of|cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
+            #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
@@ -176,6 +190,12 @@ struct ElixorGuideView: View {
             let title = String(cleaned[range])
                 .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             return title.isEmpty ? nil : title
+        }
+
+        let followUpPattern = #"(?i)^(?:and\s+)?(?:what(?:['’]?s| is)\s+)?(?:the\s+)?(?:full\s+)?cast(?:\s+list)?[?!.]*$"#
+        if let regex = try? NSRegularExpression(pattern: followUpPattern),
+           regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) != nil {
+            return lastDiscussedMovieTitle()
         }
         return nil
     }
