@@ -3058,7 +3058,15 @@ struct ElixorDiscoveryView: View {
         // Dedicated Movies/Shows destinations should become interactive as soon
         // as their first page is ready. Do not hold tab navigation hostage while
         // the home feed downloads dozens of extra pages.
-        if initialFilter != nil { return }
+        if initialFilter != nil {
+            ElixorPerformanceMetrics.record(
+                "discovery.total_load",
+                elapsedNanoseconds: DispatchTime.now().uptimeNanoseconds - discoveryLoadStartedAt,
+                itemCount: trending.count + movies.count + shows.count,
+                payloadBytes: 0
+            )
+            return
+        }
 
         // Fetch three pages per feed. A failed page is isolated and cannot
         // erase successful results from another shelf.
@@ -3107,9 +3115,6 @@ struct ElixorDiscoveryView: View {
         var showTrendingPages = newShowTrending
         showTrendingPages.append(contentsOf: showTrendingPage2)
         showTrendingPages.append(contentsOf: showTrendingPage3)
-
-        let allMovieTrending = uniqueDiscoveryTitles(movieTrendingPages.filter { !$0.isTV })
-        let allShowTrending = uniqueDiscoveryTitles(showTrendingPages.filter(\.isTV))
 
         let moviesPage2 = (await movies2Task) ?? []
         let moviesPage3 = (await movies3Task) ?? []
@@ -3174,6 +3179,8 @@ struct ElixorDiscoveryView: View {
             payloadBytes: 0
         )
         let expandedAssemblyStartedAt = DispatchTime.now().uptimeNanoseconds
+        let allMovieTrending = uniqueDiscoveryTitles(movieTrendingPages.filter { !$0.isTV })
+        let allShowTrending = uniqueDiscoveryTitles(showTrendingPages.filter(\.isTV))
 
         movieTrendingFeed = allMovieTrending
         showTrendingFeed = allShowTrending
