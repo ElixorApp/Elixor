@@ -248,7 +248,7 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    let names = cast.enumerated().map { index, member in
+                    let names = cast.map { member in
                         if let character = member.character, !character.isEmpty {
                             return "- **\(member.name)** as \(character)"
                         }
