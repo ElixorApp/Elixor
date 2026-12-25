@@ -21,7 +21,14 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          brew install pkg-config wget meson ninja nasm sdl2 cmake
+          # Install Meson in an isolated venv. The current Homebrew Meson formula
+          # pulls Python 3.15 and can fail while linking over runner-managed Python.
+          python3 -m venv "$RUNNER_TEMP/meson-venv"
+          "$RUNNER_TEMP/meson-venv/bin/python" -m pip install --disable-pip-version-check meson
+          echo "$RUNNER_TEMP/meson-venv/bin" >> "$GITHUB_PATH"
+
+          # Keep the remaining native build dependencies under Homebrew.
+          brew install pkg-config wget ninja nasm sdl2 cmake
 
       - name: Clone Nuvio MPVKit source
         run: |
