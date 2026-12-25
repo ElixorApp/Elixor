@@ -52,7 +52,9 @@ jobs:
       - name: Check out the complete cinematic Elixor app project
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          # A workflow_run event carries the MPVKit commit, not the Elixor app commit.
+          # Always build the current feature branch when MPVKit finishes; use the event SHA for normal pushes/manual runs.
+          ref: ${{ github.event_name == 'workflow_run' && 'feature/violet-cinema' || github.sha }}
 
       - name: Overlay only the shared subtitle-probe sources; preserve branch-specific Discovery and download UI
         run: |
