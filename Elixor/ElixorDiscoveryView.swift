@@ -594,18 +594,18 @@ struct ElixorDiscoveryView: View {
                 }
             } else if isMovies {
                 violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies")
-                violetCinemaPosterShelf(movieTrendingItems, title: "Now Trending")
-                violetCinemaPosterShelf(moviePopularItems, title: "Popular Movies")
-                violetCinemaPosterShelf(movieNowPlayingItems, title: "In Theaters")
-                violetCinemaPosterShelf(movieUpcomingItems, title: "Coming Soon")
-                violetCinemaPosterShelf(movieTopRatedItems, title: "Top Rated Movies")
+                violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Now Trending")
+                violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies")
+                violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters")
+                violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon")
+                violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Movies")
             } else {
                 violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 TV Shows")
-                violetCinemaPosterShelf(showTrendingItems, title: "Now Trending")
-                violetCinemaPosterShelf(showPopularItems, title: "Popular TV Shows")
-                violetCinemaPosterShelf(showAiringTodayItems, title: "Airing Today")
-                violetCinemaPosterShelf(showOnAirItems, title: "Currently Airing")
-                violetCinemaPosterShelf(showTopRatedItems, title: "Top Rated TV Shows")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Now Trending")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular TV Shows")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showOnAir, title: "Currently Airing")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated TV Shows")
             }
         }
         .padding(.top, 8)
