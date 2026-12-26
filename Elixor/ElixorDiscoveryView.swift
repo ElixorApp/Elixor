@@ -2982,6 +2982,11 @@ struct ElixorDiscoveryView: View {
     /// shelves without data.
     private func loadVioletLanding() async {
         await loadDiscovery()
+        if animeAiring.isEmpty {
+            animeAiring = uniqueDiscoveryTitles(
+                (try? await TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "first_air_date.desc")) ?? []
+            )
+        }
     }
 
     private func loadDiscovery() async {

@@ -119,9 +119,11 @@ struct ContentView: View {
             profileChooser
         }
         .sheet(isPresented: $showingGuideOverlay) {
-            ElixorGuideView()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
+            ElixorGuideView(compactPresentation: true)
+                .presentationDetents([.height(440)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(24)
+                .presentationBackground(.ultraThinMaterial)
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
@@ -176,96 +178,95 @@ struct ContentView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        Group {
             if isVioletCinema {
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen.toggle() }
-                } label: {
-                    ZStack {
-                        Circle().fill(theme.palette.elevatedSurface).overlay(Circle().stroke(theme.palette.accent.opacity(0.45), lineWidth: 1)).frame(width: 42, height: 42)
-                        if isVioletRailOpen {
-                            Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).transition(.opacity.combined(with: .scale))
-                        } else {
-                            ZStack {
-                                Image(systemName: "line.3.horizontal")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(theme.palette.accent)
-                                    .frame(width: 36, height: 36)
+                HStack(spacing: 7) {
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen.toggle() }
+                    } label: {
+                        Image(systemName: "rectangle.split.3x1").font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(theme.palette.primaryText).frame(width: 36, height: 36)
+                            .background(theme.palette.surface, in: Circle())
+                            .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
+                    }.buttonStyle(.plain).accessibilityLabel("Open navigation menu")
+                    Button {
+                        isVioletRailOpen = false; showingGuideOverlay = true
+                    } label: {
+                        Image(systemName: "sparkles").font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(theme.palette.accent).frame(width: 36, height: 36)
+                            .background(theme.palette.accent.opacity(0.12), in: Circle())
+                            .overlay(Circle().stroke(theme.palette.accent.opacity(0.3), lineWidth: 1))
+                    }.buttonStyle(.plain).accessibilityLabel("Open Elixor Assistant")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            tabBeforeSearch = selectedTab == "Search" ? "Home" : selectedTab
+                            selectedTab = "Search"; isVioletRailOpen = false
                         }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+                            Text("Search movies, shows...").font(.system(size: 11, weight: .medium))
+                                .lineLimit(1).minimumScaleFactor(0.75)
+                            Spacer(minLength: 0)
+                        }.foregroundStyle(theme.palette.secondaryText).padding(.horizontal, 11)
+                            .frame(height: 36).background(theme.palette.surface, in: Capsule())
+                            .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
+                    }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                    Menu {
+                        Section("Switch profile") {
+                            ForEach(profiles.profiles) { profile in
+                                Button { profiles.selectProfile(profile.id); selectedTab = "Home" } label: {
+                                    if profile.id == profiles.activeProfileID { Label(profile.name, systemImage: "checkmark") }
+                                    else { Text(profile.name) }
+                                }
+                            }
                         }
-                    }.frame(width: 46, height: 46).contentShape(Circle())
+                        Divider()
+                        Button { withAnimation { selectedTab = "Profile"; isVioletRailOpen = false } } label: {
+                            Label("Manage profiles", systemImage: "person.crop.circle")
+                        }
+                    } label: { profileAvatar(for: profiles.activeProfile, size: 30).frame(width: 34, height: 36) }
+                    .accessibilityLabel("Switch profile")
+                    Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
+                        Image(systemName: "gearshape").font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(theme.palette.secondaryText).frame(width: 32, height: 36)
+                    }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isVioletRailOpen ? "Close navigation menu" : "Open navigation menu")
+                .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9).background(background)
             } else {
-                Image("ElixorWordmark").resizable().scaledToFit().frame(maxWidth: 205, maxHeight: 48, alignment: .leading).accessibilityLabel("Elixor — Your Personal Cinema")
-            }
-            if isVioletCinema {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        tabBeforeSearch = selectedTab == "Search" ? "Home" : selectedTab
-                        selectedTab = "Search"
-                        isVioletRailOpen = false
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
-                        Text("Search movies, shows…")
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(theme.palette.secondaryText)
-                    .padding(.horizontal, 11)
-                    .frame(height: 36)
-                    .background(theme.palette.elevatedSurface, in: Capsule())
-                    .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Search movies and shows")
-            }
-            // The search field already expands to the remaining Amethyst
-            // header width. A second flexible Spacer here made the HStack
-            // report an oversized ideal width and pushed the whole screen off-axis.
-            if !isVioletCinema { Spacer(minLength: 8) }
-            Menu {
-                Section("Switch profile") {
-                    ForEach(profiles.profiles) { profile in
-                        Button { profiles.selectProfile(profile.id); selectedTab = "Home" } label: {
-                            if profile.id == profiles.activeProfileID { Label(profile.name, systemImage: "checkmark") } else { Text(profile.name) }
+                HStack(spacing: 10) {
+                    Image("ElixorWordmark").resizable().scaledToFit()
+                        .frame(maxWidth: 205, maxHeight: 48, alignment: .leading)
+                        .accessibilityLabel("Elixor — Your Personal Cinema")
+                    Spacer(minLength: 8)
+                    Menu {
+                        Section("Switch profile") {
+                            ForEach(profiles.profiles) { profile in
+                                Button { profiles.selectProfile(profile.id); selectedTab = "Home" } label: {
+                                    if profile.id == profiles.activeProfileID { Label(profile.name, systemImage: "checkmark") }
+                                    else { Text(profile.name) }
+                                }
+                            }
                         }
+                        Divider()
+                        Button { withAnimation { selectedTab = "Profile" } } label: { Label("Manage profiles", systemImage: "person.crop.circle") }
+                    } label: {
+                        HStack(spacing: 7) {
+                            profileAvatar(for: profiles.activeProfile, size: 30)
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.65))
+                        }.padding(.horizontal, 6).padding(.vertical, 5).background(surface).clipShape(Capsule())
                     }
-                }
-                Divider()
-                Button { withAnimation { selectedTab = "Profile"; isVioletRailOpen = false } } label: { Label("Manage profiles", systemImage: "person.crop.circle") }
-            } label: {
-                HStack(spacing: 7) { profileAvatar(for: profiles.activeProfile, size: 30); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.65)) }.padding(.horizontal, 6).padding(.vertical, 5).background(surface).clipShape(Capsule())
-            }.accessibilityLabel("Switch profile")
-            Button {
-                isVioletRailOpen = false
-                showingGuideOverlay = true
-            } label: {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(accent)
-                    .frame(width: 37, height: 37)
-                    .background(surface, in: Circle())
+                    Button { showingGuideOverlay = true } label: {
+                        Image(systemName: "sparkles").font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(accent).frame(width: 37, height: 37).background(surface, in: Circle())
+                    }.buttonStyle(.plain)
+                    Button { withAnimation { selectedTab = "Settings" } } label: {
+                        Image(systemName: "gearshape").font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
+                    }.buttonStyle(.plain)
+                }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12).background(background)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open Elixor Assistant")
-            Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
-                Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.88)).frame(width: 37, height: 37).background(surface).clipShape(Circle())
-            }.buttonStyle(.plain).accessibilityLabel("Settings")
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(background)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
+        }.frame(maxWidth: .infinity, alignment: .leading).clipped()
     }
 
     private var violetNavigationRail: some View {

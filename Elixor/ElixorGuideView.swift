@@ -3,6 +3,7 @@ import SwiftUI
 /// Elixor Assistant always has a useful offline intelligence path. Gemma is an
 /// optional local runtime; no cloud inference or paid API is used.
 struct ElixorGuideView: View {
+    var compactPresentation: Bool = false
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var theme = ElixorThemeManager.shared
     @ObservedObject private var history = WatchHistoryStore.shared
@@ -50,7 +51,7 @@ struct ElixorGuideView: View {
     private var guideHeader: some View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold))
+                Image(systemName: compactPresentation ? "xmark" : "chevron.left").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.primaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel("Back")
             VStack(alignment: .leading, spacing: 3) {
@@ -63,7 +64,7 @@ struct ElixorGuideView: View {
                     .foregroundStyle(palette.secondaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
             }.buttonStyle(.plain).disabled(isGenerating || messages.count <= 1).accessibilityLabel("Clear chat")
         }
-        .padding(.horizontal, 18).padding(.vertical, 10).background(palette.background)
+        .padding(.horizontal, 18).padding(.vertical, 10).background(compactPresentation ? Color.clear : palette.background)
     }
 
     var body: some View {
@@ -129,7 +130,7 @@ struct ElixorGuideView: View {
                             }
                         }
                     }
-                }.padding(18)
+                }.padding(compactPresentation ? 14 : 18)
                 }
                 .onChange(of: messages.last?.0) { _ in
                     withAnimation(.easeOut(duration: 0.2)) {
@@ -147,8 +148,8 @@ struct ElixorGuideView: View {
                         .background(palette.accent, in: Circle())
                 }.disabled(isGenerating || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 16).padding(.vertical, 10)
-            .background(palette.background)
-        }.background(palette.background)
+            .background(compactPresentation ? Color.clear : palette.background)
+        }.background(compactPresentation ? Color.clear : palette.background)
         .fullScreenCover(item: $routedTitle) { title in
             ElixorTitleDetailView(title: title, autoPlay: routeShouldPlay)
         }
