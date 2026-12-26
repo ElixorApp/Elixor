@@ -8,6 +8,7 @@ struct ElixorGuideView: View {
     @ObservedObject private var history = WatchHistoryStore.shared
     @State private var prompt = ""
     @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
+    @AppStorage("ElixorGuideActiveTitle.v1") private var savedActiveTitle = ""
     @State private var messages: [(String, Bool)] = [
         ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
     ]
@@ -158,8 +159,11 @@ struct ElixorGuideView: View {
     /// Detect factual cast questions so Guide can answer from TMDB credits
     /// instead of asking a small local model to recall filmography from memory.
     private func lastDiscussedMovieTitle() -> String? {
-        // Resolve short follow-ups such as "the full cast" against the most
-        // recent explicit film title already present in this conversation.
+        if !savedActiveTitle.isEmpty {
+            let parts = savedActiveTitle.components(separatedBy: "|")
+            if let title = parts.first, !title.isEmpty { return title }
+        }
+        // Legacy transcript fallback for older saved conversations.
         let yearPattern = #"(?i)([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\((19|20)\d{2}\)"#
         guard let regex = try? NSRegularExpression(pattern: yearPattern) else { return nil }
         for (text, _) in messages.reversed() {
@@ -174,29 +178,23 @@ struct ElixorGuideView: View {
 
     /// Route cast questions to TMDB rather than asking the small local model
     /// to recall factual credits. Supports both explicit titles and follow-ups.
-    private func parseCastQuery(_ raw: String) -> String? {
-        let cleaned = raw
-            .replacingOccurrences(of: "’", with: "'")
-            .replacingOccurrences(of: "‘", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    private func parseCastRequest(_ raw: String) -> (title: String?, full: Bool)? {
+        let cleaned = raw.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
             #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
-                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
-            let title = String(cleaned[range])
-                .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            return title.isEmpty ? nil : title
+            guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)), let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            let title = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            guard !title.isEmpty else { return nil }
+            return (title, cleaned.localizedCaseInsensitiveContains("full cast"))
         }
-
-        let followUpPattern = #"(?i)^(?:and\s+)?(?:what(?:['’]?s| is)\s+)?(?:the\s+)?(?:full\s+)?cast(?:\s+list)?[?!.]*$"#
-        if let regex = try? NSRegularExpression(pattern: followUpPattern),
-           regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) != nil {
-            return lastDiscussedMovieTitle()
-        }
+        let normalized = cleaned.lowercased()
+        let full: Set<String> = ["full cast", "the full cast", "show me the full cast", "list the full cast", "what's the full cast", "what is the full cast", "full cast list", "the full cast list"]
+        let main: Set<String> = ["cast", "the cast", "main cast", "the main cast", "show me the main cast", "list the main cast", "who's in it", "who is in it", "who's in that", "who is in that"]
+        if full.contains(normalized) { return (lastDiscussedMovieTitle(), true) }
+        if main.contains(normalized) { return (lastDiscussedMovieTitle(), false) }
         return nil
     }
 
@@ -218,7 +216,7 @@ struct ElixorGuideView: View {
         messages.append((value, true))
         appendTranscript("U:", value)
 
-        if let castTitle = parseCastQuery(value) {
+        if let castRequest = parseCastRequest(value), let castTitle = castRequest.title {
             messages.append(("Checking verified cast credits for \(castTitle)…", false))
             let responseIndex = messages.count - 1
             prompt = ""
@@ -226,7 +224,7 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let results = try await TMDBService.shared.searchMovies(castTitle)
+                    let results = try await TMDBService.shared.searchTitles(castTitle)
                     let normalized = castTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let exactMatches = results.filter {
@@ -241,6 +239,7 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
+                    savedActiveTitle = "\(match.displayTitle)|\(match.releaseYear)|\(match.mediaType)"
                     let cast = try await TMDBService.shared.fetchCast(for: match)
                     guard !cast.isEmpty else {
                         let answer = "I found \(match.displayTitle) (\(match.releaseYear)), but TMDB didn't return cast credits."
@@ -248,13 +247,16 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    let names = cast.map { member in
+                    let displayedCast = castRequest.full ? cast : Array(cast.prefix(12))
+                    let names = displayedCast.map { member in
                         if let character = member.character, !character.isEmpty {
                             return "- **\(member.name)** as \(character)"
                         }
                         return "- **\(member.name)**"
-                    }.joined(separator: "\n")
-                    let answer = "**\(match.displayTitle) (\(match.releaseYear)) — principal cast**\n\n\(names)\n\n*Cast data: TMDB.*"
+                    }.joined(separator: "\n\n")
+                    let heading = castRequest.full ? "full cast" : "main cast"
+                    let note = castRequest.full ? "" : "\n\n*Showing the first \(displayedCast.count) billed cast members. Ask for “full cast” for everyone returned by TMDB.*"
+                    let answer = "**\(match.displayTitle) (\(match.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n*Cast data: TMDB.*"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                 } catch {
@@ -291,6 +293,7 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
+                    savedActiveTitle = "\(match.displayTitle)|\(match.releaseYear)|\(match.mediaType)"
                     let answer = request.play
                         ? "Found \(match.displayTitle). Opening it and starting Elixor playback now."
                         : "Found \(match.displayTitle) in Elixor. Opening its details."
@@ -359,6 +362,8 @@ struct ElixorGuideView: View {
 
     private func clearConversation() {
         savedTranscript = ""
+        savedActiveTitle = ""
+        Task { await model.clearConversationState() }
         prompt = ""
         messages = [
             ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)

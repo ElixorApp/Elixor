@@ -5,6 +5,11 @@ import LiteRTLM
 
 /// Manages the optional Gemma 4 E2B LiteRT-LM artifact. The model is never
 /// bundled in the IPA and no remote inference endpoint is configured.
+private struct ElixorGemmaTurn: Codable {
+    let user: String
+    let assistant: String
+}
+
 @MainActor
 final class ElixorGemmaModelManager: ObservableObject {
     static let shared = ElixorGemmaModelManager()
@@ -25,10 +30,37 @@ final class ElixorGemmaModelManager: ObservableObject {
     private var conversation: Conversation?
     private var conversationConfig: ConversationConfig?
     private var recentTurns: [(user: String, assistant: String)] = []
-    private let rolloverTokenThreshold = 5_000
+    private var needsSessionHandoff = false
+    private let recentTurnsStorageKey = "com.elixor.gemma.recent-turns.v1"
+    // Engine cache is 2,048 tokens; roll over with room for prompt and output.
+    private let rolloverTokenThreshold = 1_400
     private var downloadTask: URLSessionDownloadTask?
     private var observation: NSKeyValueObservation?
-    private init() { refresh() }
+    private init() {
+        refresh()
+        restoreRecentTurns()
+    }
+
+    private func restoreRecentTurns() {
+        guard let data = UserDefaults.standard.data(forKey: recentTurnsStorageKey), let saved = try? JSONDecoder().decode([ElixorGemmaTurn].self, from: data) else { return }
+        recentTurns = saved.suffix(8).map { (user: $0.user, assistant: $0.assistant) }
+        needsSessionHandoff = !recentTurns.isEmpty
+    }
+
+    private func persistRecentTurns() {
+        let saved = recentTurns.map { ElixorGemmaTurn(user: $0.user, assistant: $0.assistant) }
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        UserDefaults.standard.set(data, forKey: recentTurnsStorageKey)
+    }
+
+    func clearConversationState() async {
+        recentTurns.removeAll()
+        needsSessionHandoff = false
+        UserDefaults.standard.removeObject(forKey: recentTurnsStorageKey)
+        guard isReady else { conversation = nil; return }
+        do { try await startFreshConversation() }
+        catch { inferenceStatus = "Gemma could not reset the conversation: \(error.localizedDescription)" }
+    }
 
     /// Hashes large model artifacts incrementally so verification does not allocate
     /// another multi-gigabyte Data buffer alongside the downloaded file.
@@ -225,16 +257,16 @@ final class ElixorGemmaModelManager: ObservableObject {
         onPartialResponse: ((String) -> Void)? = nil
     ) async throws -> String {
         if !isReady { await initializeRuntime() }
-        guard isReady, let activeConversation = conversation else {
-            throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus])
-        }
+        guard isReady else { throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus]) }
+        if conversation == nil { try await startFreshConversation() }
+        guard let activeConversation = conversation else { throw NSError(domain: "ElixorGemma", code: 1, userInfo: [NSLocalizedDescriptionKey: inferenceStatus]) }
 
         // Keep factual app context small; conversational continuity lives in the
         // native session and a bounded handoff summary, never the full UI transcript.
         let safeVerifiedContext = String(verifiedContext.prefix(1_200))
         let continuity = compactRecentContext()
         var message = ""
-        if !continuity.isEmpty {
+        if needsSessionHandoff && !continuity.isEmpty {
             message += "Brief context from our earlier conversation:\n\(continuity)\n\n"
         }
         if !safeVerifiedContext.isEmpty {
@@ -255,6 +287,8 @@ final class ElixorGemmaModelManager: ObservableObject {
             let answer = try await streamResponse(using: fresh, message: freshMessage, onPartialResponse: onPartialResponse)
             recentTurns.append((prompt, answer))
             if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
+            persistRecentTurns()
+            needsSessionHandoff = false
             return answer
         }
 
@@ -262,6 +296,8 @@ final class ElixorGemmaModelManager: ObservableObject {
             let answer = try await streamResponse(using: activeConversation, message: message, onPartialResponse: onPartialResponse)
             recentTurns.append((prompt, answer))
             if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
+            persistRecentTurns()
+            needsSessionHandoff = false
             return answer
         } catch {
             let detail = error.localizedDescription
@@ -280,6 +316,8 @@ final class ElixorGemmaModelManager: ObservableObject {
             let answer = try await streamResponse(using: fresh, message: retryMessage, onPartialResponse: onPartialResponse)
             recentTurns.append((prompt, answer))
             if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
+            persistRecentTurns()
+            needsSessionHandoff = false
             inferenceStatus = "Gemma is running locally. Conversation context was refreshed."
             return answer
         }
