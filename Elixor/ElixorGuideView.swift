@@ -533,7 +533,7 @@ struct ElixorGuideView: View {
         // A recommendation request changes the conversational subject. Do
         // not let a later "Who's in it?" silently reuse the previous title.
         let recommendationIntent = value.range(
-            of: #"(?i)\\b(what should i watch|what do you recommend|recommend (?:me )?(?:a|something)|suggest (?:a|something)|something to watch|pick (?:a|something) for me)\\b"#
+            of: #"(?i)\b(what should i watch|what do you recommend|recommend (?:me )?(?:a|something)|suggest (?:a|something)|something to watch|pick (?:a|something) for me)\b"#
         , options: .regularExpression) != nil
         if recommendationIntent {
             savedActiveTitle = ""
