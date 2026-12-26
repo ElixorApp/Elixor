@@ -461,6 +461,19 @@ struct ElixorDiscoveryView: View {
         }.padding(.top, 2).padding(.bottom, 30)
     }
 
+    // Bridge the Gemini feed to the established native Amethyst components.
+    private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat) -> some View {
+        violetJournalCoverStory(item).frame(height: height).clipped()
+    }
+
+    private var violetCinemaContinueWatching: some View {
+        violetJournalContinueWatching
+    }
+
+    private func violetCinemaPosterShelf(_ titles: [TMDBTitle], title: String, eyebrow: String? = nil) -> some View {
+        violetPosterRow(title: title, items: titles, ranked: false)
+    }
+
     private var violetGeminiFilterPills: some View {
         HStack(spacing: 8) {
             ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
