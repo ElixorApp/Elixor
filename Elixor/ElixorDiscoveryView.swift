@@ -493,7 +493,7 @@ struct ElixorDiscoveryView: View {
 
     // Bridge the Gemini feed to the established native Amethyst components.
     private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat) -> some View {
-        violetJournalCoverStory(item).frame(height: height).clipped()
+        violetJournalCoverStory(item)
     }
 
     private var violetCinemaContinueWatching: some View {
