@@ -461,6 +461,14 @@ struct ElixorGuideView: View {
         return String(cleaned[range])
     }
 
+    private func isNewestClarification(_ raw: String) -> Bool {
+        let value = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+        return ["newest", "the newest", "newest one", "the newest one", "latest",
+                "the latest", "latest one", "the latest one", "most recent",
+                "the most recent", "newest version", "latest version"].contains(value)
+    }
+
     private func isClarificationCancellation(_ raw: String) -> Bool {
         let cleaned = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
@@ -542,9 +550,11 @@ struct ElixorGuideView: View {
                 prompt = ""
                 return
             }
-            if let year = parseYearClarification(value) {
+            if let year = parseYearClarification(value) ?? (isNewestClarification(value) ? "newest" : nil) {
                 clearPendingCastClarification()
-                messages.append(("Checking verified credits for \(pending.title) (\(year))…", false))
+                messages.append((year == "newest"
+                    ? "Finding the newest version of \(pending.title)…"
+                    : "Checking verified credits for \(pending.title) (\(year))…", false))
                 let responseIndex = messages.count - 1
                 prompt = ""
                 isGenerating = true
@@ -557,10 +567,18 @@ struct ElixorGuideView: View {
                         let exact = results.filter {
                             $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                                 .trimmingCharacters(in: .whitespacesAndNewlines) == normalizedTitle &&
-                            $0.releaseYear == year
+                            (year == "newest" || $0.releaseYear == year)
                         }
-                        guard let match = exact.first else {
-                            let answer = "I couldn't find “\(pending.title)” (\(year)) in TMDB. Check the year and try again."
+                        let selected = year == "newest"
+                            ? exact.sorted {
+                                if $0.releaseYear != $1.releaseYear { return $0.releaseYear > $1.releaseYear }
+                                return ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                            }.first
+                            : exact.first
+                        guard let match = selected else {
+                            let answer = year == "newest"
+                                ? "I couldn't find a version of “\(pending.title)” in TMDB."
+                                : "I couldn't find “\(pending.title)” (\(year)) in TMDB. Check the year and try again."
                             messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                             return
                         }
@@ -588,6 +606,44 @@ struct ElixorGuideView: View {
                 return
             }
             clearPendingCastClarification()
+        }
+
+        // Open-ended recommendations are selected from verified TMDB results
+        // and viewing history instead of asking Gemma to summarize the watchlist.
+        if isRecommendationRequest(value) && !referencesSpecificTitle(value) {
+            messages.append(("Finding a recommendation for you…", false))
+            let responseIndex = messages.count - 1
+            savedActiveTitle = ""
+            activeTitleStateInitialized = true
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    let candidates = try await TMDBService.shared.fetchTrending()
+                    let ranked = ElixorIntelligence.rank(
+                        candidates: candidates,
+                        history: history.recentlyWatched,
+                        weight: { history.recommendationWeight(for: $0) },
+                        limit: 5
+                    )
+                    guard let pick = ranked.first else {
+                        let answer = "I couldn't find a good recommendation right now. Try again in a moment."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. It's my top pick from what's trending, balanced against your viewing history."
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                    model.recordVerifiedTurn(user: value, assistant: answer)
+                } catch {
+                    let answer = "I couldn't load recommendations right now. Please try again."
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                }
+            }
+            return
         }
 
         if let characterRequest = parseCharacterQuestion(value) {

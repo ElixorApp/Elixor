@@ -171,7 +171,8 @@ final class ElixorGemmaModelManager: ObservableObject {
             Use supplied watch history only when it helps personalize a recommendation or understand the user's viewing context. Never imply you know a user's preferences beyond the context actually supplied.
             Be clear about uncertainty. Do not invent cast credits, release dates, plot facts, franchise canon, watch history, or streaming availability. Use verified app context as authoritative for the facts it explicitly contains, and otherwise answer general knowledge questions normally without pretending to have checked a database.
             Remember the conversation and resolve natural follow-ups such as "what about the second one?" or "who played him?" using the conversation context. If a reference is genuinely ambiguous, ask one short clarifying question.
-            Sound like a helpful person, not a search engine, database, or policy checklist. Avoid repetitive disclaimers and unnecessary refusals. Keep answers concise by default, with more detail when asked.
+            Answer first. Keep ordinary replies to 1–3 short sentences, usually under 60 words. Do not recap the watchlist, repeat the user's question, add filler introductions, or ask a follow-up unless it is genuinely needed. For a direct recommendation, give one clear pick and a brief reason.
+            Sound like a helpful person, not a search engine, database, or policy checklist. Avoid repetitive disclaimers and unnecessary refusals.
             """)
             let conversationConfig = ConversationConfig(systemMessage: systemMessage)
             self.conversationConfig = conversationConfig
@@ -240,7 +241,7 @@ final class ElixorGemmaModelManager: ObservableObject {
         onPartialResponse: ((String) -> Void)?
     ) async throws -> String {
         var answer = ""
-        for try await chunk in session.sendMessageStream(Message(message), maxOutputTokens: 512) {
+        for try await chunk in session.sendMessageStream(Message(message), maxOutputTokens: 160) {
             try Task.checkCancellation()
             for content in chunk.contents {
                 if case .text(let text) = content {
