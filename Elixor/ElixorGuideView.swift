@@ -161,7 +161,10 @@ struct ElixorGuideView: View {
     private func lastDiscussedMovieTitle() -> String? {
         if !savedActiveTitle.isEmpty {
             let parts = savedActiveTitle.components(separatedBy: "|")
-            if let title = parts.first, !title.isEmpty { return title }
+            if let title = parts.first, !title.isEmpty {
+                if parts.count >= 2, !parts[1].isEmpty { return "\(title) (\(parts[1]))" }
+                return title
+            }
         }
         // Legacy transcript fallback for older saved conversations.
         let yearPattern = #"(?i)([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\((19|20)\d{2}\)"#
@@ -178,12 +181,16 @@ struct ElixorGuideView: View {
 
     /// Parse character-credit questions; these are answered only from TMDB credits.
     private func parseCharacterQuestion(_ raw: String) -> (character: String, title: String?)? {
-        let pattern = #"(?i)^who\s+plays\s+(.+?)(?:\s+in\s+(.+?))?[?!.]*$"#
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.range(of: #"(?i)^who\s+plays?\s+in\s+"#, options: .regularExpression) != nil { return nil }
+        let pattern = #"(?i)^who\s+play(?:s|ed)?\s+(.+?)(?:\s+in\s+(.+?))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let characterRange = Range(match.range(at: 1), in: raw) else { return nil }
-        let character = String(raw[characterRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        let title = Range(match.range(at: 2), in: raw).map { String(raw[$0]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) }
+        let character = String(cleaned[Range(match.range(at: 1), in: cleaned)!]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let title = Range(match.range(at: 2), in: cleaned).map { String(cleaned[$0]).trimmingCharacters(in: .whitespacesAndNewlines) }
         return character.isEmpty ? nil : (character, title)
     }
 
@@ -203,38 +210,46 @@ struct ElixorGuideView: View {
 
     /// Only adopt a recommendation when Gemma names exactly one unambiguous TMDB title with a year.
     @MainActor private func syncActiveTitle(from response: String) async {
+        let plain = response.replacingOccurrences(of: "*", with: "")
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: "`", with: "")
         let pattern = #"([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
-        let matches = regex.matches(in: response, range: NSRange(response.startIndex..., in: response))
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { savedActiveTitle = ""; return }
+        let matches = regex.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
         var resolved: [TMDBTitle] = []
         for match in matches {
-            guard let titleRange = Range(match.range(at: 1), in: response),
-                  let yearRange = Range(match.range(at: 2), in: response) else { continue }
-            let title = String(response[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            guard let titleRange = Range(match.range(at: 1), in: plain),
+                  let yearRange = Range(match.range(at: 2), in: plain) else { continue }
+            let title = String(plain[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             let year = String(response[yearRange])
             let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
             let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
-            if let item = exact.first, !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
+            for item in exact where !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
                 resolved.append(item)
             }
-            if resolved.count > 1 { return }
+            if resolved.count > 1 { savedActiveTitle = ""; return }
         }
-        if let item = resolved.first {
+        if resolved.count == 1, let item = resolved.first {
             savedActiveTitle = "\(item.displayTitle)|\(item.releaseYear)|\(item.mediaType)"
+        } else {
+            savedActiveTitle = ""
         }
     }
 
     /// Route cast questions to TMDB rather than asking the small local model
     /// to recall factual credits. Supports both explicit titles and follow-ups.
     private func parseCastRequest(_ raw: String) -> (title: String?, full: Bool)? {
-        let cleaned = raw.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = raw.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
             #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who plays in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)), let range = Range(match.range(at: 1), in: cleaned) else { continue }
-            let title = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let title = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { return nil }
             return (title, cleaned.localizedCaseInsensitiveContains("full cast"))
         }
@@ -320,7 +335,14 @@ struct ElixorGuideView: View {
             return
         }
 
-        if let castRequest = parseCastRequest(value), let castTitle = castRequest.title {
+        if let castRequest = parseCastRequest(value) {
+            let castTitle = castRequest.title ?? lastDiscussedMovieTitle() ?? ""
+            guard !castTitle.isEmpty else {
+                let answer = "Which movie or show should I look up? I need a title to verify the cast."
+                messages.append((answer, false)); appendTranscript("G:", answer)
+                prompt = ""
+                return
+            }
             messages.append(("Checking verified cast credits for \(castTitle)…", false))
             let responseIndex = messages.count - 1
             prompt = ""
@@ -340,22 +362,24 @@ struct ElixorGuideView: View {
                     let normalized = queryTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let stored = savedActiveTitle.components(separatedBy: "|")
-                    let preferredYear = requestedYear ?? (castRequest.title == nil && stored.count > 1 ? stored[1] : nil)
-                    let activeName = stored.first ?? ""
-                    let preferredType = queryTitle.localizedCaseInsensitiveCompare(activeName) == .orderedSame && stored.count > 2 ? stored[2] : nil
+                    let isFollowUp = castRequest.title == nil || castRequest.title == lastDiscussedMovieTitle()
+                    let sameActiveTitle = !stored.isEmpty && queryTitle.localizedCaseInsensitiveCompare(stored[0]) == .orderedSame
+                    let preferredYear = requestedYear ?? (isFollowUp && sameActiveTitle && stored.count > 1 ? stored[1] : nil)
+                    let preferredType = sameActiveTitle && stored.count > 2 ? stored[2] : nil
                     let exactMatches = results.filter {
                         $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
                     }
-                    let ranked = exactMatches.sorted { lhs, rhs in
-                        let ly = preferredYear != nil && lhs.releaseYear == preferredYear
-                        let ry = preferredYear != nil && rhs.releaseYear == preferredYear
-                        if ly != ry { return ly }
-                        let lt = preferredType != nil && lhs.mediaType == preferredType
-                        let rt = preferredType != nil && rhs.mediaType == preferredType
-                        if lt != rt { return lt }
-                        return (lhs.popularity ?? 0) > (rhs.popularity ?? 0)
+                    let identityMatches = exactMatches.filter { item in
+                        (preferredYear == nil || item.releaseYear == preferredYear) &&
+                        (preferredType == nil || item.mediaType == preferredType)
                     }
-                    guard let match = ranked.first else {
+                    guard identityMatches.count == 1, let match = identityMatches.first else {
+                        if identityMatches.count > 1 || (!exactMatches.isEmpty && preferredYear == nil && preferredType == nil) {
+                            let answer = "I found more than one exact match for “\(queryTitle)”. Which year or version do you mean?"
+                            messages[responseIndex] = (answer, false)
+                            appendTranscript("G:", answer)
+                            return
+                        }
                         let answer = "I couldn't find an exact movie or TV match for “\(castTitle)” in TMDB. Try the title with its year, for example “Iron Man (2008)”."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
