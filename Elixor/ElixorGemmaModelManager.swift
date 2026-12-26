@@ -53,6 +53,13 @@ final class ElixorGemmaModelManager: ObservableObject {
         UserDefaults.standard.set(data, forKey: recentTurnsStorageKey)
     }
 
+    /// Persists deterministic TMDB responses alongside ordinary Gemma turns.
+    func recordVerifiedTurn(user: String, assistant: String) {
+        recentTurns.append((user, assistant))
+        if recentTurns.count > 8 { recentTurns.removeFirst(recentTurns.count - 8) }
+        persistRecentTurns()
+    }
+
     func clearConversationState() async {
         recentTurns.removeAll()
         needsSessionHandoff = false

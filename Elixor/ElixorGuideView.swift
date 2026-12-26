@@ -191,8 +191,18 @@ struct ElixorGuideView: View {
             return (title, cleaned.localizedCaseInsensitiveContains("full cast"))
         }
         let normalized = cleaned.lowercased()
-        let full: Set<String> = ["full cast", "the full cast", "show me the full cast", "list the full cast", "what's the full cast", "what is the full cast", "full cast list", "the full cast list"]
-        let main: Set<String> = ["cast", "the cast", "main cast", "the main cast", "show me the main cast", "list the main cast", "who's in it", "who is in it", "who's in that", "who is in that"]
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let full: Set<String> = [
+            "full cast", "the full cast", "show me the full cast", "list the full cast",
+            "what's the full cast", "what is the full cast", "full cast list", "the full cast list",
+            "what about the full cast", "what about full cast"
+        ]
+        let main: Set<String> = [
+            "cast", "the cast", "main cast", "the main cast", "show me the main cast",
+            "list the main cast", "who's in it", "who is in it", "who's in that",
+            "who is in that", "who else is in it", "who else is in that",
+            "what about the main cast", "what about the cast"
+        ]
         if full.contains(normalized) { return (lastDiscussedMovieTitle(), true) }
         if main.contains(normalized) { return (lastDiscussedMovieTitle(), false) }
         return nil
@@ -259,6 +269,7 @@ struct ElixorGuideView: View {
                     let answer = "**\(match.displayTitle) (\(match.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n*Cast data: TMDB.*"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
+                    model.recordVerifiedTurn(user: value, assistant: answer)
                 } catch {
                     let answer = "I couldn't retrieve verified cast credits for \(castTitle) right now. Please try again. (\(error.localizedDescription))"
                     messages[responseIndex] = (answer, false)
