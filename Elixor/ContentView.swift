@@ -122,8 +122,6 @@ struct ContentView: View {
             ElixorGuideView(compactPresentation: true)
                 .presentationDetents([.height(440)])
                 .presentationDragIndicator(.visible)
-                .presentationCornerRadius(24)
-                .presentationBackground(.ultraThinMaterial)
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()

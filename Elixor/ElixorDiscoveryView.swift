@@ -161,11 +161,9 @@ struct ElixorDiscoveryView: View {
                     } else if let errorMessage, trending.isEmpty {
                         errorView(errorMessage)
                     } else if isVioletCinema {
-                        if selectedHomeFilter == "Movies" || selectedHomeFilter == "Shows" || selectedHomeFilter == "Anime" {
-                            violetCinemaCatalogPage
-                        } else {
-                            violetJournalHome
-                        }
+                        // Keep all Amethyst filters in the same editorial feed.
+                        // The selected filter controls which additional shelves appear.
+                        violetJournalHome
                     } else {
                         if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
                             featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
@@ -360,15 +358,19 @@ struct ElixorDiscoveryView: View {
             onDiscoveryFilterChange?(selectedHomeFilter == "For You" && !presented && selectedGenre == nil)
         }
         .onDisappear {
-            searchTask?.cancel()
-            searchTask = nil
-            homeResetTask?.cancel()
-            homeResetTask = nil
+            cancelDiscoveryTasks()
         }
         .fullScreenCover(item: $selectedTitle) { title in
             ElixorTitleDetailView(title: title, resumePosition: selectedResumePosition, resumeEpisode: selectedResumeEpisode)
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func cancelDiscoveryTasks() {
+        searchTask?.cancel()
+        searchTask = nil
+        homeResetTask?.cancel()
+        homeResetTask = nil
     }
 
     private func resetDiscoveryToForYou() {
