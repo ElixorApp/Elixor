@@ -463,7 +463,7 @@ struct ElixorDiscoveryView: View {
 
     private var violetGeminiFilterPills: some View {
         HStack(spacing: 8) {
-            ForEach(["All", "Movies", "Shows", "Anime"], id: \\.self) { filter in
+            ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                 let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
@@ -488,7 +488,7 @@ struct ElixorDiscoveryView: View {
             Text("Browse by Genre").font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.palette.primaryText).padding(.horizontal, 16)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-                ForEach(Array(genres.enumerated()), id: \\.element) { index, genre in
+                ForEach(Array(genres.enumerated()), id: \.element) { index, genre in
                     Button {
                         let match = genreOptions.first { $0.name == (genre == "Sci-Fi" ? "Science Fiction" : genre) }
                         guard let match else { if genre == "Anime" { selectedHomeFilter = "Anime" }; return }
@@ -514,7 +514,7 @@ struct ElixorDiscoveryView: View {
                 .foregroundStyle(theme.palette.primaryText).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(Array(titles.prefix(10).enumerated()), id: \\.element.id) { index, item in
+                    ForEach(Array(titles.prefix(10).enumerated()), id: \.element.id) { index, item in
                         Button {
                             selectedResumePosition = 0; selectedTitle = item
                         } label: {
