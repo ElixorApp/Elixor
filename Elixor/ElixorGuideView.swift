@@ -218,6 +218,7 @@ struct ElixorGuideView: View {
         let plain = response.replacingOccurrences(of: "*", with: "")
             .replacingOccurrences(of: "_", with: "")
             .replacingOccurrences(of: "`", with: "")
+        activeTitleStateInitialized = true
         let openingSentence = plain.components(separatedBy: ". ").first ?? plain
         let pattern = #"([\p{L}][\p{L}0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
