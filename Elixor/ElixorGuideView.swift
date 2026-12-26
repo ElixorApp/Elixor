@@ -187,9 +187,9 @@ struct ElixorGuideView: View {
         if cleaned.range(of: #"(?i)^who\s+plays?\s+in\s+"#, options: .regularExpression) != nil { return nil }
         let pattern = #"(?i)^who\s+play(?:s|ed)?\s+(.+?)(?:\s+in\s+(.+?))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
-              let characterRange = Range(match.range(at: 1), in: raw) else { return nil }
-        let character = String(cleaned[Range(match.range(at: 1), in: cleaned)!]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+              let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+              let characterRange = Range(match.range(at: 1), in: cleaned) else { return nil }
+        let character = String(cleaned[characterRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         let title = Range(match.range(at: 2), in: cleaned).map { String(cleaned[$0]).trimmingCharacters(in: .whitespacesAndNewlines) }
         return character.isEmpty ? nil : (character, title)
     }
@@ -221,7 +221,7 @@ struct ElixorGuideView: View {
             guard let titleRange = Range(match.range(at: 1), in: plain),
                   let yearRange = Range(match.range(at: 2), in: plain) else { continue }
             let title = String(plain[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            let year = String(response[yearRange])
+            let year = String(plain[yearRange])
             let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
             let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
             for item in exact where !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
@@ -299,10 +299,23 @@ struct ElixorGuideView: View {
                 do {
                     let title: TMDBTitle?
                     if let explicitTitle = characterRequest.title {
-                        let results = try await TMDBService.shared.searchTitles(explicitTitle)
-                        let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(explicitTitle) == .orderedSame }
+                        let yearRegex = try? NSRegularExpression(pattern: #"\s*\(((?:19|20)\d{2})\)\s*$"#)
+                        let explicitRange = NSRange(explicitTitle.startIndex..., in: explicitTitle)
+                        let yearMatch = yearRegex?.firstMatch(in: explicitTitle, range: explicitRange)
+                        let requestedYear = yearMatch.flatMap { Range($0.range(at: 1), in: explicitTitle).map { String(explicitTitle[$0]) } }
+                        let queryTitle: String
+                        if let yearMatch, let range = Range(yearMatch.range, in: explicitTitle) {
+                            queryTitle = String(explicitTitle[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        } else { queryTitle = explicitTitle }
+                        let results = try await TMDBService.shared.searchTitles(queryTitle)
+                        let exact = results.filter {
+                            $0.displayTitle.localizedCaseInsensitiveCompare(queryTitle) == .orderedSame &&
+                            (requestedYear == nil || $0.releaseYear == requestedYear)
+                        }
                         guard exact.count == 1, let only = exact.first else {
-                            let answer = "I need the exact title and year to verify who plays \(characterRequest.character)."
+                            let answer = exact.isEmpty
+                                ? "I couldn't find an exact match for \(queryTitle) in TMDB. Check the title and year."
+                                : "I found more than one version of \(queryTitle). Which year or version do you mean?"
                             messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
                         }
                         title = only
