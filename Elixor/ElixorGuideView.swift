@@ -176,6 +176,51 @@ struct ElixorGuideView: View {
         return nil
     }
 
+    /// Parse character-credit questions; these are answered only from TMDB credits.
+    private func parseCharacterQuestion(_ raw: String) -> (character: String, title: String?)? {
+        let pattern = #"(?i)^who\\s+plays\\s+(.+?)(?:\\s+in\\s+(.+?))?[?!.]*$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+              let characterRange = Range(match.range(at: 1), in: raw) else { return nil }
+        let character = String(raw[characterRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let title = Range(match.range(at: 2), in: raw).map { String(raw[$0]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) }
+        return character.isEmpty ? nil : (character, title)
+    }
+
+    private func activeTMDBTitle() async throws -> TMDBTitle? {
+        let parts = savedActiveTitle.components(separatedBy: "|")
+        guard parts.count >= 3, let year = parts[safe: 1], let type = parts[safe: 2],
+              !parts[0].isEmpty else { return nil }
+        let results = try await TMDBService.shared.searchTitles(parts[0])
+        return results.first {
+            $0.displayTitle.localizedCaseInsensitiveCompare(parts[0]) == .orderedSame &&
+            $0.releaseYear == year && $0.mediaType == type
+        }
+    }
+
+    /// Only adopt a recommendation when Gemma names exactly one unambiguous TMDB title with a year.
+    @MainActor private func syncActiveTitle(from response: String) async {
+        let pattern = #"([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\\s*\\(((?:19|20)\\d{2})\\)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+        let matches = regex.matches(in: response, range: NSRange(response.startIndex..., in: response))
+        var resolved: [TMDBTitle] = []
+        for match in matches {
+            guard let titleRange = Range(match.range(at: 1), in: response),
+                  let yearRange = Range(match.range(at: 2), in: response) else { continue }
+            let title = String(response[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let year = String(response[yearRange])
+            let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
+            let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
+            if let item = exact.first, !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
+                resolved.append(item)
+            }
+            if resolved.count > 1 { return }
+        }
+        if let item = resolved.first {
+            savedActiveTitle = "\\(item.displayTitle)|\\(item.releaseYear)|\\(item.mediaType)"
+        }
+    }
+
     /// Route cast questions to TMDB rather than asking the small local model
     /// to recall factual credits. Supports both explicit titles and follow-ups.
     private func parseCastRequest(_ raw: String) -> (title: String?, full: Bool)? {
@@ -225,6 +270,52 @@ struct ElixorGuideView: View {
         guard !value.isEmpty else { return }
         messages.append((value, true))
         appendTranscript("U:", value)
+
+        if let characterRequest = parseCharacterQuestion(value) {
+            let responseIndex = messages.count
+            messages.append(("Checking verified character credits…", false))
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    let title: TMDBTitle?
+                    if let explicitTitle = characterRequest.title {
+                        let results = try await TMDBService.shared.searchTitles(explicitTitle)
+                        let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(explicitTitle) == .orderedSame }
+                        guard exact.count == 1, let only = exact.first else {
+                            let answer = "I need the exact title and year to verify who plays \\(characterRequest.character)."
+                            messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
+                        }
+                        title = only
+                    } else {
+                        title = try await activeTMDBTitle()
+                    }
+                    guard let title else {
+                        let answer = "Which movie or show are you asking about? I need the title to verify that character's actor."
+                        messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
+                    }
+                    savedActiveTitle = "\\(title.displayTitle)|\\(title.releaseYear)|\\(title.mediaType)"
+                    let cast = try await TMDBService.shared.fetchCast(for: title)
+                    let needle = characterRequest.character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    let matches = cast.filter { member in
+                        (member.character ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).contains(needle)
+                    }
+                    let answer: String
+                    if matches.isEmpty {
+                        answer = "TMDB doesn't list a cast member playing \\(characterRequest.character) in \\(title.displayTitle) (\\(title.releaseYear))."
+                    } else {
+                        answer = "**\\(title.displayTitle) (\\(title.releaseYear))**\\n\\n" + matches.prefix(5).map { "- **\\($0.name)** as \\($0.character ?? characterRequest.character)" }.joined(separator: "\\n") + "\\n\\n*Cast data: TMDB.*"
+                    }
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                    model.recordVerifiedTurn(user: value, assistant: answer)
+                } catch {
+                    let answer = "I couldn't retrieve verified character credits right now: \\(error.localizedDescription)"
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
 
         if let castRequest = parseCastRequest(value), let castTitle = castRequest.title {
             messages.append(("Checking verified cast credits for \(castTitle)…", false))
@@ -352,9 +443,15 @@ struct ElixorGuideView: View {
         }.joined(separator: "\n")
         let watchContext = recentWatchHistory.isEmpty ? "" :
             "Recent viewing history (use only when relevant):\n\(recentWatchHistory)"
+        let activeTitleContext: String
+        let activeParts = savedActiveTitle.components(separatedBy: "|")
+        if activeParts.count >= 3 {
+            activeTitleContext = "Current verified title context: \\(activeParts[0]) (\\(activeParts[1])), media type: \\(activeParts[2]). Use this as the subject for follow-up questions unless the user changes subjects. Do not invent cast or release facts."
+        } else { activeTitleContext = "" }
         let context = [
             franchiseContext,
-            watchContext
+            watchContext,
+            activeTitleContext
         ].filter { !$0.isEmpty }.joined(separator: "\n\n")
         isGenerating = true
         Task { @MainActor in
@@ -370,6 +467,7 @@ struct ElixorGuideView: View {
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
+                    await syncActiveTitle(from: answer)
                 }
             } catch {
                 let fallback = matches.first.map {
