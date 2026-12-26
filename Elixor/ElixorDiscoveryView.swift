@@ -431,452 +431,110 @@ struct ElixorDiscoveryView: View {
     private var violetJournalHome: some View {
         let feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
         let weeklyTitles = amethystShelfSnapshot.weekly
-
-        return VStack(alignment: .leading, spacing: 27) {
-            if let feature {
-                violetCinemaHero(feature, height: min(max(UIScreen.main.bounds.width * 0.74, 260), 320))
-            }
-
-            violetJournalIndex
-
-            if !watchHistory.continueWatching.isEmpty {
-                violetCinemaContinueWatching
-            }
-
-            if weeklyTitles.count >= 3 {
-                violetWeeklyFeature(Array(weeklyTitles.prefix(3)))
-            }
-
-            if !personalizedRecommendations.isEmpty {
-                violetCinemaPosterShelf(personalizedRecommendations, title: "Because You Watched")
-            }
-
-            let trendingTitles = amethystShelfSnapshot.trending
-            if !trendingTitles.isEmpty {
-                violetCinemaPosterShelf(trendingTitles, title: "Trending Now")
-            }
-
-            if selectedHomeFilter == "For You" {
-                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
-                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Series") }
-                if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
-                if !amethystShelfSnapshot.showPopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Series") }
-                if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
-                if !amethystShelfSnapshot.movieUpcoming.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon") }
-                if !amethystShelfSnapshot.movieTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Films") }
-                if !amethystShelfSnapshot.showTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated Series") }
-            }
-
-            if selectedHomeFilter == "Categories" {
-                if selectedGenre == nil { categoryPickerPanel } else { selectedGenreGrid }
-            } else if selectedHomeFilter == "Collections" {
-                featuredCollectionsSection
-            } else if selectedHomeFilter == "Anime" {
-                if !genreResults.isEmpty {
-                    violetCinemaPosterShelf(genreResults, title: "Anime & Animation")
-                }
-            } else if selectedHomeFilter == "Movies" {
-                if !topMovies.isEmpty { violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies") }
-                if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
-                if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
-                if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
-                if !amethystShelfSnapshot.movieUpcoming.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon") }
-                if !amethystShelfSnapshot.movieTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Movies") }
-            } else if selectedHomeFilter == "Shows" {
-                if !topShows.isEmpty { violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 Shows") }
-                if !amethystShelfSnapshot.showTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Trending Shows") }
-                if !amethystShelfSnapshot.showPopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Shows") }
-                if !amethystShelfSnapshot.showAiringToday.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today") }
-                if !amethystShelfSnapshot.showOnAir.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showOnAir, title: "On The Air") }
-                if !amethystShelfSnapshot.showTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated Shows") }
-            }
-        }
-        .padding(.top, 4)
-        .padding(.bottom, 30)
-    }
-
-    private func violetWeeklyFeature(_ titles: [TMDBTitle]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("THE EDIT")
-                        .font(.system(size: 8, weight: .bold))
-                        .tracking(2.1)
-                        .foregroundStyle(accent)
-                    Text("This Week on Elixor")
-                        .font(.system(size: 23, weight: .medium, design: .serif))
-                        .foregroundStyle(theme.palette.primaryText)
-                }
-                Spacer()
-                Text("SELECTED FOR YOU")
-                    .font(.system(size: 7, weight: .semibold))
-                    .tracking(1.2)
-                    .foregroundStyle(theme.palette.secondaryText)
-            }
-            .padding(.horizontal, 18)
-
-            HStack(spacing: 8) {
-                ForEach(Array(titles.prefix(3))) { item in
-                    Button {
-                        selectedResumePosition = 0
-                        selectedTitle = item
-                    } label: {
-                        ZStack(alignment: .bottomLeading) {
-                            Group {
-                                if let url = item.backdropURL ?? item.posterURL {
-                                    AsyncImage(url: url) { phase in
-                                        if let image = phase.image {
-                                            image.resizable().scaledToFill()
-                                        } else {
-                                            posterPlaceholder
-                                        }
-                                    }
-                                } else {
-                                    posterPlaceholder
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 116)
-                            .clipped()
-                            LinearGradient(
-                                colors: [.clear, .black.opacity(0.78)],
-                                startPoint: .center,
-                                endPoint: .bottom
-                            )
-                            Text(item.displayTitle)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .padding(8)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 18)
-        }
-    }
-
-    private var violetCinemaCatalogPage: some View {
-        let isMovies = selectedHomeFilter == "Movies"
-        let isAnime = selectedHomeFilter == "Anime"
-        let feature = isAnime
-            ? genreResults.first
-            : (isMovies
-                ? (topMovies.first ?? movieTrendingFeed.first ?? nowPlayingMovies.first)
-                : (topShows.first ?? showTrendingFeed.first))
-        return VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(isAnime ? "JAPANESE ANIMATION" : (isMovies ? "THE FILM JOURNAL" : "THE SERIES JOURNAL"))
-                    .font(.system(size: 9, weight: .bold)).tracking(2.1)
-                    .foregroundStyle(theme.palette.accent)
-                Text(isAnime ? "Anime" : (isMovies ? "Movies" : "TV Shows"))
-                    .font(.system(size: 34, weight: .medium, design: .serif))
-                    .foregroundStyle(theme.palette.primaryText)
-                Text(isAnime
-                    ? "Japanese animated films and series, selected from the Elixor catalog."
-                    : (isMovies
-                        ? "The films shaping the conversation, arriving next, and worth discovering."
-                        : "The series everyone is watching, the stories still unfolding, and what to start next."))
-                    .font(.system(size: 12)).foregroundStyle(theme.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 18)
-
-            if let feature {
-                violetCinemaHero(feature, height: min(max(UIScreen.main.bounds.width * 0.70, 250), 305))
-            }
-
-            if isAnime {
-                if !animeTrending.isEmpty { violetCinemaPosterShelf(animeTrending, title: "Trending Anime") }
-                if !animePopular.isEmpty { violetCinemaPosterShelf(animePopular, title: "Popular Anime") }
-                if !animeTopRated.isEmpty { violetCinemaPosterShelf(animeTopRated, title: "Top Rated Anime") }
-                if !animeAiring.isEmpty { violetCinemaPosterShelf(animeAiring, title: "Recently Airing") }
-                if !animeFilms.isEmpty { violetCinemaPosterShelf(animeFilms, title: "Popular Anime Films") }
-                if animeTrending.isEmpty && animePopular.isEmpty && !genreResults.isEmpty {
-                    violetCinemaPosterShelf(genreResults, title: "Anime & Animation")
-                }
-            } else if isMovies {
-                violetCinemaPosterShelf(Array(topMovies.prefix(10)), title: "Top 10 Movies")
-                violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Now Trending")
+        let topTen = Array(uniqueDiscoveryTitles(topMovies + topShows).prefix(10))
+        let sciFi = featuredCriticsMovies.filter { $0.genre_ids?.contains(878) == true }
+        let recentAnime = animeAiring.isEmpty ? animeTrending : animeAiring
+        let recentlyAdded = uniqueDiscoveryTitles(amethystShelfSnapshot.movieNowPlaying + amethystShelfSnapshot.movieUpcoming)
+        return VStack(alignment: .leading, spacing: 26) {
+            if let feature { violetCinemaHero(feature, height: UIScreen.main.bounds.width - 30) }
+            violetGeminiFilterPills
+            if !watchHistory.continueWatching.isEmpty { violetCinemaContinueWatching }
+            if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor", eyebrow: "THE EDIT") }
+            if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
+            violetGeminiGenreGrid
+            if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
+            if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
+            if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
+            if selectedHomeFilter == "Movies" {
+                violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies")
                 violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies")
                 violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters")
-                violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon")
-                violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Movies")
-            } else {
-                violetCinemaPosterShelf(Array(topShows.prefix(10)), title: "Top 10 TV Shows")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Now Trending")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular TV Shows")
+            } else if selectedHomeFilter == "Shows" {
+                violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Trending Shows")
+                violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Shows")
                 violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showOnAir, title: "Currently Airing")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated TV Shows")
+            } else if selectedHomeFilter == "Anime" {
+                violetCinemaPosterShelf(animePopular, title: "Popular Anime")
+                violetCinemaPosterShelf(animeTopRated, title: "Top Rated Anime")
+                violetCinemaPosterShelf(animeFilms, title: "Anime Films")
             }
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 30)
+        }.padding(.top, 2).padding(.bottom, 30)
     }
 
-    private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat = 390) -> some View {
-        Button {
-            selectedResumePosition = 0
-            selectedTitle = item
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                GeometryReader { proxy in
-                    Group {
-                        if let url = item.backdropURL ?? item.posterURL {
-                            AsyncImage(url: url) { phase in
-                                if let image = phase.image {
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } else {
-                                    featuredPlaceholder
-                                }
-                            }
-                        } else {
-                            featuredPlaceholder
-                        }
+    private var violetGeminiFilterPills: some View {
+        HStack(spacing: 8) {
+            ForEach(["All", "Movies", "Shows", "Anime"], id: \\.self) { filter in
+                let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedHomeFilter = filter == "All" ? "For You" : filter
+                        selectedGenre = nil
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
-                }
-
-                // Layered, restrained contrast keeps the artwork dominant while
-                // making the title and controls legible across bright backdrops.
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.03), location: 0),
-                        .init(color: .black.opacity(0.04), location: 0.34),
-                        .init(color: .black.opacity(0.52), location: 0.66),
-                        .init(color: .black.opacity(0.94), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack(spacing: 7) {
-                        Circle().fill(accent).frame(width: 5, height: 5)
-                        Text("ELIXOR PREMIERE")
-                            .font(.system(size: 8, weight: .bold))
-                            .tracking(2.2)
-                        Spacer()
-                        Text(item.isTV ? "SERIES" : "FEATURED FILM")
-                            .font(.system(size: 7, weight: .bold))
-                            .tracking(1.4)
-                    }
-                    .foregroundStyle(.white.opacity(0.92))
-
-                    Spacer(minLength: 70)
-
-                    Text(item.displayTitle)
-                        .font(.system(size: 34, weight: .semibold, design: .serif))
-                        .tracking(-0.8)
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.78)
-                        .shadow(color: .black.opacity(0.3), radius: 12, y: 3)
-
-                    HStack(spacing: 8) {
-                        if !item.releaseYear.isEmpty { Text(item.releaseYear) }
-                        Text("·")
-                        if !item.rating.isEmpty {
-                            Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(accent)
-                            Text(item.rating)
-                            Text("·")
-                        }
-                        Text(item.isTV ? "TELEVISION" : "MOTION PICTURE")
-                    }
-                    .font(.system(size: 9, weight: .semibold))
-                    .tracking(1.0)
-                    .foregroundStyle(.white.opacity(0.82))
-
-                    HStack(spacing: 10) {
-                        Label("Play", systemImage: "play.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 20)
-                            .frame(height: 40)
-                            .background(accent, in: Capsule())
-                        HStack(spacing: 7) {
-                            Image(systemName: "info.circle")
-                            Text("Details")
-                        }
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 17)
-                        .frame(height: 40)
-                        .background(.black.opacity(0.28), in: Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.62), lineWidth: 1))
-                    }
-                    .padding(.top, 3)
-                }
-                .padding(19)
+                } label: {
+                    Text(filter).font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.white : theme.palette.secondaryText)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .background(isSelected ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
+                        .overlay(Capsule().stroke(isSelected ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1))
+                }.buttonStyle(.plain)
             }
-            .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(.white.opacity(0.16), lineWidth: 0.8)
-            }
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        }.padding(.horizontal, 16)
     }
 
-    private func violetCinemaPosterShelf(_ titles: [TMDBTitle], title: String) -> some View {
+    private var violetGeminiGenreGrid: some View {
+        let genres = ["Sci-Fi", "Action", "Thriller", "Anime", "Drama", "Documentary"]
+        let colors: [Color] = [accent, Color(red: 0.88, green: 0.20, blue: 0.34), Color(red: 0.05, green: 0.62, blue: 0.90), Color(red: 0.95, green: 0.25, blue: 0.35), Color(red: 0.82, green: 0.66, blue: 0.20), Color(red: 0.06, green: 0.68, blue: 0.46)]
+        return VStack(alignment: .leading, spacing: 11) {
+            Text("Browse by Genre").font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(theme.palette.primaryText).padding(.horizontal, 16)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+                ForEach(Array(genres.enumerated()), id: \\.element) { index, genre in
+                    Button {
+                        let match = genreOptions.first { $0.name == (genre == "Sci-Fi" ? "Science Fiction" : genre) }
+                        guard let match else { if genre == "Anime" { selectedHomeFilter = "Anime" }; return }
+                        categoryMediaType = "movie"; selectedGenre = match; selectedHomeFilter = "Categories"
+                        Task { await loadGenre(match, mediaType: "movie") }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Circle().fill(colors[index]).frame(width: 8, height: 8)
+                            Text(genre).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.palette.primaryText)
+                            Spacer(minLength: 0)
+                        }.padding(.horizontal, 14).frame(height: 47)
+                            .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(theme.palette.separator, lineWidth: 1))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 16)
+        }
+    }
+
+    private func violetCinemaRankedShelf(_ titles: [TMDBTitle], title: String) -> some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text(title).font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(theme.palette.primaryText)
-                Spacer()
-                Button("See All") {
-                    if title.localizedCaseInsensitiveContains("series") { selectedHomeFilter = "Shows" }
-                    else if title.localizedCaseInsensitiveContains("movie") { selectedHomeFilter = "Movies" }
-                    else if title.localizedCaseInsensitiveContains("release") { onNavigate?("Movies") }
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(accent)
-            }
-            .padding(.horizontal, 18)
+            Text(title).font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(theme.palette.primaryText).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 11) {
-                    ForEach(Array(titles.prefix(12))) { item in
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(Array(titles.prefix(10).enumerated()), id: \\.element.id) { index, item in
                         Button {
-                            selectedResumePosition = 0
-                            selectedTitle = item
+                            selectedResumePosition = 0; selectedTitle = item
                         } label: {
-                            VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .bottom, spacing: -10) {
+                                Text("\\(index + 1)").font(.system(size: 67, weight: .bold, design: .rounded))
+                                    .foregroundStyle(accent.opacity(0.32)).frame(width: 49, height: 139, alignment: .bottom)
                                 Group {
                                     if let url = item.posterURL {
                                         AsyncImage(url: url) { phase in
-                                            if let image = phase.image { image.resizable().scaledToFill() }
-                                            else { posterPlaceholder }
+                                            if let image = phase.image { image.resizable().scaledToFill() } else { posterPlaceholder }
                                         }
                                     } else { posterPlaceholder }
-                                }
-                                .frame(width: 112, height: 164).clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                Text(item.displayTitle)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(theme.palette.primaryText)
-                                    .lineLimit(2)
-                                    .frame(width: 112, alignment: .leading)
+                                }.frame(width: 106, height: 139).clipped()
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                        }
-                        .buttonStyle(.plain)
+                        }.buttonStyle(.plain)
                     }
-                }
-                .padding(.horizontal, 18)
+                }.padding(.horizontal, 16)
             }
         }
-    }
-
-    private var violetCinemaContinueWatching: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text("Continue Watching").font(.system(size: 19, weight: .bold)).foregroundStyle(theme.palette.primaryText)
-                Spacer()
-                Button("See All") { onNavigate?("Library") }
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
-            }.padding(.horizontal, 18)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 11) {
-                    ForEach(Array(watchHistory.continueWatching.prefix(8))) { entry in
-                        Button {
-                            selectedResumePosition = entry.isEpisode ? 0 : entry.position
-                            selectedResumeEpisode = entry.isEpisode ? entry : nil
-                            selectedTitle = entry.title
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ZStack(alignment: .bottomLeading) {
-                                    Group {
-                                        if let url = entry.title.backdropURL ?? entry.title.posterURL {
-                                            AsyncImage(url: url) { phase in
-                                                if let image = phase.image { image.resizable().scaledToFill() }
-                                                else { posterPlaceholder }
-                                            }
-                                        } else { posterPlaceholder }
-                                    }
-                                    .frame(width: 205, height: 104).clipped()
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(9)
-                                        .background(.black.opacity(0.65), in: Circle())
-                                        .padding(9)
-                                    GeometryReader { proxy in
-                                        Rectangle().fill(accent)
-                                            .frame(width: proxy.size.width * CGFloat(min(max(entry.progress, 0), 1)), height: 3)
-                                            .frame(maxHeight: .infinity, alignment: .bottomLeading)
-                                    }
-                                    .frame(width: 205, height: 104)
-                                }
-                                Text(entry.title.displayTitle)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(theme.palette.primaryText)
-                                    .lineLimit(1).frame(width: 205, alignment: .leading)
-                            }
-                            .frame(width: 205, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 18)
-            }
-        }
-    }
-
-    private var violetJournalIndex: some View {
-        // A vertical ScrollView can let flexible HStack children claim more
-        // than the visible width. Give each navigation tile a measured,
-        // equal share of the actual viewport instead of four infinite widths.
-        GeometryReader { viewport in
-            let spacing: CGFloat = 8
-            let tileWidth = max(0, (viewport.size.width - spacing * 3) / 4)
-
-            HStack(spacing: spacing) {
-                violetIndexButton("Movies", icon: "film") { onNavigate?("Movies") }
-                    .frame(width: tileWidth)
-                violetIndexButton("TV Shows", icon: "tv") { onNavigate?("Shows") }
-                    .frame(width: tileWidth)
-                violetIndexButton("Anime", icon: "play.rectangle") { onNavigate?("Anime") }
-                    .frame(width: tileWidth)
-                violetIndexButton("Categories", icon: "square.grid.2x2") {
-                    categoryMediaType = "movie"
-                    selectedHomeFilter = "Categories"
-                    selectedGenre = nil
-                    showCategoriesScreen = true
-                }
-                .frame(width: tileWidth)
-            }
-            .frame(width: viewport.size.width, alignment: .leading)
-        }
-        .frame(height: 61)
-        .padding(.horizontal, 18)
-    }
-
-    private func violetIndexButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.18), action)
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundStyle(theme.palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 61)
-            .background(theme.palette.surface)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(theme.palette.separator).frame(height: 1)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func violetJournalCoverStory(_ item: TMDBTitle) -> some View {
