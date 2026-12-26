@@ -215,32 +215,61 @@ struct ElixorGuideView: View {
     /// when it appears in the opening sentence; later recommendations must not
     /// silently replace the subject being discussed.
     @MainActor private func syncActiveTitle(from response: String) async {
-        let plain = response.replacingOccurrences(of: "*", with: "")
+        var plain = response.replacingOccurrences(of: "*", with: "")
             .replacingOccurrences(of: "_", with: "")
             .replacingOccurrences(of: "`", with: "")
         activeTitleStateInitialized = true
-        let openingSentence = plain.components(separatedBy: ". ").first ?? plain
+
+        // Strip Markdown list prefixes before finding the first real sentence.
+        plain = plain.replacingOccurrences(
+            of: #"(?m)^\s*(?:[-*+]\s+|\d+[.)]\s+)"#,
+            with: "",
+            options: .regularExpression
+        )
+        // Protect common abbreviations so titles such as Dr. No are not split.
+        for abbreviation in ["Dr.", "Mr.", "Mrs.", "Ms.", "St.", "Jr.", "Sr."] {
+            plain = plain.replacingOccurrences(of: abbreviation, with: abbreviation.replacingOccurrences(of: ".", with: "<DOT>"), options: .caseInsensitive)
+        }
+        let boundaryPattern = #"(?<=[.!?])\s+|\n+"#
+        let openingSentence: String
+        if let boundary = try? NSRegularExpression(pattern: boundaryPattern),
+           let first = boundary.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)),
+           let range = Range(first.range, in: plain) {
+            openingSentence = String(plain[..<range.lowerBound])
+        } else {
+            openingSentence = plain
+        }
+        let normalizedOpening = openingSentence.replacingOccurrences(of: "<DOT>", with: ".")
         let pattern = #"([\p{L}][\p{L}0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
-        let matches = regex.matches(in: openingSentence, range: NSRange(openingSentence.startIndex..., in: openingSentence))
+        let matches = regex.matches(in: normalizedOpening, range: NSRange(normalizedOpening.startIndex..., in: normalizedOpening))
         guard !matches.isEmpty else { return }
-        var resolved: [TMDBTitle] = []
+
+        var resolvedInMentionOrder: [TMDBTitle] = []
         for match in matches {
-            guard let titleRange = Range(match.range(at: 1), in: openingSentence),
-                  let yearRange = Range(match.range(at: 2), in: openingSentence) else { continue }
-            let title = String(openingSentence[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            let year = String(openingSentence[yearRange])
+            guard let titleRange = Range(match.range(at: 1), in: normalizedOpening),
+                  let yearRange = Range(match.range(at: 2), in: normalizedOpening) else { continue }
+            let title = String(normalizedOpening[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let year = String(normalizedOpening[yearRange])
             let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
             let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
-            for item in exact where !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
-                resolved.append(item)
+            for item in exact where !resolvedInMentionOrder.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
+                resolvedInMentionOrder.append(item)
             }
         }
-        activeTitleStateInitialized = true
-        if resolved.count == 1, let item = resolved.first {
-            savedActiveTitle = "\(item.displayTitle)|\(item.releaseYear)|\(item.mediaType)"
-        } else if resolved.count > 1 {
-            savedActiveTitle = ""
+
+        let activeParts = savedActiveTitle.components(separatedBy: "|")
+        let activeIsMentioned = activeParts.count >= 3 && resolvedInMentionOrder.contains {
+            $0.displayTitle.localizedCaseInsensitiveCompare(activeParts[0]) == .orderedSame &&
+            $0.releaseYear == activeParts[1] && $0.mediaType == activeParts[2]
+        }
+        if activeIsMentioned {
+            // A reply can mention the current subject and another title in the
+            // same sentence. Keep the established subject instead of clearing it.
+            return
+        }
+        if let first = resolvedInMentionOrder.first {
+            savedActiveTitle = "\(first.displayTitle)|\(first.releaseYear)|\(first.mediaType)"
         }
     }
 
@@ -253,7 +282,7 @@ struct ElixorGuideView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
             #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
-            #"(?i)^who plays in\s+(.+?)[?!.]*$"#
+            #"(?i)^who\s+play(?:s|ed)?\s+in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)), let range = Range(match.range(at: 1), in: cleaned) else { continue }
