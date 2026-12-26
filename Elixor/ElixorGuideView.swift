@@ -9,6 +9,7 @@ struct ElixorGuideView: View {
     @State private var prompt = ""
     @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
     @AppStorage("ElixorGuideActiveTitle.v1") private var savedActiveTitle = ""
+    @AppStorage("ElixorGuideActiveTitleInitialized.v1") private var activeTitleStateInitialized = false
     @State private var messages: [(String, Bool)] = [
         ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
     ]
@@ -166,7 +167,9 @@ struct ElixorGuideView: View {
                 return title
             }
         }
-        // Legacy transcript fallback for older saved conversations.
+        // Recover only legacy conversations that predate explicit active-title state.
+        // An initialized empty value is authoritative; never revive stale transcript titles.
+        guard !activeTitleStateInitialized else { return nil }
         let yearPattern = #"(?i)([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\((19|20)\d{2}\)"#
         guard let regex = try? NSRegularExpression(pattern: yearPattern) else { return nil }
         for (text, _) in messages.reversed() {
@@ -184,7 +187,7 @@ struct ElixorGuideView: View {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.range(of: #"(?i)^who\s+plays?\s+in\s+"#, options: .regularExpression) != nil { return nil }
+        if cleaned.range(of: #"(?i)^who\s+play(?:s|ed)?\s+in\s+"#, options: .regularExpression) != nil { return nil }
         let pattern = #"(?i)^who\s+play(?:s|ed)?\s+(.+?)(?:\s+in\s+(.+?))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
@@ -208,30 +211,34 @@ struct ElixorGuideView: View {
         }
     }
 
-    /// Only adopt a recommendation when Gemma names exactly one unambiguous TMDB title with a year.
+    /// Preserve the current subject across ordinary replies. Only adopt a title
+    /// when it appears in the opening sentence; later recommendations must not
+    /// silently replace the subject being discussed.
     @MainActor private func syncActiveTitle(from response: String) async {
         let plain = response.replacingOccurrences(of: "*", with: "")
             .replacingOccurrences(of: "_", with: "")
             .replacingOccurrences(of: "`", with: "")
-        let pattern = #"([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { savedActiveTitle = ""; return }
-        let matches = regex.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+        let openingSentence = plain.components(separatedBy: ". ").first ?? plain
+        let pattern = #"([\p{L}][\p{L}0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+        let matches = regex.matches(in: openingSentence, range: NSRange(openingSentence.startIndex..., in: openingSentence))
+        guard !matches.isEmpty else { return }
         var resolved: [TMDBTitle] = []
         for match in matches {
-            guard let titleRange = Range(match.range(at: 1), in: plain),
-                  let yearRange = Range(match.range(at: 2), in: plain) else { continue }
-            let title = String(plain[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            let year = String(plain[yearRange])
+            guard let titleRange = Range(match.range(at: 1), in: openingSentence),
+                  let yearRange = Range(match.range(at: 2), in: openingSentence) else { continue }
+            let title = String(openingSentence[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let year = String(openingSentence[yearRange])
             let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
             let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
             for item in exact where !resolved.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
                 resolved.append(item)
             }
-            if resolved.count > 1 { savedActiveTitle = ""; return }
         }
+        activeTitleStateInitialized = true
         if resolved.count == 1, let item = resolved.first {
             savedActiveTitle = "\(item.displayTitle)|\(item.releaseYear)|\(item.mediaType)"
-        } else {
+        } else if resolved.count > 1 {
             savedActiveTitle = ""
         }
     }
@@ -327,6 +334,7 @@ struct ElixorGuideView: View {
                         messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
                     }
                     savedActiveTitle = "\(title.displayTitle)|\(title.releaseYear)|\(title.mediaType)"
+                    activeTitleStateInitialized = true
                     let cast = try await TMDBService.shared.fetchCast(for: title)
                     let needle = characterRequest.character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                     let matches = cast.filter { member in
@@ -387,7 +395,7 @@ struct ElixorGuideView: View {
                         (preferredType == nil || item.mediaType == preferredType)
                     }
                     guard identityMatches.count == 1, let match = identityMatches.first else {
-                        if identityMatches.count > 1 || (!exactMatches.isEmpty && preferredYear == nil && preferredType == nil) {
+                        if identityMatches.count > 1 {
                             let answer = "I found more than one exact match for “\(queryTitle)”. Which year or version do you mean?"
                             messages[responseIndex] = (answer, false)
                             appendTranscript("G:", answer)
@@ -399,6 +407,7 @@ struct ElixorGuideView: View {
                         return
                     }
                     savedActiveTitle = "\(match.displayTitle)|\(match.releaseYear)|\(match.mediaType)"
+                    activeTitleStateInitialized = true
                     let cast = try await TMDBService.shared.fetchCast(for: match)
                     guard !cast.isEmpty else {
                         let answer = "I found \(match.displayTitle) (\(match.releaseYear)), but TMDB didn't return cast credits."
@@ -454,6 +463,7 @@ struct ElixorGuideView: View {
                         return
                     }
                     savedActiveTitle = "\(match.displayTitle)|\(match.releaseYear)|\(match.mediaType)"
+                    activeTitleStateInitialized = true
                     let answer = request.play
                         ? "Found \(match.displayTitle). Opening it and starting Elixor playback now."
                         : "Found \(match.displayTitle) in Elixor. Opening its details."
@@ -530,6 +540,7 @@ struct ElixorGuideView: View {
     private func clearConversation() {
         savedTranscript = ""
         savedActiveTitle = ""
+        activeTitleStateInitialized = true
         Task { await model.clearConversationState() }
         prompt = ""
         messages = [
