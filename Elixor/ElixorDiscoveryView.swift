@@ -456,9 +456,9 @@ struct ElixorDiscoveryView: View {
         let sciFi = featuredCriticsMovies.filter { $0.genre_ids?.contains(878) == true }
         let recentAnime = animeAiring.isEmpty ? animeTrending : animeAiring
         let recentlyAdded = uniqueDiscoveryTitles(amethystShelfSnapshot.movieNowPlaying + amethystShelfSnapshot.movieUpcoming)
-        return VStack(alignment: .leading, spacing: 26) {
-            if let feature { violetCinemaHero(feature, height: UIScreen.main.bounds.width - 30) }
-            violetGeminiFilterPills
+        return VStack(alignment: .leading, spacing: 0) {
+            if let feature { violetCinemaHero(feature, height: 392) }
+            violetGeminiFilterPills.padding(.bottom, 24)
             switch selectedHomeFilter {
             case "Movies":
                 if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
@@ -505,7 +505,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetGeminiFilterPills: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                 let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                 Button {
@@ -514,14 +514,21 @@ struct ElixorDiscoveryView: View {
                         selectedGenre = nil
                     }
                 } label: {
-                    Text(filter).font(.system(size: 12, weight: .semibold))
+                    Text(filter)
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? Color.white : theme.palette.secondaryText)
-                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
                         .background(isSelected ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
-                        .overlay(Capsule().stroke(isSelected ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1))
-                }.buttonStyle(.plain)
+                        .overlay(Capsule().strokeBorder(
+                            isSelected ? accent.opacity(0.55) : theme.palette.separator,
+                            lineWidth: 1
+                        ))
+                }
+                .buttonStyle(.plain)
             }
-        }.padding(.horizontal, 16)
+        }
+        .padding(.horizontal, 16)
     }
 
     private var violetGeminiGenreGrid: some View {
@@ -581,46 +588,129 @@ struct ElixorDiscoveryView: View {
     }
 
     private func violetJournalCoverStory(_ item: TMDBTitle) -> some View {
-        Button {
-            selectedResumePosition = 0
-            selectedTitle = item
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    GeometryReader { proxy in
-                        Group {
-                            if let url = item.backdropURL ?? item.posterURL {
-                                AsyncImage(url: url) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFill() }
-                                    else { featuredPlaceholder }
-                                }
-                            } else { featuredPlaceholder }
-                        }
-                        .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                GeometryReader { proxy in
+                    Group {
+                        if let url = item.backdropURL ?? item.posterURL {
+                            AsyncImage(url: url) { phase in
+                                if let image = phase.image { image.resizable().scaledToFill() }
+                                else { featuredPlaceholder }
+                            }
+                        } else { featuredPlaceholder }
                     }
-                    LinearGradient(colors: [.clear, .black.opacity(0.12), .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(selectedHomeFilter == "Movies" ? "COVER STORY  /  FILM" : selectedHomeFilter == "Shows" ? "COVER STORY  /  SERIES" : "THE ELIXOR JOURNAL")
-                            .font(.system(size: 8, weight: .bold)).tracking(2.1).foregroundStyle(.white.opacity(0.9))
-                        Text(item.displayTitle)
-                            .font(.system(size: 36, weight: .medium, design: .serif)).tracking(-0.8)
-                            .foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
-                        HStack(spacing: 8) {
-                            if !item.releaseYear.isEmpty { Text(item.releaseYear) }
-                            if !item.rating.isEmpty { Text("·"); Image(systemName: "star.fill").foregroundStyle(accent); Text(item.rating) }
-                            Text("·"); Text(item.isTV ? "TELEVISION" : "MOTION PICTURE")
-                        }
-                        .font(.system(size: 8, weight: .semibold)).tracking(1).foregroundStyle(.white.opacity(0.85))
-                    }
-                    .padding(20)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
                 }
-                .frame(height: 365)
-                Rectangle().fill(accent).frame(height: 2)
+
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.12), location: 0),
+                        .init(color: .clear, location: 0.34),
+                        .init(color: .black.opacity(0.72), location: 0.68),
+                        .init(color: .black.opacity(0.96), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 6) {
+                        Circle().fill(accent).frame(width: 6, height: 6)
+                        Text("ELIXOR PREMIERE")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(1.1)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(accent.opacity(0.18), in: Capsule())
+                    .overlay(Capsule().strokeBorder(accent.opacity(0.42), lineWidth: 1))
+                    .padding(.bottom, 1)
+
+                    Text(item.displayTitle)
+                        .font(.system(size: 27, weight: .bold, design: .default))
+                        .tracking(-0.8)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 7) {
+                        if !item.releaseYear.isEmpty { Text(item.releaseYear) }
+                        Text("·").foregroundStyle(.white.opacity(0.45))
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(accent)
+                            Text(item.rating.isEmpty ? "—" : item.rating)
+                        }
+                        Text("·").foregroundStyle(.white.opacity(0.45))
+                        Text(item.isTV ? "TELEVISION" : "MOTION PICTURE")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .padding(.bottom, 9)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            selectedResumePosition = 0
+                            selectedResumeEpisode = nil
+                            selectedTitle = item
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "play.fill").font(.system(size: 12, weight: .semibold))
+                                Text("Play").font(.system(size: 14, weight: .semibold))
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 41)
+                            .background(Color.white, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            selectedResumePosition = 0
+                            selectedResumeEpisode = nil
+                            selectedTitle = item
+                        } label: {
+                            Text("Details")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .frame(height: 41)
+                                .background(.white.opacity(0.12), in: Capsule())
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            myListStore.syncProfile()
+                            myListStore.toggle(item)
+                        } label: {
+                            Image(systemName: myListStore.contains(item) ? "checkmark" : "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 41, height: 41)
+                                .background(.white.opacity(0.12), in: Circle())
+                                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(myListStore.contains(item) ? "Remove from Watchlist" : "Add to Watchlist")
+                    }
+                }
+                .padding(18)
             }
-            .background(theme.palette.surface)
+            .frame(height: 392)
+            .clipped()
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .background(theme.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(theme.palette.separator, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
     }
 
     private func violetJournalTile(_ item: TMDBTitle, index: Int) -> some View {
@@ -702,39 +792,82 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalContinueWatching: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("PICK UP WHERE YOU LEFT OFF").font(.system(size: 8, weight: .bold)).tracking(2).foregroundStyle(accent)
-                Text("Your viewing, continued").font(.system(size: 25, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText)
-            }.padding(.horizontal, 20)
-            ForEach(Array(watchHistory.continueWatching.prefix(3))) { entry in
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Continue Watching")
+                    .font(.system(size: 17, weight: .semibold))
+                    .tracking(-0.35)
+                    .foregroundStyle(theme.palette.primaryText)
+                Spacer()
                 Button {
-                    selectedResumePosition = entry.isEpisode ? 0 : entry.position
-                    selectedResumeEpisode = entry.isEpisode ? entry : nil
-                    selectedTitle = entry.title
+                    onNavigate?("Library")
                 } label: {
-                    HStack(spacing: 12) {
-                        Group {
-                            if let url = entry.title.backdropURL ?? entry.title.posterURL {
-                                AsyncImage(url: url) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFill() }
-                                    else { posterPlaceholder }
-                                }
-                            } else { posterPlaceholder }
-                        }
-                        .frame(width: 112, height: 66).clipped()
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entry.title.displayTitle).font(.system(size: 14, weight: .medium, design: .serif)).foregroundStyle(theme.palette.primaryText).lineLimit(1)
-                            Text("CONTINUE WATCHING").font(.system(size: 7, weight: .bold)).tracking(1.3).foregroundStyle(accent)
-                        }
-                        Spacer()
-                        Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(accent)
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    Text("See All")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(accent)
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(watchHistory.continueWatching.prefix(10))) { entry in
+                        Button {
+                            selectedResumePosition = entry.isEpisode ? 0 : entry.resumePosition
+                            selectedResumeEpisode = entry.isEpisode ? entry : nil
+                            selectedTitle = entry.title
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                ZStack(alignment: .bottomLeading) {
+                                    Group {
+                                        if let url = entry.title.backdropURL ?? entry.title.posterURL {
+                                            AsyncImage(url: url) { phase in
+                                                if let image = phase.image { image.resizable().scaledToFill() }
+                                                else { posterPlaceholder }
+                                            }
+                                        } else { posterPlaceholder }
+                                    }
+                                    .frame(width: 222, height: 125)
+                                    .clipped()
+
+                                    GeometryReader { proxy in
+                                        ZStack(alignment: .leading) {
+                                            Rectangle().fill(.white.opacity(0.18))
+                                            Rectangle().fill(accent)
+                                                .frame(width: proxy.size.width * entry.progress)
+                                        }
+                                    }
+                                    .frame(height: 3)
+                                }
+                                .frame(width: 222, height: 125)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(theme.palette.separator, lineWidth: 1))
+
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(entry.title.displayTitle)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(theme.palette.primaryText)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(entry.duration > 0
+                                         ? "\(max(0, Int((entry.duration - entry.position) / 60)))m left"
+                                         : (entry.episodeCode ?? "Resume"))
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(theme.palette.secondaryText)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 222, alignment: .leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
         }
+        .padding(.bottom, 26)
     }
 
     private func violetSectionFeature(_ item: TMDBTitle, eyebrow: String) -> some View {
