@@ -484,7 +484,9 @@ struct ElixorGuideView: View {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
             .lowercased()
-        if cleaned == "what do you recommend" || cleaned == "what would you recommend" { return true }
+        if cleaned == "what do you recommend" || cleaned == "what would you recommend" ||
+            cleaned.contains("what do you recommend") || cleaned.contains("recommend something") ||
+            cleaned.contains("surprise me") { return true }
         let pattern = #"(?i)\b(?:(?:give me|got any|any|do you have any|need|want|looking for)?\s*(?:a |some |any )?(?:movie |film |show |series |something )?recommendations?\b|recommend\s+(?:me\s+)?(?:a|an|some|something|anything)\b|recommend\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggest\s+(?:me\s+)?(?:a|an|some|something|anything)\b|suggest\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggestions?\b|pick\s+(?:me\s+)?(?:a|an|something|one)\b|pick\s+(?:me\s+)?(?:a|an|some)?\s*(?:movie|film|show|series)\s+for me\b|what should (?:i|we) watch\b|what(?:'s|’s| is)\s+a\s+good\s+(?:movie|film|show|series)\s+to\s+watch\b|help me (?:pick|choose|find)\b|(?:something|anything)\s+to watch\b)\b"#
         return raw.range(of: pattern, options: .regularExpression) != nil
     }
@@ -514,13 +516,83 @@ struct ElixorGuideView: View {
         let displayedCast = full ? cast : Array(cast.prefix(12))
         let names = displayedCast.map { member in
             if let character = member.character, !character.isEmpty {
-                return "- **\(member.name)** as \(character)"
+                return "**\(member.name)** as \(character)"
             }
-            return "- **\(member.name)**"
-        }.joined(separator: "\n\n")
-        let heading = full ? "full cast" : "main cast"
-        let note = full ? "" : "\n\n*Showing the first \(displayedCast.count) billed cast members. Ask for “full cast” for everyone returned by TMDB.*"
-        return "**\(title.displayTitle) (\(title.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n*Cast data: TMDB.*"
+            return "**\(member.name)**"
+        }.joined(separator: "  ·  ")
+        let heading = full ? "Full cast" : "Main cast"
+        let note = full ? "" : "\n\nShowing the first \(displayedCast.count) billed cast members. Ask for “full cast” to see everyone TMDB returns."
+        return "**\(title.displayTitle) (\(title.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n_Source: TMDB._"
+    }
+
+    private func parseDirectorRequest(_ raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+        let patterns = [
+            #"(?i)^who\s+directed\s+(.+)$"#,
+            #"(?i)^who\s+is\s+the\s+director\s+of\s+(.+)$"#,
+            #"(?i)^director\s+of\s+(.+)$"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            return String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    private func parseComparisonRequest(_ raw: String) -> [String]? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = [
+            #"(?i)^do\s+you\s+recommend\s+(.+?)[?!]*$"#,
+            #"(?i)^compare\s+(.+?)[?!]*$"#,
+            #"(?i)^which\s+(?:is\s+)?better[,]?\s+(.+?)[?!]*$"#
+        ]
+        var payload: String?
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            payload = String(cleaned[range]); break
+        }
+        guard let payload else { return nil }
+        let parts = payload.replacingOccurrences(of: #"(?i)\s+or\s+"#, with: "|", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\s+and\s+"#, with: "|", options: .regularExpression)
+            .components(separatedBy: CharacterSet(charactersIn: ",|"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) }
+            .filter { !$0.isEmpty }
+        return parts.count >= 2 ? Array(parts.prefix(4)) : nil
+    }
+
+    private func explicitTitleFollowUp(in raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+        let patterns = [
+            #"(?i)^(?:what\s+about|how\s+about|tell\s+me\s+about|let's\s+talk\s+about)\s+(.+)$"#,
+            #"(?i)^is\s+(.+?)\s+worth\s+(?:watching|the\s+watch)$"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            return String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    private func resolveExactTitle(_ query: String) async throws -> TMDBTitle? {
+        let results = try await TMDBService.shared.searchTitles(query)
+        let normalized = normalizedMatchText(query)
+        let exact = results.filter { normalizedMatchText($0.displayTitle) == normalized }
+        if exact.count == 1 { return exact[0] }
+        if exact.count > 1 {
+            return exact.sorted {
+                if $0.releaseYear != $1.releaseYear { return $0.releaseYear > $1.releaseYear }
+                return ($0.popularity ?? 0) > ($1.popularity ?? 0)
+            }.first
+        }
+        return nil
     }
 
     private func restoreConversationIfNeeded() {
@@ -634,7 +706,8 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. It's my top pick from what's trending, balanced against your viewing history."
+                    let rating = (pick.vote_average ?? 0) > 0 ? String(format: " It has a TMDB rating of %.1f/10.", pick.vote_average!) : ""
+                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. It's a strong match for tonight based on current popularity and your viewing history.\(rating)"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
@@ -642,6 +715,72 @@ struct ElixorGuideView: View {
                     let answer = "I couldn't load recommendations right now. Please try again."
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
+
+        if let directorTitle = parseDirectorRequest(value) {
+            messages.append(("Checking verified director credits…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""; isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    let title = try await resolveExactTitle(directorTitle)
+                    guard let title else {
+                        let answer = "I couldn't find an exact TMDB match for **\(directorTitle)**. Could you include the release year?"
+                        messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
+                    }
+                    let directors = try await TMDBService.shared.fetchDirectors(for: title)
+                    let answer = directors.isEmpty
+                        ? "TMDB doesn't currently list director credits for **\(title.displayTitle) (\(title.releaseYear))**."
+                        : "**\(title.displayTitle) (\(title.releaseYear))** was directed by **\(directors.joined(separator: ", "))**.\n\n_Source: TMDB._"
+                    savedActiveTitle = "\(title.displayTitle)|\(title.releaseYear)|\(title.mediaType)"
+                    activeTitleStateInitialized = true
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                    model.recordVerifiedTurn(user: value, assistant: answer)
+                } catch {
+                    let answer = "I couldn't retrieve verified director credits right now. Please try again."
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
+
+        if let comparisonTitles = parseComparisonRequest(value) {
+            messages.append(("Comparing the titles…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""; isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    var resolved: [TMDBTitle] = []
+                    for query in comparisonTitles {
+                        if let title = try await resolveExactTitle(query) { resolved.append(title) }
+                    }
+                    guard resolved.count == comparisonTitles.count else {
+                        let answer = "I couldn't confidently match every title. Try including release years so I compare the right versions."
+                        messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
+                    }
+                    let ranked = resolved.sorted {
+                        let left = $0.vote_average ?? 0, right = $1.vote_average ?? 0
+                        if left != right { return left > right }
+                        return ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                    }
+                    let lines = ranked.map { title in
+                        let rating = (title.vote_average ?? 0) > 0 ? String(format: " · TMDB %.1f/10", title.vote_average!) : ""
+                        return "**\(title.displayTitle) (\(title.releaseYear))**\(rating)"
+                    }.joined(separator: "\n")
+                    let winner = ranked[0]
+                    let answer = "I'd pick **\(winner.displayTitle)** from these based on the strongest TMDB audience rating.\n\n\(lines)"
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                    savedActiveTitle = "\(winner.displayTitle)|\(winner.releaseYear)|\(winner.mediaType)"
+                    activeTitleStateInitialized = true
+                    model.recordVerifiedTurn(user: value, assistant: answer)
+                } catch {
+                    let answer = "I couldn't compare those titles right now. Please try again."
+                    messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                 }
             }
             return
@@ -855,7 +994,7 @@ struct ElixorGuideView: View {
         if activeParts.count >= 3 {
             activeTitleContext = "Current verified title context: \(activeParts[0]) (\(activeParts[1])), media type: \(activeParts[2]). Use this as the subject for follow-up questions unless the user changes subjects. Do not invent cast or release facts."
         } else { activeTitleContext = "" }
-        let context = [
+        var context = [
             franchiseContext,
             watchContext,
             activeTitleContext
@@ -864,6 +1003,14 @@ struct ElixorGuideView: View {
         Task { @MainActor in
             defer { isGenerating = false }
             do {
+                if let titleQuery = explicitTitleFollowUp(in: value),
+                   let explicitTitle = try await resolveExactTitle(titleQuery) {
+                    savedActiveTitle = "\(explicitTitle.displayTitle)|\(explicitTitle.releaseYear)|\(explicitTitle.mediaType)"
+                    activeTitleStateInitialized = true
+                    context = [franchiseContext, watchContext,
+                        "Current verified title context: \(explicitTitle.displayTitle) (\(explicitTitle.releaseYear)), media type: \(explicitTitle.mediaType). Treat this as the subject of the current question and follow-ups."
+                    ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                }
                 let answer = try await model.generateResponse(
                     to: value,
                     verifiedContext: context

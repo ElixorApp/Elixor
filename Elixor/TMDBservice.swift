@@ -211,6 +211,13 @@ struct TMDBEpisode: Decodable, Identifiable {
 
 struct TMDBCreditsResponse: Decodable {
     let cast: [TMDBCastMember]
+    let crew: [TMDBCrewMember]?
+}
+
+struct TMDBCrewMember: Decodable {
+    let name: String
+    let job: String
+    let department: String?
 }
 
 struct TMDBCastMember: Decodable, Identifiable {
@@ -677,10 +684,17 @@ final class TMDBService {
         let response: TMDBCreditsResponse = try await request(
             path: "/\(title.mediaType)/\(title.id)/credits"
         )
-
-        // Return the complete cast list. Guide can present the principal
-        // billing first while still honoring explicit full-cast requests.
         return response.cast
+    }
+
+    func fetchDirectors(for title: TMDBTitle) async throws -> [String] {
+        let response: TMDBCreditsResponse = try await request(
+            path: "/\(title.mediaType)/\(title.id)/credits"
+        )
+        let directors = (response.crew ?? []).filter {
+            $0.job.localizedCaseInsensitiveCompare("Director") == .orderedSame
+        }.map(\.name)
+        return Array(NSOrderedSet(array: directors).array as? [String] ?? directors)
     }
 
     func fetchVideos(for title: TMDBTitle) async throws -> [TMDBVideo] {
