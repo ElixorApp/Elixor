@@ -234,17 +234,34 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let results = try await TMDBService.shared.searchTitles(castTitle)
-                    let normalized = castTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    let yearRegex = try? NSRegularExpression(pattern: #"\\s*\\(((?:19|20)\\d{2})\\)\\s*$"#)
+                    let castRange = NSRange(castTitle.startIndex..., in: castTitle)
+                    let yearMatch = yearRegex?.firstMatch(in: castTitle, range: castRange)
+                    let requestedYear = yearMatch.flatMap { Range($0.range(at: 1), in: castTitle).map { String(castTitle[$0]) } }
+                    let queryTitle: String
+                    if let yearMatch, let range = Range(yearMatch.range, in: castTitle) {
+                        queryTitle = String(castTitle[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    } else { queryTitle = castTitle }
+                    let results = try await TMDBService.shared.searchTitles(queryTitle)
+                    let normalized = queryTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let stored = savedActiveTitle.components(separatedBy: "|")
+                    let preferredYear = requestedYear ?? (castRequest.title == nil && stored.count > 1 ? stored[1] : nil)
+                    let preferredType = castRequest.title == nil && stored.count > 2 ? stored[2] : nil
                     let exactMatches = results.filter {
                         $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
                     }
-                    let ranked = exactMatches.sorted {
-                        ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                    let ranked = exactMatches.sorted { lhs, rhs in
+                        let ly = preferredYear != nil && lhs.releaseYear == preferredYear
+                        let ry = preferredYear != nil && rhs.releaseYear == preferredYear
+                        if ly != ry { return ly }
+                        let lt = preferredType != nil && lhs.mediaType == preferredType
+                        let rt = preferredType != nil && rhs.mediaType == preferredType
+                        if lt != rt { return lt }
+                        return (lhs.popularity ?? 0) > (rhs.popularity ?? 0)
                     }
                     guard let match = ranked.first else {
-                        let answer = "I couldn't confidently identify “\(castTitle)” as an exact movie title in TMDB. Please include its release year so I don't give you the wrong cast."
+                        let answer = "I couldn't find an exact movie or TV match for “\(castTitle)” in TMDB. Try the title with its year, for example “Iron Man (2008)”."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
                         return
