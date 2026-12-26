@@ -341,6 +341,40 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # Cache both SwiftPM's global Git mirrors and Xcode's resolved package checkouts.
+      # LiteRT-LM is a large repository; retaining it avoids a full clone on every hosted runner.
+      - name: Cache Swift Package Manager dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+          key: elixor-spm-macos-26-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            elixor-spm-macos-26-
+
+      - name: Resolve Swift packages with retry
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Swift package resolution attempt $attempt of 3"
+            if xcodebuild \
+              -resolvePackageDependencies \
+              -project Elixor.xcodeproj \
+              -scheme Elixor \
+              -clonedSourcePackagesDirPath build/SourcePackages; then
+              echo "PASS: Swift package dependencies resolved."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Package resolution failed; retrying in $delay seconds."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Swift package resolution failed after 3 attempts."
+          exit 1
+
       - name: Build iOS app
         env:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
@@ -356,6 +390,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/SourcePackages \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Verify Discovery icon, app icon, and landscape orientation in the built app
