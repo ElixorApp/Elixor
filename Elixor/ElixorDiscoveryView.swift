@@ -459,9 +459,12 @@ struct ElixorDiscoveryView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if let feature { violetCinemaHero(feature, height: 392) }
             violetGeminiFilterPills.padding(.bottom, 24)
-            switch selectedHomeFilter {
-            case "Movies":
-                if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
+            if selectedGenre != nil {
+                selectedGenreGrid
+            } else {
+                switch selectedHomeFilter {
+                case "Movies":
+                    if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
                 if !topMovies.isEmpty { violetCinemaRankedShelf(topMovies, title: "Top Movies This Week") }
                 if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
                 if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
@@ -486,7 +489,8 @@ struct ElixorDiscoveryView: View {
                 violetGeminiGenreGrid
                 if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
                 if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
-                if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
+                    if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
+                }
             }
         }.padding(.top, 2).padding(.bottom, 30)
     }
@@ -542,7 +546,13 @@ struct ElixorDiscoveryView: View {
                     Button {
                         let match = genreOptions.first { $0.name == (genre == "Sci-Fi" ? "Science Fiction" : genre) }
                         guard let match else { if genre == "Anime" { selectedHomeFilter = "Anime" }; return }
-                        categoryMediaType = "movie"; selectedGenre = match; selectedHomeFilter = "Categories"
+                        categoryMediaType = "movie"
+                        genreMediaType = "movie"
+                        genrePage = 1
+                        selectedGenre = match
+                        selectedHomeFilter = "Categories"
+                        isCategoryMenuPresented = false
+                        onDiscoveryFilterChange?(false)
                         Task { await loadGenre(match, mediaType: "movie") }
                     } label: {
                         HStack(spacing: 10) {
