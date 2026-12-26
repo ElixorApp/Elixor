@@ -345,9 +345,15 @@ struct ElixorGuideView: View {
                             queryTitle = String(explicitTitle[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
                         } else { queryTitle = explicitTitle }
                         let results = try await TMDBService.shared.searchTitles(queryTitle)
+                        let storedIdentity = savedActiveTitle.components(separatedBy: "|")
+                        let matchesStoredTitle = storedIdentity.count >= 3 &&
+                            storedIdentity[0].localizedCaseInsensitiveCompare(queryTitle) == .orderedSame
+                        let preferredYear = requestedYear ?? (matchesStoredTitle ? storedIdentity[1] : nil)
+                        let preferredType = matchesStoredTitle ? storedIdentity[2] : nil
                         let exact = results.filter {
                             $0.displayTitle.localizedCaseInsensitiveCompare(queryTitle) == .orderedSame &&
-                            (requestedYear == nil || $0.releaseYear == requestedYear)
+                            (preferredYear == nil || $0.releaseYear == preferredYear) &&
+                            (preferredType == nil || $0.mediaType == preferredType)
                         }
                         guard exact.count == 1, let only = exact.first else {
                             let answer = exact.isEmpty
@@ -524,6 +530,16 @@ struct ElixorGuideView: View {
         }.joined(separator: "\n")
         let watchContext = recentWatchHistory.isEmpty ? "" :
             "Recent viewing history (use only when relevant):\n\(recentWatchHistory)"
+        // A recommendation request changes the conversational subject. Do
+        // not let a later "Who's in it?" silently reuse the previous title.
+        let recommendationIntent = value.range(
+            of: #"(?i)\\b(what should i watch|what do you recommend|recommend (?:me )?(?:a|something)|suggest (?:a|something)|something to watch|pick (?:a|something) for me)\\b"#
+        , options: .regularExpression) != nil
+        if recommendationIntent {
+            savedActiveTitle = ""
+            activeTitleStateInitialized = true
+        }
+
         let activeTitleContext: String
         let activeParts = savedActiveTitle.components(separatedBy: "|")
         if activeParts.count >= 3 {
