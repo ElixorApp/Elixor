@@ -341,7 +341,8 @@ struct ElixorGuideView: View {
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let stored = savedActiveTitle.components(separatedBy: "|")
                     let preferredYear = requestedYear ?? (castRequest.title == nil && stored.count > 1 ? stored[1] : nil)
-                    let preferredType = castRequest.title == nil && stored.count > 2 ? stored[2] : nil
+                    let activeName = stored.first ?? ""
+                    let preferredType = queryTitle.localizedCaseInsensitiveCompare(activeName) == .orderedSame && stored.count > 2 ? stored[2] : nil
                     let exactMatches = results.filter {
                         $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
                     }
