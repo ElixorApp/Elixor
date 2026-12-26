@@ -313,9 +313,10 @@ struct ElixorGuideView: View {
                 break
             }
         }
+        let leadingSeparators: Set<String> = ["and", "or", "vs"]
         while let first = accepted.first {
             let stripped = first.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
-            if connectors.contains(stripped) { accepted.removeFirst() } else { break }
+            if leadingSeparators.contains(stripped) { accepted.removeFirst() } else { break }
         }
         while let last = accepted.last {
             let stripped = last.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
@@ -324,6 +325,19 @@ struct ElixorGuideView: View {
         var candidates: [String] = []
         if sawCapitalized, !accepted.isEmpty {
             candidates.append(accepted.joined(separator: " "))
+            let firstWord = accepted[0].trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
+            if ["the", "a", "an"].contains(firstWord), accepted.count > 1 {
+                candidates.append(accepted.dropFirst().joined(separator: " "))
+            }
+            if accepted.count > 2 {
+                for start in 1..<accepted.count {
+                    let suffixPhrase = accepted.dropFirst(start).joined(separator: " ")
+                    let firstToken = accepted[start].trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
+                    if ["the", "a", "an"].contains(firstToken) || start == 1 {
+                        candidates.append(suffixPhrase)
+                    }
+                }
+            }
         }
         if !cleanedPrefix.isEmpty {
             let suffix = words.suffix(5).joined(separator: " ")
@@ -458,6 +472,10 @@ struct ElixorGuideView: View {
     /// message names a specific title (active title, "(YYYY)" title, or
     /// "after/like <Name>"), keep the existing subject context instead.
     private func isRecommendationRequest(_ raw: String) -> Bool {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+            .lowercased()
+        if cleaned == "what do you recommend" || cleaned == "what would you recommend" { return true }
         let pattern = #"(?i)\b(?:(?:give me|got any|any|do you have any|need|want|looking for)?\s*(?:a |some |any )?(?:movie |film |show |series |something )?recommendations?\b|recommend\s+(?:me\s+)?(?:a|an|some|something|anything)\b|recommend\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggest\s+(?:me\s+)?(?:a|an|some|something|anything)\b|suggest\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggestions?\b|pick\s+(?:me\s+)?(?:a|an|something|one)\b|pick\s+(?:me\s+)?(?:a|an|some)?\s*(?:movie|film|show|series)\s+for me\b|what should (?:i|we) watch\b|what(?:'s|’s| is)\s+a\s+good\s+(?:movie|film|show|series)\s+to\s+watch\b|help me (?:pick|choose|find)\b|(?:something|anything)\s+to watch\b)\b"#
         return raw.range(of: pattern, options: .regularExpression) != nil
     }
