@@ -10,6 +10,7 @@ struct ElixorGuideView: View {
     @AppStorage("ElixorGuideTranscript.v1") private var savedTranscript = ""
     @AppStorage("ElixorGuideActiveTitle.v1") private var savedActiveTitle = ""
     @AppStorage("ElixorGuideActiveTitleInitialized.v1") private var activeTitleStateInitialized = false
+    @AppStorage("ElixorGuidePendingCastClarification.v1") private var pendingCastClarificationRaw = ""
     @State private var messages: [(String, Bool)] = [
         ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
     ]
@@ -23,6 +24,28 @@ struct ElixorGuideView: View {
     @ObservedObject private var model = ElixorGemmaModelManager.shared
 
     private var palette: ElixorThemePalette { theme.palette }
+
+    private struct PendingCastClarification: Codable {
+        let title: String
+        let full: Bool
+        let character: String?
+    }
+
+    private func loadPendingCastClarification() -> PendingCastClarification? {
+        guard !pendingCastClarificationRaw.isEmpty,
+              let data = pendingCastClarificationRaw.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(PendingCastClarification.self, from: data)
+    }
+
+    private func savePendingCastClarification(_ pending: PendingCastClarification) {
+        guard let data = try? JSONEncoder().encode(pending),
+              let encoded = String(data: data, encoding: .utf8) else { return }
+        pendingCastClarificationRaw = encoded
+    }
+
+    private func clearPendingCastClarification() {
+        pendingCastClarificationRaw = ""
+    }
 
     private var guideHeader: some View {
         HStack(spacing: 12) {
@@ -211,6 +234,114 @@ struct ElixorGuideView: View {
         }
     }
 
+    private func normalizedMatchText(_ raw: String) -> String {
+        raw.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whole-phrase, case-insensitive match with letter/number boundaries so
+    /// "Iron" alone cannot match an active "Iron Man" title.
+    private func containsWholePhrase(_ phrase: String, in text: String) -> Bool {
+        let cleaned = normalizedMatchText(phrase)
+        guard !cleaned.isEmpty else { return false }
+        let escaped = cleaned.split(separator: " ").map {
+            NSRegularExpression.escapedPattern(for: String($0))
+        }.joined(separator: #"\s+"#)
+        let pattern = "(?i)(?<![\\p{L}\\p{N}])" + escaped + "(?![\\p{L}\\p{N}])"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    /// Protect whole-word abbreviations (Dr., Mr., ...) without modifying
+    /// ordinary words such as "best." or "dreams.".
+    private func protectingAbbreviations(in text: String) -> String {
+        let pattern = #"(?i)\b(Dr|Mr|Mrs|Ms|St|Jr|Sr)\.(?=\s|$|[,;:)\]"”’'])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1<DOT>")
+    }
+
+    /// A colon inside a title such as "Iron Man: The Movie (2010)" is kept
+    /// intact. A colon that introduces a separate clause stays a boundary.
+    private func protectingTitleColons(in text: String) -> String {
+        let pattern = #"(?m)^([^.!?\n:]{1,60}):(\s+)([^.!?\n]*?\((?:19|20)\d{2}\)[.!?]*\s*)$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1<COLON>$2$3")
+    }
+
+    /// First sentence boundary: period/exclamation/question mark (optionally
+    /// followed by a closing quote), newline, or a clause-separating colon.
+    private func openingSentence(of text: String) -> String {
+        var protected = protectingAbbreviations(in: text)
+        protected = protectingTitleColons(in: protected)
+        let boundaryPattern = #"(?:(?<=[.!?])["”’']?\s+)|\n+|:\s+"#
+        let opening: String
+        if let regex = try? NSRegularExpression(pattern: boundaryPattern),
+           let first = regex.firstMatch(in: protected, range: NSRange(protected.startIndex..., in: protected)),
+           let range = Range(first.range, in: protected) {
+            opening = String(protected[..<range.upperBound])
+        } else {
+            opening = protected
+        }
+        return opening
+            .replacingOccurrences(of: "<DOT>", with: ".")
+            .replacingOccurrences(of: "<COLON>", with: ":")
+    }
+
+    /// Candidate titles in the text before a (YYYY) marker. Prefers the trailing
+    /// capitalized phrase (for example "The Dark Knight" in "You should watch
+    /// The Dark Knight (2008)") and falls back to shorter suffixes.
+    private func titleCandidates(from prefix: String) -> [String] {
+        let cleanedPrefix = prefix.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\"“”‘’'"))
+        let words = cleanedPrefix.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" })
+        let connectors: Set<String> = ["of", "the", "a", "an", "and", "in", "on", "to", "for", "at", "by", "with", "from", "vs", "de", "la", "le", "el"]
+        var accepted: [String] = []
+        var sawCapitalized = false
+        for word in words.reversed() {
+            let wordString = String(word)
+            let stripped = wordString.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?"))
+            guard let first = stripped.first else { break }
+            let lower = stripped.lowercased()
+            let isCapitalized = first.isUppercase || first.isNumber
+            if isCapitalized || connectors.contains(lower) {
+                accepted.insert(wordString, at: 0)
+                if isCapitalized { sawCapitalized = true }
+            } else {
+                break
+            }
+        }
+        while let first = accepted.first {
+            let stripped = first.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
+            if connectors.contains(stripped) { accepted.removeFirst() } else { break }
+        }
+        while let last = accepted.last {
+            let stripped = last.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[].,;:!?")).lowercased()
+            if connectors.contains(stripped) { accepted.removeLast() } else { break }
+        }
+        var candidates: [String] = []
+        if sawCapitalized, !accepted.isEmpty {
+            candidates.append(accepted.joined(separator: " "))
+        }
+        if !cleanedPrefix.isEmpty {
+            let suffix = words.suffix(5).joined(separator: " ")
+            if !suffix.isEmpty { candidates.append(suffix) }
+            if cleanedPrefix.caseInsensitiveCompare(suffix) != .orderedSame {
+                candidates.append(cleanedPrefix)
+            }
+        }
+        var unique: [String] = []
+        for candidate in candidates {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            if !trimmed.isEmpty, !unique.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                unique.append(trimmed)
+            }
+        }
+        return unique
+    }
+
     /// Preserve the current subject across ordinary replies. Only adopt a title
     /// when it appears in the opening sentence; later recommendations must not
     /// silently replace the subject being discussed.
@@ -226,48 +357,45 @@ struct ElixorGuideView: View {
             with: "",
             options: .regularExpression
         )
-        // Protect common abbreviations so titles such as Dr. No are not split.
-        for abbreviation in ["Dr.", "Mr.", "Mrs.", "Ms.", "St.", "Jr.", "Sr."] {
-            plain = plain.replacingOccurrences(of: abbreviation, with: abbreviation.replacingOccurrences(of: ".", with: "<DOT>"), options: .caseInsensitive)
+        let opening = openingSentence(of: plain)
+
+        // If the active title is named in the opening sentence (with or without
+        // a year), keep it as the subject instead of adopting an incidental
+        // recommendation.
+        let activeParts = savedActiveTitle.components(separatedBy: "|")
+        if activeParts.count >= 3, !activeParts[0].isEmpty,
+           containsWholePhrase(activeParts[0], in: opening) {
+            return
         }
-        let boundaryPattern = #"(?<=[.!?])\s+|\n+"#
-        let openingSentence: String
-        if let boundary = try? NSRegularExpression(pattern: boundaryPattern),
-           let first = boundary.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)),
-           let range = Range(first.range, in: plain) {
-            openingSentence = String(plain[..<range.lowerBound])
-        } else {
-            openingSentence = plain
-        }
-        let normalizedOpening = openingSentence.replacingOccurrences(of: "<DOT>", with: ".")
-        let pattern = #"([\p{L}][\p{L}0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
-        let matches = regex.matches(in: normalizedOpening, range: NSRange(normalizedOpening.startIndex..., in: normalizedOpening))
-        guard !matches.isEmpty else { return }
+
+        let yearPattern = #"\(((?:19|20)\d{2})\)"#
+        guard let yearRegex = try? NSRegularExpression(pattern: yearPattern) else { return }
+        let yearMatches = yearRegex.matches(in: opening, range: NSRange(opening.startIndex..., in: opening))
+        guard !yearMatches.isEmpty else { return }
 
         var resolvedInMentionOrder: [TMDBTitle] = []
-        for match in matches {
-            guard let titleRange = Range(match.range(at: 1), in: normalizedOpening),
-                  let yearRange = Range(match.range(at: 2), in: normalizedOpening) else { continue }
-            let title = String(normalizedOpening[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            let year = String(normalizedOpening[yearRange])
-            let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
-            let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame && $0.releaseYear == year }
-            for item in exact where !resolvedInMentionOrder.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
-                resolvedInMentionOrder.append(item)
+        var previousUpper = opening.startIndex
+        for yearMatch in yearMatches {
+            guard let yearRange = Range(yearMatch.range(at: 1), in: opening),
+                  let fullRange = Range(yearMatch.range, in: opening) else { continue }
+            let year = String(opening[yearRange])
+            let prefixStart = min(previousUpper, fullRange.lowerBound)
+            let prefix = String(opening[prefixStart..<fullRange.lowerBound])
+            previousUpper = fullRange.upperBound
+            for title in titleCandidates(from: prefix) {
+                let results = (try? await TMDBService.shared.searchTitles(title)) ?? []
+                let exact = results.filter {
+                    $0.displayTitle.localizedCaseInsensitiveCompare(title) == .orderedSame &&
+                    $0.releaseYear == year
+                }
+                guard !exact.isEmpty else { continue }
+                for item in exact where !resolvedInMentionOrder.contains(where: { $0.id == item.id && $0.mediaType == item.mediaType }) {
+                    resolvedInMentionOrder.append(item)
+                }
+                break
             }
         }
 
-        let activeParts = savedActiveTitle.components(separatedBy: "|")
-        let activeIsMentioned = activeParts.count >= 3 && resolvedInMentionOrder.contains {
-            $0.displayTitle.localizedCaseInsensitiveCompare(activeParts[0]) == .orderedSame &&
-            $0.releaseYear == activeParts[1] && $0.mediaType == activeParts[2]
-        }
-        if activeIsMentioned {
-            // A reply can mention the current subject and another title in the
-            // same sentence. Keep the established subject instead of clearing it.
-            return
-        }
         if let first = resolvedInMentionOrder.first {
             savedActiveTitle = "\(first.displayTitle)|\(first.releaseYear)|\(first.mediaType)"
         }
@@ -308,6 +436,66 @@ struct ElixorGuideView: View {
         return nil
     }
 
+    private func parseYearClarification(_ raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+            .lowercased()
+        let pattern = #"^(?:(?:the|a|it'?s|it is|i mean|maybe|just)\s+)*((?:19|20)\d{2})(?:\s+(?:one|version|movie|film|show|series|tv|tv show|edition|adaptation))?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+              let range = Range(match.range(at: 1), in: cleaned) else { return nil }
+        return String(cleaned[range])
+    }
+
+    private func isClarificationCancellation(_ raw: String) -> Bool {
+        let cleaned = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
+        let cancels: Set<String> = ["never mind", "nevermind", "cancel", "forget it", "nvm", "no", "no thanks", "nothing", "skip it", "stop"]
+        return cancels.contains(cleaned)
+    }
+
+    /// A generic recommendation request asks for an open-ended pick. If the
+    /// message names a specific title (active title, "(YYYY)" title, or
+    /// "after/like <Name>"), keep the existing subject context instead.
+    private func isRecommendationRequest(_ raw: String) -> Bool {
+        let pattern = #"(?i)\b(?:(?:give me|got any|any|do you have any|need|want|looking for)?\s*(?:a |some |any )?(?:movie |film |show |series |something )?recommendations?\b|recommend\s+(?:me\s+)?(?:a|an|some|something|anything)\b|recommend\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggest\s+(?:me\s+)?(?:a|an|some|something|anything)\b|suggest\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggestions?\b|pick\s+(?:me\s+)?(?:a|an|something|one)\b|pick\s+(?:me\s+)?(?:a|some)?(?:movie|film|show|series)\s+for me\b|what should (?:i|we) watch\b|what(?:'s|’s| is)\s+a\s+good\s+(?:movie|film|show|series)\s+to\s+watch\b|help me (?:pick|choose|find)\b|(?:something|anything)\s+to watch\b)\b"#
+        return raw.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    private func referencesSpecificTitle(_ raw: String) -> Bool {
+        let activeParts = savedActiveTitle.components(separatedBy: "|")
+        if activeParts.count >= 3, !activeParts[0].isEmpty, containsWholePhrase(activeParts[0], in: raw) {
+            return true
+        }
+        if raw.range(of: #"\(\s*(?:19|20)\d{2}\s*\)"#, options: .regularExpression) != nil { return true }
+        if raw.range(of: #"(?i)\b(?:after|before|besides|instead of|other than|similar to|like)\s+(?:\"|“)?[A-Z]"#, options: .regularExpression) != nil { return true }
+        return false
+    }
+
+    private func formattedCharacterAnswer(title: TMDBTitle, character: String, cast: [TMDBCastMember]) -> String {
+        let needle = character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let matches = cast.filter { member in
+            (member.character ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).contains(needle)
+        }
+        if matches.isEmpty {
+            return "TMDB doesn't list a cast member playing \(character) in \(title.displayTitle) (\(title.releaseYear))."
+        }
+        return "**\(title.displayTitle) (\(title.releaseYear))**\n\n" + matches.prefix(5).map { "- **\($0.name)** as \($0.character ?? character)" }.joined(separator: "\n") + "\n\n*Cast data: TMDB.*"
+    }
+
+    private func formattedCastAnswer(title: TMDBTitle, cast: [TMDBCastMember], full: Bool) -> String {
+        let displayedCast = full ? cast : Array(cast.prefix(12))
+        let names = displayedCast.map { member in
+            if let character = member.character, !character.isEmpty {
+                return "- **\(member.name)** as \(character)"
+            }
+            return "- **\(member.name)**"
+        }.joined(separator: "\n\n")
+        let heading = full ? "full cast" : "main cast"
+        let note = full ? "" : "\n\n*Showing the first \(displayedCast.count) billed cast members. Ask for “full cast” for everyone returned by TMDB.*"
+        return "**\(title.displayTitle) (\(title.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n*Cast data: TMDB.*"
+    }
+
     private func restoreConversationIfNeeded() {
         guard messages.count == 1, !savedTranscript.isEmpty else { return }
         let restored = savedTranscript.split(separator: "\n").compactMap { line -> (String, Bool)? in
@@ -325,6 +513,64 @@ struct ElixorGuideView: View {
         guard !value.isEmpty else { return }
         messages.append((value, true))
         appendTranscript("U:", value)
+
+        // Resolve a pending year/version clarification before any other route.
+        // Any other input means the user moved on, so the pending state is dropped.
+        if let pending = loadPendingCastClarification() {
+            if isClarificationCancellation(value) {
+                clearPendingCastClarification()
+                let answer = "Okay, I cancelled that lookup."
+                messages.append((answer, false)); appendTranscript("G:", answer)
+                prompt = ""
+                return
+            }
+            if let year = parseYearClarification(value) {
+                clearPendingCastClarification()
+                messages.append(("Checking verified credits for \(pending.title) (\(year))…", false))
+                let responseIndex = messages.count - 1
+                prompt = ""
+                isGenerating = true
+                Task { @MainActor in
+                    defer { isGenerating = false }
+                    do {
+                        let results = try await TMDBService.shared.searchTitles(pending.title)
+                        let normalizedTitle = pending.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let exact = results.filter {
+                            $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                                .trimmingCharacters(in: .whitespacesAndNewlines) == normalizedTitle &&
+                            $0.releaseYear == year
+                        }
+                        guard let match = exact.first else {
+                            let answer = "I couldn't find “\(pending.title)” (\(year)) in TMDB. Check the year and try again."
+                            messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                            return
+                        }
+                        savedActiveTitle = "\(match.displayTitle)|\(match.releaseYear)|\(match.mediaType)"
+                        activeTitleStateInitialized = true
+                        let cast = try await TMDBService.shared.fetchCast(for: match)
+                        let answer: String
+                        if let character = pending.character {
+                            answer = formattedCharacterAnswer(title: match, character: character, cast: cast)
+                        } else {
+                            guard !cast.isEmpty else {
+                                let emptyAnswer = "I found \(match.displayTitle) (\(match.releaseYear)), but TMDB didn't return cast credits."
+                                messages[responseIndex] = (emptyAnswer, false); appendTranscript("G:", emptyAnswer)
+                                return
+                            }
+                            answer = formattedCastAnswer(title: match, cast: cast, full: pending.full)
+                        }
+                        messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                        model.recordVerifiedTurn(user: value, assistant: answer)
+                    } catch {
+                        let answer = "I couldn't retrieve verified cast credits for \(pending.title) (\(year)) right now. Please try again. (\(error.localizedDescription))"
+                        messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
+                    }
+                }
+                return
+            }
+            clearPendingCastClarification()
+        }
 
         if let characterRequest = parseCharacterQuestion(value) {
             let responseIndex = messages.count
@@ -348,14 +594,19 @@ struct ElixorGuideView: View {
                         let storedIdentity = savedActiveTitle.components(separatedBy: "|")
                         let matchesStoredTitle = storedIdentity.count >= 3 &&
                             storedIdentity[0].localizedCaseInsensitiveCompare(queryTitle) == .orderedSame
-                        let preferredYear = requestedYear ?? (matchesStoredTitle ? storedIdentity[1] : nil)
-                        let preferredType = matchesStoredTitle ? storedIdentity[2] : nil
+                        let storedYear = matchesStoredTitle ? storedIdentity[1] : nil
+                        let yearConflictsWithStored = requestedYear != nil && storedYear != nil && requestedYear != storedYear
+                        let preferredYear = requestedYear ?? storedYear
+                        let preferredType = (matchesStoredTitle && !yearConflictsWithStored) ? storedIdentity[2] : nil
                         let exact = results.filter {
                             $0.displayTitle.localizedCaseInsensitiveCompare(queryTitle) == .orderedSame &&
                             (preferredYear == nil || $0.releaseYear == preferredYear) &&
                             (preferredType == nil || $0.mediaType == preferredType)
                         }
                         guard exact.count == 1, let only = exact.first else {
+                            if exact.count > 1 {
+                                savePendingCastClarification(PendingCastClarification(title: queryTitle, full: false, character: characterRequest.character))
+                            }
                             let answer = exact.isEmpty
                                 ? "I couldn't find an exact match for \(queryTitle) in TMDB. Check the title and year."
                                 : "I found more than one version of \(queryTitle). Which year or version do you mean?"
@@ -372,16 +623,7 @@ struct ElixorGuideView: View {
                     savedActiveTitle = "\(title.displayTitle)|\(title.releaseYear)|\(title.mediaType)"
                     activeTitleStateInitialized = true
                     let cast = try await TMDBService.shared.fetchCast(for: title)
-                    let needle = characterRequest.character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                    let matches = cast.filter { member in
-                        (member.character ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).contains(needle)
-                    }
-                    let answer: String
-                    if matches.isEmpty {
-                        answer = "TMDB doesn't list a cast member playing \(characterRequest.character) in \(title.displayTitle) (\(title.releaseYear))."
-                    } else {
-                        answer = "**\(title.displayTitle) (\(title.releaseYear))**\n\n" + matches.prefix(5).map { "- **\($0.name)** as \($0.character ?? characterRequest.character)" }.joined(separator: "\n") + "\n\n*Cast data: TMDB.*"
-                    }
+                    let answer = formattedCharacterAnswer(title: title, character: characterRequest.character, cast: cast)
                     messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
                 } catch {
@@ -419,10 +661,13 @@ struct ElixorGuideView: View {
                     let normalized = queryTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let stored = savedActiveTitle.components(separatedBy: "|")
-                    let isFollowUp = castRequest.title == nil || castRequest.title == lastDiscussedMovieTitle()
-                    let sameActiveTitle = !stored.isEmpty && queryTitle.localizedCaseInsensitiveCompare(stored[0]) == .orderedSame
-                    let preferredYear = requestedYear ?? (isFollowUp && sameActiveTitle && stored.count > 1 ? stored[1] : nil)
-                    let preferredType = sameActiveTitle && stored.count > 2 ? stored[2] : nil
+                    let sameActiveTitle = stored.count >= 3 && !stored[0].isEmpty &&
+                        queryTitle.localizedCaseInsensitiveCompare(stored[0]) == .orderedSame
+                    let storedYear = sameActiveTitle ? stored[1] : nil
+                    let storedType = sameActiveTitle ? stored[2] : nil
+                    let yearConflictsWithStored = requestedYear != nil && storedYear != nil && requestedYear != storedYear
+                    let preferredYear = requestedYear ?? storedYear
+                    let preferredType = yearConflictsWithStored ? nil : storedType
                     let exactMatches = results.filter {
                         $0.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
                     }
@@ -432,6 +677,7 @@ struct ElixorGuideView: View {
                     }
                     guard identityMatches.count == 1, let match = identityMatches.first else {
                         if identityMatches.count > 1 {
+                            savePendingCastClarification(PendingCastClarification(title: queryTitle, full: castRequest.full, character: nil))
                             let answer = "I found more than one exact match for “\(queryTitle)”. Which year or version do you mean?"
                             messages[responseIndex] = (answer, false)
                             appendTranscript("G:", answer)
@@ -451,16 +697,7 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    let displayedCast = castRequest.full ? cast : Array(cast.prefix(12))
-                    let names = displayedCast.map { member in
-                        if let character = member.character, !character.isEmpty {
-                            return "- **\(member.name)** as \(character)"
-                        }
-                        return "- **\(member.name)**"
-                    }.joined(separator: "\n\n")
-                    let heading = castRequest.full ? "full cast" : "main cast"
-                    let note = castRequest.full ? "" : "\n\n*Showing the first \(displayedCast.count) billed cast members. Ask for “full cast” for everyone returned by TMDB.*"
-                    let answer = "**\(match.displayTitle) (\(match.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n*Cast data: TMDB.*"
+                    let answer = formattedCastAnswer(title: match, cast: cast, full: castRequest.full)
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
@@ -532,9 +769,7 @@ struct ElixorGuideView: View {
             "Recent viewing history (use only when relevant):\n\(recentWatchHistory)"
         // A recommendation request changes the conversational subject. Do
         // not let a later "Who's in it?" silently reuse the previous title.
-        let recommendationIntent = value.range(
-            of: #"(?i)\b(what should i watch|what do you recommend|recommend (?:me )?(?:a|something)|suggest (?:a|something)|something to watch|pick (?:a|something) for me)\b"#
-        , options: .regularExpression) != nil
+        let recommendationIntent = isRecommendationRequest(value) && !referencesSpecificTitle(value)
         if recommendationIntent {
             savedActiveTitle = ""
             activeTitleStateInitialized = true
@@ -587,6 +822,7 @@ struct ElixorGuideView: View {
         savedTranscript = ""
         savedActiveTitle = ""
         activeTitleStateInitialized = true
+        clearPendingCastClarification()
         Task { await model.clearConversationState() }
         prompt = ""
         messages = [
