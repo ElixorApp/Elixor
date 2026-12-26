@@ -328,7 +328,7 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let yearRegex = try? NSRegularExpression(pattern: #"\\s*\\(((?:19|20)\\d{2})\\)\\s*$"#)
+                    let yearRegex = try? NSRegularExpression(pattern: #"\s*\(((?:19|20)\d{2})\)\s*$"#)
                     let castRange = NSRange(castTitle.startIndex..., in: castTitle)
                     let yearMatch = yearRegex?.firstMatch(in: castTitle, range: castRange)
                     let requestedYear = yearMatch.flatMap { Range($0.range(at: 1), in: castTitle).map { String(castTitle[$0]) } }
