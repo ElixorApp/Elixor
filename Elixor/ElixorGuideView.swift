@@ -16,6 +16,7 @@ struct ElixorGuideView: View {
         ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
+    @State private var recommendedTitleKeys = Set<String>()
     @State private var routedTitle: TMDBTitle?
     @State private var routeShouldPlay = false
     @State private var routeError: String?
@@ -424,6 +425,7 @@ struct ElixorGuideView: View {
             .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
+            #"(?i)^who\s+are\s+the\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+main\s+cast\s+members\s+in\s+(.+?)[?!.]*$"#,
             #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who\s+play(?:s|ed)?\s+in\s+(.+?)[?!.]*$"#
         ]
@@ -512,8 +514,18 @@ struct ElixorGuideView: View {
         return "**\(title.displayTitle) (\(title.releaseYear))**\n\n" + matches.prefix(5).map { "- **\($0.name)** as \($0.character ?? character)" }.joined(separator: "\n") + "\n\n*Cast data: TMDB.*"
     }
 
-    private func formattedCastAnswer(title: TMDBTitle, cast: [TMDBCastMember], full: Bool) -> String {
-        let displayedCast = full ? cast : Array(cast.prefix(12))
+    private func requestedCastCount(_ raw: String) -> Int? {
+        let pattern = #"(?i)\b(?:the\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+main\s+cast\s+members\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+              let range = Range(match.range(at: 1), in: raw) else { return nil }
+        let token = String(raw[range]).lowercased()
+        if let number = Int(token) { return min(max(number, 1), 20) }
+        return ["one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10][token]
+    }
+
+    private func formattedCastAnswer(title: TMDBTitle, cast: [TMDBCastMember], full: Bool, count: Int? = nil) -> String {
+        let displayedCast = full ? cast : Array(cast.prefix(count ?? 12))
         let names = displayedCast.map { member in
             if let character = member.character, !character.isEmpty {
                 return "**\(member.name)** as \(character)"
@@ -576,7 +588,10 @@ struct ElixorGuideView: View {
             guard let regex = try? NSRegularExpression(pattern: pattern),
                   let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
                   let range = Range(match.range(at: 1), in: cleaned) else { continue }
-            return String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            var query = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            query = query.replacingOccurrences(of: #"(?i)\s+(?:without\s+spoilers?|without\s+spoiling(?:\s+it)?|spoiler[- ]free(?:\s+overview)?)$"#, with: "", options: .regularExpression)
+            query = query.replacingOccurrences(of: #"(?i)^(?:the\s+)?(?:movie|film|show|series)\s+"#, with: "", options: .regularExpression)
+            return query.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return nil
     }
@@ -694,8 +709,11 @@ struct ElixorGuideView: View {
                 defer { isGenerating = false }
                 do {
                     let candidates = try await TMDBService.shared.fetchTrending()
+                    let unseenCandidates = candidates.filter {
+                        !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)")
+                    }
                     let ranked = ElixorIntelligence.rank(
-                        candidates: candidates,
+                        candidates: unseenCandidates,
                         history: history.recentlyWatched,
                         weight: { history.recommendationWeight(for: $0) },
                         limit: 5
@@ -706,8 +724,12 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
+                    recommendedTitleKeys.insert("\(pick.mediaType)-\(pick.id)")
                     let rating = (pick.vote_average ?? 0) > 0 ? String(format: " It has a TMDB rating of %.1f/10.", pick.vote_average!) : ""
-                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. It's a strong match for tonight based on current popularity and your viewing history.\(rating)"
+                    let reason = history.recentlyWatched.isEmpty
+                        ? "It's currently popular and gives you a strong place to start."
+                        : "It fits the kinds of titles you've recently watched."
+                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. \(reason)\(rating)"
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
@@ -911,7 +933,7 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    let answer = formattedCastAnswer(title: match, cast: cast, full: castRequest.full)
+                    let answer = formattedCastAnswer(title: match, cast: cast, full: castRequest.full, count: requestedCastCount(value))
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
@@ -1003,13 +1025,22 @@ struct ElixorGuideView: View {
         Task { @MainActor in
             defer { isGenerating = false }
             do {
-                if let titleQuery = explicitTitleFollowUp(in: value),
-                   let explicitTitle = try await resolveExactTitle(titleQuery) {
-                    savedActiveTitle = "\(explicitTitle.displayTitle)|\(explicitTitle.releaseYear)|\(explicitTitle.mediaType)"
-                    activeTitleStateInitialized = true
+                if let titleQuery = explicitTitleFollowUp(in: value) {
+                    // An explicitly named title always supersedes the previous
+                    // conversation subject, even if TMDB cannot resolve it.
                     context = [franchiseContext, watchContext,
-                        "Current verified title context: \(explicitTitle.displayTitle) (\(explicitTitle.releaseYear)), media type: \(explicitTitle.mediaType). Treat this as the subject of the current question and follow-ups."
+                        "The user explicitly changed the subject to \(titleQuery). Do not answer about a previously discussed title."
                     ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    if let explicitTitle = try await resolveExactTitle(titleQuery) {
+                        savedActiveTitle = "\(explicitTitle.displayTitle)|\(explicitTitle.releaseYear)|\(explicitTitle.mediaType)"
+                        activeTitleStateInitialized = true
+                        context = [franchiseContext, watchContext,
+                            "Current verified title context: \(explicitTitle.displayTitle) (\(explicitTitle.releaseYear)), media type: \(explicitTitle.mediaType). Treat this as the subject of the current question and follow-ups."
+                        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    } else {
+                        savedActiveTitle = ""
+                        activeTitleStateInitialized = true
+                    }
                 }
                 let answer = try await model.generateResponse(
                     to: value,

@@ -308,6 +308,19 @@ struct ElixorDiscoveryView: View {
                 break
             }
         }
+        .task(id: selectedHomeFilter) {
+            guard isVioletCinema, selectedHomeFilter == "Anime",
+                  animePopular.isEmpty && animeTopRated.isEmpty && animeFilms.isEmpty else { return }
+            async let popular = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "popularity.desc")
+            async let topRated = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "vote_average.desc", minimumVoteCount: 100)
+            async let airing = TMDBService.shared.fetchAnimeDiscover(mediaType: "tv", sortBy: "first_air_date.desc")
+            async let films = TMDBService.shared.fetchAnimeDiscover(mediaType: "movie", sortBy: "popularity.desc")
+            animePopular = uniqueDiscoveryTitles((try? await popular) ?? [])
+            animeTopRated = uniqueDiscoveryTitles((try? await topRated) ?? [])
+            animeAiring = uniqueDiscoveryTitles((try? await airing) ?? [])
+            animeFilms = uniqueDiscoveryTitles((try? await films) ?? [])
+            animeTrending = animePopular
+        }
         .task(id: recommendationSeedKey) {
             guard !searchMode else { return }
             await loadPersonalizedRecommendations()
@@ -431,7 +444,13 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetJournalHome: some View {
-        let feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
+        let feature: TMDBTitle?
+        switch selectedHomeFilter {
+        case "Movies": feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
+        case "Shows": feature = showTrendingFeed.first ?? topShows.first ?? shows.first
+        case "Anime": feature = animeTrending.first ?? animePopular.first ?? animeFilms.first
+        default: feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
+        }
         let weeklyTitles = amethystShelfSnapshot.weekly
         let topTen = Array(uniqueDiscoveryTitles(topMovies + topShows).prefix(10))
         let sciFi = featuredCriticsMovies.filter { $0.genre_ids?.contains(878) == true }
@@ -440,25 +459,34 @@ struct ElixorDiscoveryView: View {
         return VStack(alignment: .leading, spacing: 26) {
             if let feature { violetCinemaHero(feature, height: UIScreen.main.bounds.width - 30) }
             violetGeminiFilterPills
-            if !watchHistory.continueWatching.isEmpty { violetCinemaContinueWatching }
-            if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor", eyebrow: "THE EDIT") }
-            if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
-            violetGeminiGenreGrid
-            if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
-            if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
-            if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
-            if selectedHomeFilter == "Movies" {
-                violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies")
-                violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies")
-                violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters")
-            } else if selectedHomeFilter == "Shows" {
-                violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Trending Shows")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Shows")
-                violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today")
-            } else if selectedHomeFilter == "Anime" {
-                violetCinemaPosterShelf(animePopular, title: "Popular Anime")
-                violetCinemaPosterShelf(animeTopRated, title: "Top Rated Anime")
-                violetCinemaPosterShelf(animeFilms, title: "Anime Films")
+            switch selectedHomeFilter {
+            case "Movies":
+                if !amethystShelfSnapshot.movieTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTrending, title: "Trending Movies") }
+                if !topMovies.isEmpty { violetCinemaRankedShelf(topMovies, title: "Top Movies This Week") }
+                if !amethystShelfSnapshot.moviePopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.moviePopular, title: "Popular Movies") }
+                if !amethystShelfSnapshot.movieNowPlaying.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieNowPlaying, title: "In Theaters") }
+                if !amethystShelfSnapshot.movieUpcoming.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieUpcoming, title: "Coming Soon") }
+                if !amethystShelfSnapshot.movieTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.movieTopRated, title: "Top Rated Movies") }
+            case "Shows":
+                if !amethystShelfSnapshot.showTrending.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTrending, title: "Trending Shows") }
+                if !topShows.isEmpty { violetCinemaRankedShelf(topShows, title: "Top Shows This Week") }
+                if !amethystShelfSnapshot.showPopular.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showPopular, title: "Popular Shows") }
+                if !amethystShelfSnapshot.showAiringToday.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showAiringToday, title: "Airing Today") }
+                if !amethystShelfSnapshot.showOnAir.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showOnAir, title: "Currently On Air") }
+                if !amethystShelfSnapshot.showTopRated.isEmpty { violetCinemaPosterShelf(amethystShelfSnapshot.showTopRated, title: "Top Rated Shows") }
+            case "Anime":
+                if !animePopular.isEmpty { violetCinemaPosterShelf(animePopular, title: "Popular Anime") }
+                if !animeTopRated.isEmpty { violetCinemaPosterShelf(animeTopRated, title: "Top Rated Anime") }
+                if !animeAiring.isEmpty { violetCinemaPosterShelf(animeAiring, title: "New Anime Episodes") }
+                if !animeFilms.isEmpty { violetCinemaPosterShelf(animeFilms, title: "Anime Films") }
+            default:
+                if !watchHistory.continueWatching.isEmpty { violetCinemaContinueWatching }
+                if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor", eyebrow: "THE EDIT") }
+                if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
+                violetGeminiGenreGrid
+                if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
+                if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
+                if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
             }
         }.padding(.top, 2).padding(.bottom, 30)
     }
