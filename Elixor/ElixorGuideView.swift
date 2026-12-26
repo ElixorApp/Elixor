@@ -178,7 +178,7 @@ struct ElixorGuideView: View {
 
     /// Parse character-credit questions; these are answered only from TMDB credits.
     private func parseCharacterQuestion(_ raw: String) -> (character: String, title: String?)? {
-        let pattern = #"(?i)^who\\s+plays\\s+(.+?)(?:\\s+in\\s+(.+?))?[?!.]*$"#
+        let pattern = #"(?i)^who\s+plays\s+(.+?)(?:\s+in\s+(.+?))?[?!.]*$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let characterRange = Range(match.range(at: 1), in: raw) else { return nil }
@@ -189,7 +189,10 @@ struct ElixorGuideView: View {
 
     private func activeTMDBTitle() async throws -> TMDBTitle? {
         let parts = savedActiveTitle.components(separatedBy: "|")
-        guard parts.count >= 3, let year = parts[safe: 1], let type = parts[safe: 2],
+        guard parts.count >= 3 else { return nil }
+        let year = parts[1]
+        let type = parts[2]
+        guard
               !parts[0].isEmpty else { return nil }
         let results = try await TMDBService.shared.searchTitles(parts[0])
         return results.first {
@@ -200,7 +203,7 @@ struct ElixorGuideView: View {
 
     /// Only adopt a recommendation when Gemma names exactly one unambiguous TMDB title with a year.
     @MainActor private func syncActiveTitle(from response: String) async {
-        let pattern = #"([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\\s*\\(((?:19|20)\\d{2})\\)"#
+        let pattern = #"([A-Z][A-Za-z0-9:&'’!., -]{1,55}?)\s*\(((?:19|20)\d{2})\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
         let matches = regex.matches(in: response, range: NSRange(response.startIndex..., in: response))
         var resolved: [TMDBTitle] = []
@@ -217,7 +220,7 @@ struct ElixorGuideView: View {
             if resolved.count > 1 { return }
         }
         if let item = resolved.first {
-            savedActiveTitle = "\\(item.displayTitle)|\\(item.releaseYear)|\\(item.mediaType)"
+            savedActiveTitle = "\(item.displayTitle)|\(item.releaseYear)|\(item.mediaType)"
         }
     }
 
@@ -284,7 +287,7 @@ struct ElixorGuideView: View {
                         let results = try await TMDBService.shared.searchTitles(explicitTitle)
                         let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(explicitTitle) == .orderedSame }
                         guard exact.count == 1, let only = exact.first else {
-                            let answer = "I need the exact title and year to verify who plays \\(characterRequest.character)."
+                            let answer = "I need the exact title and year to verify who plays \(characterRequest.character)."
                             messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
                         }
                         title = only
@@ -295,7 +298,7 @@ struct ElixorGuideView: View {
                         let answer = "Which movie or show are you asking about? I need the title to verify that character's actor."
                         messages[responseIndex] = (answer, false); appendTranscript("G:", answer); return
                     }
-                    savedActiveTitle = "\\(title.displayTitle)|\\(title.releaseYear)|\\(title.mediaType)"
+                    savedActiveTitle = "\(title.displayTitle)|\(title.releaseYear)|\(title.mediaType)"
                     let cast = try await TMDBService.shared.fetchCast(for: title)
                     let needle = characterRequest.character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                     let matches = cast.filter { member in
@@ -303,14 +306,14 @@ struct ElixorGuideView: View {
                     }
                     let answer: String
                     if matches.isEmpty {
-                        answer = "TMDB doesn't list a cast member playing \\(characterRequest.character) in \\(title.displayTitle) (\\(title.releaseYear))."
+                        answer = "TMDB doesn't list a cast member playing \(characterRequest.character) in \(title.displayTitle) (\(title.releaseYear))."
                     } else {
-                        answer = "**\\(title.displayTitle) (\\(title.releaseYear))**\\n\\n" + matches.prefix(5).map { "- **\\($0.name)** as \\($0.character ?? characterRequest.character)" }.joined(separator: "\\n") + "\\n\\n*Cast data: TMDB.*"
+                        answer = "**\(title.displayTitle) (\(title.releaseYear))**\n\n" + matches.prefix(5).map { "- **\($0.name)** as \($0.character ?? characterRequest.character)" }.joined(separator: "\n") + "\n\n*Cast data: TMDB.*"
                     }
                     messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
                 } catch {
-                    let answer = "I couldn't retrieve verified character credits right now: \\(error.localizedDescription)"
+                    let answer = "I couldn't retrieve verified character credits right now: \(error.localizedDescription)"
                     messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                 }
             }
@@ -446,7 +449,7 @@ struct ElixorGuideView: View {
         let activeTitleContext: String
         let activeParts = savedActiveTitle.components(separatedBy: "|")
         if activeParts.count >= 3 {
-            activeTitleContext = "Current verified title context: \\(activeParts[0]) (\\(activeParts[1])), media type: \\(activeParts[2]). Use this as the subject for follow-up questions unless the user changes subjects. Do not invent cast or release facts."
+            activeTitleContext = "Current verified title context: \(activeParts[0]) (\(activeParts[1])), media type: \(activeParts[2]). Use this as the subject for follow-up questions unless the user changes subjects. Do not invent cast or release facts."
         } else { activeTitleContext = "" }
         let context = [
             franchiseContext,
