@@ -271,7 +271,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Image("ElixorAppIcon")
+                    Image("ElixorAmethystLogo")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 48, height: 48)
