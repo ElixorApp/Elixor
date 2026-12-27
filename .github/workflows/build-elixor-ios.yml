@@ -1,3 +1,4 @@
+# Canonical integrated build: current Elixor 1.0 UI + native libtorrent P2P.
 # Ensure the build includes the complete restored subtitle probe source set.
 # Trigger a fresh app build against the latest successful custom MPVKit artifact.
 name: Build Elixor for iOS
@@ -15,11 +16,19 @@ on:
       - main
       - elixor-2.0-foundation
       - feature/cinematic-title-details
+      - feature/multi-debrid-providers
+      - integration/current-ui-p2p
+      - feature/airplay-pip
+      - feature/p2p-libtorrent
+      - feature/theme-engine-v1.1-base
+      - feature/violet-cinema
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
+      - ".github/workflows/build-elixor-ios.yml"
   workflow_run:
     workflows:
       - Build Custom MPVKit for iOS
+      - Build libtorrent for iOS
     types:
       - completed
 
@@ -27,23 +36,34 @@ permissions:
   contents: read
   actions: read
 
+# Keep a newer push from cancelling an active app build on this branch.
+# Only one Elixor iOS build per ref should run at a time.
+concurrency:
+  group: elixor-ios-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Return to the exact macOS 26 Intel hosted runner label that completed the full IPA build in run #857.
+    # macos-15 and macos-26 generic pool attempts were cancelled before job steps initialized.
     runs-on: macos-26-intel
+    timeout-minutes: 120
 
     steps:
       - name: Check out the complete cinematic Elixor app project
         uses: actions/checkout@v4
         with:
-          ref: feature/cinematic-title-details
+          # A workflow_run event carries the MPVKit commit, not the Elixor app commit.
+          # Always build the current feature branch when MPVKit finishes; use the event SHA for normal pushes/manual runs.
+          ref: ${{ github.event_name == 'workflow_run' && 'feature/violet-cinema' || github.sha }}
 
-      - name: Overlay the latest Worlds and editorial Discovery plus subtitle-probe sources
+      - name: Overlay only the shared subtitle-probe sources; preserve branch-specific Discovery and download UI
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin main
-          git checkout FETCH_HEAD -- Elixor/ElixorDiscoveryView.swift Elixor/FFmpegProbe
-          echo "PASS: using the complete cinematic app project with the latest Worlds, editorial collections, and subtitle-probe sources."
+          git checkout FETCH_HEAD -- Elixor/FFmpegProbe
+          echo "PASS: preserved branch-specific Discovery and download UI; overlaid shared subtitle-probe sources."
 
       - name: Bundle Noto Sans font for libass
         run: |
@@ -94,7 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Build Custom MPVKit for iOS" ]; then
             RUN_ID="${{ github.event.workflow_run.id }}"
           else
             RUN_ID=$(gh run list --workflow build-mpvkit.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
@@ -113,6 +133,85 @@ jobs:
           path: mpvkit-artifact
           run-id: ${{ steps.mpvkit-run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find latest successful libtorrent framework build
+        id: libtorrent-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Build libtorrent for iOS" ]; then
+            RUN_ID="${{ github.event.workflow_run.id }}"
+          else
+            RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --branch integration/current-ui-p2p --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful libtorrent XCFramework build exists for $GITHUB_REF_NAME."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using libtorrent XCFramework from workflow run $RUN_ID"
+
+      - name: Download native libtorrent XCFramework archive
+        uses: actions/download-artifact@v4
+        with:
+          name: Elixor-libtorrent-ios-xcframework
+          path: libtorrent-artifact
+          run-id: ${{ steps.libtorrent-run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and validate libtorrent XCFramework
+        run: |
+          set -euo pipefail
+          ARCHIVE="libtorrent-artifact/libtorrent-rasterbar.xcframework.zip"
+          if [ ! -s "$ARCHIVE" ]; then
+            echo "::error::Downloaded libtorrent artifact is missing its verified XCFramework archive."
+            find libtorrent-artifact -maxdepth 3 -print
+            exit 1
+          fi
+          mkdir -p libtorrent-artifact/unpacked
+          ditto -x -k "$ARCHIVE" libtorrent-artifact/unpacked
+          SOURCE="libtorrent-artifact/unpacked/libtorrent-rasterbar.xcframework"
+          if [ ! -d "$SOURCE" ]; then
+            echo "::error::Archive did not restore the XCFramework wrapper."
+            find libtorrent-artifact/unpacked -maxdepth 4 -print
+            exit 1
+          fi
+          mkdir -p Vendor/Libtorrent
+          ditto "$SOURCE" Vendor/Libtorrent/libtorrent-rasterbar.xcframework
+          FRAMEWORK="Vendor/Libtorrent/libtorrent-rasterbar.xcframework"
+          plutil -lint "$FRAMEWORK/Info.plist"
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("Vendor/Libtorrent/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          entries = {item["LibraryIdentifier"]: item for item in info["AvailableLibraries"]}
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          missing = required - entries.keys()
+          if missing:
+              raise SystemExit(f"Missing libtorrent XCFramework slices: {sorted(missing)}")
+          for identifier in sorted(required):
+              item = entries[identifier]
+              library = root / identifier / item["LibraryPath"]
+              headers = root / identifier / item["HeadersPath"]
+              if not library.is_file():
+                  raise SystemExit(f"Missing libtorrent binary for {identifier}: {library}")
+              if not headers.is_dir():
+                  raise SystemExit(f"Missing libtorrent headers directory for {identifier}: {headers}")
+              if not (headers / "libtorrent/session.hpp").is_file():
+                  raise SystemExit(f"libtorrent public headers missing from {identifier}: {headers}")
+              if not (headers / "boost/config.hpp").is_file():
+                  raise SystemExit(f"Boost public headers missing from {identifier}: {headers}")
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              if "arm64" not in output:
+                  raise SystemExit(f"arm64 architecture missing from {identifier}: {output}")
+              print(f"PASS: {identifier}: {output.strip()}")
+          print("PASS: installed and validated the device and simulator libtorrent XCFramework.")
+          PY
 
       - name: Prepare pinned MPVKit source, custom frameworks, and subtitle probe
         run: |
@@ -259,6 +358,40 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # Cache both SwiftPM's global Git mirrors and Xcode's resolved package checkouts.
+      # LiteRT-LM is a large repository; retaining it avoids a full clone on every hosted runner.
+      - name: Cache Swift Package Manager dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+          key: elixor-spm-macos-26-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            elixor-spm-macos-26-
+
+      - name: Resolve Swift packages with retry
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Swift package resolution attempt $attempt of 3"
+            if xcodebuild \
+              -resolvePackageDependencies \
+              -project Elixor.xcodeproj \
+              -scheme Elixor \
+              -clonedSourcePackagesDirPath build/SourcePackages; then
+              echo "PASS: Swift package dependencies resolved."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Package resolution failed; retrying in $delay seconds."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Swift package resolution failed after 3 attempts."
+          exit 1
+
       - name: Build iOS app
         env:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
@@ -274,6 +407,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/SourcePackages \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Verify Discovery icon, app icon, and landscape orientation in the built app
