@@ -13,7 +13,6 @@ struct MyListView: View {
     @State private var selectedTitle: TMDBTitle?
     @State private var selectedResumePosition: Double = 0
     @State private var selectedResumeEpisode: ElixorWatchHistoryEntry?
-    @State private var showingClearWatchHistoryConfirmation = false
 
     @ObservedObject private var theme = ElixorThemeManager.shared
     private var accent: Color { theme.palette.accent }
@@ -24,7 +23,7 @@ struct MyListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 19) {
                     header
-                    libraryPrelude
+                    if !isVioletCinema { libraryPrelude }
                     libraryOverview
                     Button {
                         showingDownloads = true
@@ -56,9 +55,10 @@ struct MyListView: View {
                     if !watchHistory.continueWatching.isEmpty {
                         continueWatchingShelf
                     }
-                    if !watchHistory.recentlyWatched.isEmpty {
-                        recentlyWatchedSection
-                    }
+                    Text("Your Lists")
+                        .font(.system(size: 22, weight: .medium, design: .serif))
+                        .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
+                        .padding(.top, 3)
                     Button {
                         listNameInput = ""
                         showingCreateList = true
@@ -72,18 +72,6 @@ struct MyListView: View {
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("YOUR COLLECTIONS")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.8)
-                            .foregroundStyle(.white.opacity(0.48))
-                        Text("A personal archive of the stories you want to keep.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.42))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 5)
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
                         ForEach(store.lists) { list in
@@ -154,18 +142,6 @@ struct MyListView: View {
             } message: {
                 Text("Titles in this list will be removed from the list, but will remain in any other lists.")
             }
-            .confirmationDialog(
-                "Clear your watch history?",
-                isPresented: $showingClearWatchHistoryConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Clear Watch History", role: .destructive) {
-                    watchHistory.clearHistory()
-                }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text("This removes previously watched and in-progress entries for the current profile. Your saved lists and downloads won't be affected.")
-            }
             .alert("List not saved", isPresented: Binding(
                 get: { statusMessage != nil },
                 set: { if !$0 { statusMessage = nil } }
@@ -223,7 +199,7 @@ struct MyListView: View {
     private var libraryOverview: some View {
         HStack(spacing: 10) {
             libraryStat(value: "\(store.titles.count)", label: "SAVED TITLES", icon: "bookmark.fill")
-            libraryStat(value: "\(store.lists.count)", label: "COLLECTIONS", icon: "square.stack.3d.up.fill")
+            libraryStat(value: "\(store.lists.count)", label: "LISTS", icon: "square.stack.3d.up.fill")
             libraryStat(value: "\(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play.circle.fill")
         }
     }
@@ -235,10 +211,6 @@ struct MyListView: View {
                     .font(.system(size: 22, weight: .medium, design: .serif))
                     .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
                 Spacer()
-                Text("RESUME")
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(1.5)
-                    .foregroundStyle(accent)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -289,120 +261,19 @@ struct MyListView: View {
         }
     }
 
-    private var recentlyWatchedSection: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Watch History")
-                        .font(.system(size: 22, weight: .medium, design: .serif))
-                        .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
-                    Text("Titles you've watched on this profile")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.48))
-                }
-                Spacer()
-                Button("Clear All") {
-                    showingClearWatchHistoryConfirmation = true
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(accent)
-                .buttonStyle(.plain)
-            }
-
-            VStack(spacing: 8) {
-                ForEach(watchHistory.recentlyWatched) { entry in
-                    HStack(spacing: 11) {
-                        Group {
-                            if let url = entry.title.posterURL {
-                                AsyncImage(url: url) { phase in
-                                    if let image = phase.image {
-                                        image.resizable().scaledToFill()
-                                    } else {
-                                        Rectangle().fill(Color.white.opacity(0.07))
-                                    }
-                                }
-                            } else {
-                                Rectangle().fill(Color.white.opacity(0.07))
-                            }
-                        }
-                        .frame(width: 43, height: 62)
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entry.title.displayTitle)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            if entry.isEpisode {
-                                Text("\(entry.episodeCode ?? "Episode") · \(entry.episodeName ?? entry.title.displayTitle)")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.white.opacity(0.58))
-                                    .lineLimit(1)
-                            }
-                            Text(entry.lastPlayedAt, style: .date)
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.4))
-                        }
-                        Spacer(minLength: 4)
-                        Menu {
-                            Button(role: .destructive) {
-                                watchHistory.remove(entry)
-                            } label: {
-                                Label("Remove from Watch History", systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(accent)
-                                .frame(width: 34, height: 34)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Watch history options for \(entry.title.displayTitle)")
-                    }
-                    .padding(10)
-                    .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
-                }
-            }
-        }
-    }
-
-    private func libraryStat(value: String, label: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(accent)
-            Text(value)
-                .font(.system(size: 22, weight: .medium, design: .serif))
-                .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
-            Text(label)
-                .font(.system(size: 8, weight: .bold))
-                .tracking(1.1)
-                .foregroundStyle(.white.opacity(0.44))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.07), lineWidth: 1))
-    }
-
     private var header: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(isVioletCinema ? "ELIXOR  /  PRIVATE ARCHIVE" : "ELIXOR")
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(isVioletCinema ? 2.2 : 2.3)
-                    .foregroundStyle(accent)
+                if !isVioletCinema {
+                    Text("ELIXOR")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(2.3)
+                        .foregroundStyle(accent)
+                }
                 Text("Library")
                     .font(.system(size: isVioletCinema ? 35 : 28, weight: .medium, design: .serif))
                     .tracking(isVioletCinema ? -0.8 : 0)
                     .foregroundStyle(theme.palette.primaryText)
-                if isVioletCinema {
-                    Text("A home for the stories you keep.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.palette.secondaryText)
-                }
             }
             Spacer()
             Menu {

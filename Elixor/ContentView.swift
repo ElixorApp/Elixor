@@ -223,7 +223,7 @@ struct ContentView: View {
                         Button { withAnimation { selectedTab = "Profile"; isVioletRailOpen = false } } label: {
                             Label("Manage profiles", systemImage: "person.crop.circle")
                         }
-                    } label: { profileAvatar(for: profiles.activeProfile, size: 30).frame(width: 34, height: 36) }
+                    } label: { profileAvatar(for: profiles.activeProfile, size: 30).frame(width: 34, height: 34) }
                     .accessibilityLabel("Switch profile")
                     Button { withAnimation { selectedTab = "Settings"; isVioletRailOpen = false } } label: {
                         Image(systemName: "gearshape").font(.system(size: 16, weight: .medium))
@@ -271,12 +271,11 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Image("D1F87626-FFC3-40C6-85CB-CDACB130DF98")
+                    Image("ElixorAppIcon")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 48, height: 48)
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .overlay(Color(red: 0.66, green: 0.48, blue: 0.98).blendMode(.color).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)))
                     Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
                     Text("AMETHYST").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
                 }
@@ -346,15 +345,9 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("YOUR CINEMA")
-                        .font(.system(size: 9, weight: .bold)).tracking(2.2)
-                        .foregroundStyle(accent)
                     Text("Profiles")
                         .font(.system(size: 34, weight: .medium, design: .serif))
                         .foregroundStyle(theme.palette.primaryText)
-                    Text("A personal space for every viewer.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.palette.secondaryText)
                 }
 
                 HStack(spacing: 9) {
@@ -364,16 +357,6 @@ struct ContentView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 13) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("HOUSEHOLD")
-                            .font(.system(size: 9, weight: .bold)).tracking(2.1)
-                            .foregroundStyle(accent)
-                        Spacer()
-                        Text("\(profiles.profiles.count) \(profiles.profiles.count == 1 ? "PROFILE" : "PROFILES")")
-                            .font(.system(size: 8, weight: .semibold)).tracking(1.2)
-                            .foregroundStyle(theme.palette.secondaryText)
-                    }
-
                     ForEach(profiles.profiles) { profile in
                         HStack(spacing: 14) {
                             PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
@@ -881,7 +864,7 @@ struct ContentView: View {
                     .clipped()
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.27)
+                    Circle()
                         .fill(LinearGradient(
                             colors: isVioletCinema
                                 ? [theme.palette.accent, theme.palette.secondaryAccent]
@@ -896,7 +879,7 @@ struct ContentView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.27))
+        .clipShape(Circle())
     }
 
     private func pageHeading(_ title: String, subtitle: String) -> some View {

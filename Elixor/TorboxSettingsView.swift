@@ -179,9 +179,9 @@ struct TorBoxSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 11) {
-                    settingsSectionHeading("APPEARANCE", subtitle: "Original · v1.1 default · Five new themes coming next")
+                    settingsSectionHeading("APPEARANCE", subtitle: "")
                     settingsCategory("Appearance", subtitle: "Choose the look of Elixor", detail: "Original active · More themes in development", icon: "paintpalette") { selectedSettingsSection = "Appearance" }
-                    settingsSectionHeading("CONNECTIONS", subtitle: "Your streaming and discovery services")
+                    settingsSectionHeading("CONNECTIONS", subtitle: "")
                     settingsCategory(
                         "Connections",
                         subtitle: "TorBox and movie discovery services",
@@ -197,7 +197,7 @@ struct TorBoxSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 11) {
-                    settingsSectionHeading("VIEWING EXPERIENCE", subtitle: "Make every session feel right")
+                    settingsSectionHeading("VIEWING EXPERIENCE", subtitle: "")
                     settingsCategory(
                         "Subtitles",
                         subtitle: "Appearance, position, and synchronization",
@@ -207,7 +207,7 @@ struct TorBoxSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 11) {
-                    settingsSectionHeading("HELP & SUPPORT", subtitle: "Get help and keep Elixor running smoothly")
+                    settingsSectionHeading("HELP & SUPPORT", subtitle: "")
                     settingsCategory(
                         "Support & Diagnostics",
                         subtitle: "Contact, playback reports, and troubleshooting",
@@ -238,9 +238,11 @@ struct TorBoxSettingsView: View {
                 .font(.system(size: 9, weight: .heavy))
                 .tracking(1.8)
                 .foregroundStyle(accent)
-            Text(subtitle)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.48))
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.48))
+            }
         }
         .padding(.horizontal, 2)
         .padding(.top, 2)

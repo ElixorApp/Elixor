@@ -93,23 +93,43 @@ struct ElixorGuideView: View {
                                     .disabled(model.isInitializing).font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.accent)
                             }
                         }
-                    }.padding(13).background(palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(palette.separator.opacity(0.8), lineWidth: 1))
                     Text(model.status).font(.system(size: 9)).foregroundStyle(palette.secondaryText)
                     Text(model.inferenceStatus).font(.system(size: 9)).foregroundStyle(palette.accent)
                     if model.isDownloading { ProgressView(value: model.progress).tint(palette.accent) }
                     ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
                         HStack {
                             if message.1 { Spacer(minLength: 35) }
-                            Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
-                                .font(.system(size: 15))
-                                .foregroundStyle(palette.primaryText)
-                                .padding(13).background(message.1 ? palette.accent.opacity(0.22) : palette.surface,
-                                                       in: RoundedRectangle(cornerRadius: 14))
-                            if !message.1 { Spacer(minLength: 35) }
+                            Group {
+                                if message.1 {
+                                    Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(palette.primaryText)
+                                        .padding(13)
+                                        .background(palette.accent.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                } else {
+                                    Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(palette.primaryText)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(13)
+                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(palette.separator.opacity(0.8), lineWidth: 1))
+                                }
+                            }
+                            if !message.1 { Spacer(minLength: 0) }
                         }
                     }
                     Color.clear.frame(height: 1).id("guide-conversation-bottom")
-                }.padding(compactPresentation ? 14 : 18)
+                }
+                .padding(.horizontal, compactPresentation ? 0 : 18)
+                .padding(.vertical, compactPresentation ? 14 : 18)
                 }
                 .onChange(of: messages.last?.0) { _ in
                     withAnimation(.easeOut(duration: 0.2)) {

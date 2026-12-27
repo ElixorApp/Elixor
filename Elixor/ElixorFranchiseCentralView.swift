@@ -22,14 +22,9 @@ struct ElixorFranchiseCentralView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 22) {
                         VStack(alignment: .leading, spacing: 7) {
-                            Text("THE UNIVERSES YOU LOVE")
-                                .font(.system(size: 9, weight: .bold)).tracking(2.4)
-                                .foregroundStyle(palette.accent)
                             Text("Collections")
                                 .font(.system(size: 34, weight: .semibold, design: .serif))
                                 .foregroundStyle(palette.primaryText)
-                            Text("Explore connected movies and series, gathered into franchise hubs.")
-                                .font(.system(size: 13)).foregroundStyle(palette.secondaryText)
                         }
                         if !TMDBService.shared.hasSavedAccessToken {
                             contentNotice("Connect TMDB in Settings to populate franchise titles.")

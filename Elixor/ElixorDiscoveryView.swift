@@ -580,53 +580,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private func violetCinemaRankedShelf(_ titles: [TMDBTitle], title: String) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text(title).font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(theme.palette.primaryText).padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(Array(titles.prefix(10).enumerated()), id: \.element.id) { index, item in
-                        Button {
-                            selectedResumePosition = 0; selectedTitle = item
-                        } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                Text("\(index + 1)")
-                                    .font(.system(size: 82, weight: .bold, design: .rounded))
-                                    .foregroundStyle(accent)
-                                    .overlay {
-                                        Text("\(index + 1)")
-                                            .font(.system(size: 82, weight: .bold, design: .rounded))
-                                            .foregroundStyle(theme.palette.background)
-                                            .scaleEffect(0.91)
-                                    }
-                                    .frame(width: 100, height: 198, alignment: .bottomLeading)
-                                    .accessibilityLabel("Rank \(index + 1)")
-                                    .zIndex(0)
-                                Group {
-                                    if let url = item.posterURL {
-                                        AsyncImage(url: url) { phase in
-                                            if let image = phase.image {
-                                                image.resizable().scaledToFill()
-                                            } else {
-                                                posterPlaceholder
-                                            }
-                                        }
-                                    } else {
-                                        posterPlaceholder
-                                    }
-                                }
-                                .frame(width: 132, height: 198)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .offset(x: 29)
-                                .zIndex(1)
-                            }
-                            .frame(width: 161, height: 198, alignment: .leading)
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 16)
-            }
-        }
+        violetPosterRow(title: title, items: titles, ranked: false)
     }
 
     private func violetJournalCoverStory(_ item: TMDBTitle) -> some View {
@@ -673,8 +627,7 @@ struct ElixorDiscoveryView: View {
                                 .foregroundStyle(accent)
                             Text(item.rating.isEmpty ? "—" : item.rating)
                         }
-                        Text("·").foregroundStyle(.white.opacity(0.45))
-                        Text(item.isTV ? "TELEVISION" : "MOTION PICTURE")
+
                     }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.78))
@@ -2690,6 +2643,19 @@ struct ElixorDiscoveryView: View {
                     .font(.system(size: 21, weight: .medium, design: .serif)).tracking(-0.35)
                     .foregroundStyle(theme.palette.primaryText)
                 Spacer(minLength: 0)
+                if !items.isEmpty {
+                    Button {
+                        selectedCollection = DiscoveryCollection(title: title, items: items)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("See More")
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accent)
+                    }
+                    .buttonStyle(.plain)
+                }
             }.padding(.horizontal, 22)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -2718,7 +2684,11 @@ struct ElixorDiscoveryView: View {
                                             .padding(10)
                                     }
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(theme.palette.separator.opacity(0.9), lineWidth: 1)
+                                }
                                 .overlay(alignment: .bottom) {
                                     Rectangle().fill(accent.opacity(0.75)).frame(height: 1)
                                 }
@@ -3460,10 +3430,6 @@ struct ElixorTitleDetailView: View {
             ], startPoint: .top, endPoint: .bottom)
 
             VStack(alignment: .leading, spacing: 13) {
-                Text(currentTitle.isTV ? "ELIXOR SERIES" : "ELIXOR CINEMA")
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(3.4)
-                    .foregroundStyle(accent)
                 Text(currentTitle.displayTitle.uppercased())
                     .font(.system(size: 34, weight: .light, design: .serif))
                     .tracking(2.5)
@@ -3501,11 +3467,6 @@ struct ElixorTitleDetailView: View {
                             .frame(width: 40, height: 40)
                             .background(.black.opacity(0.38), in: Circle())
                     }
-                    Spacer()
-                    Text("E L I X O R")
-                        .font(.system(size: 17, weight: .regular, design: .serif))
-                        .tracking(4)
-                        .foregroundStyle(accent)
                     Spacer()
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 19, weight: .regular))
@@ -3580,8 +3541,7 @@ struct ElixorTitleDetailView: View {
     }
 
     private var actionButtons: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
+        HStack(spacing: 10) {
             Button {
                 Task {
                     if let effectiveResumeEpisode {
@@ -3606,51 +3566,20 @@ struct ElixorTitleDetailView: View {
             } label: {
                 HStack(spacing: 9) {
                     if isPreparingPlayback {
-                        ProgressView()
-                            .tint(.black)
+                        ProgressView().tint(.black)
                     } else {
                         Image(systemName: "play.fill")
                     }
-
-                    let hasResumePoint = effectiveResumeEpisode != nil
-                        ? (effectiveResumeEpisode?.resumePosition ?? 0) > 15
-                        : effectiveResumePosition > 15
-                    Text(isPreparingPlayback ? "Finding your stream..." : (hasResumePoint ? (effectiveResumeEpisode != nil ? "Resume Episode" : "Resume") : "Play"))
+                    Text(isPreparingPlayback ? "Finding your stream..." : "Play")
                 }
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                // Match the Amethyst primary-action treatment used throughout Discovery:
-                // the same violet-to-magenta accent blend, dark icon/text, and confident radius.
-                .background(LinearGradient(colors: isVioletCinema ? [theme.palette.accent, theme.palette.secondaryAccent] : [Color(red: 1.0, green: 0.86, blue: 0.58), accent], startPoint: .leading, endPoint: .trailing))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(height: 52)
+                .background(Color.white, in: Capsule())
             }
             .disabled(isPreparingPlayback)
-            .frame(maxWidth: .infinity)
-
-            if !currentTitle.isTV {
-            Button {
-                Task { await beginDownloadFlow() }
-            } label: {
-                VStack(spacing: 6) {
-                    if isFindingDownloadSources {
-                        ProgressView().tint(accent)
-                    } else {
-                        Image(systemName: "arrow.down.to.line")
-                            .font(.system(size: 19, weight: .semibold))
-                    }
-                    Text("DOWNLOAD").font(.system(size: 8, weight: .bold)).tracking(0.8)
-                }
-                .foregroundStyle(accent)
-                .frame(width: 82, height: 52)
-                .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.42), lineWidth: 1))
-            }
             .buttonStyle(.plain)
-            .disabled(isFindingDownloadSources || isPreparingPlayback)
-            }
-            }
 
             Menu {
                 ForEach(myListStore.lists) { list in
@@ -3666,15 +3595,34 @@ struct ElixorTitleDetailView: View {
                 }
             } label: {
                 let isAlreadyInAList = myListStore.lists.contains { myListStore.contains(currentTitle, in: $0.id) }
-            Label(isAlreadyInAList ? "Added to List" : "Add to List", systemImage: isAlreadyInAList ? "checkmark" : "plus")
-                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: isAlreadyInAList ? "checkmark" : "plus")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.white.opacity(0.07))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.38), lineWidth: 0.8))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 52, height: 52)
+                    .background(.white.opacity(0.12), in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
+            .accessibilityLabel("Add to List")
+
+            Button {
+                Task { await beginDownloadFlow() }
+            } label: {
+                Group {
+                    if isFindingDownloadSources {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(.white.opacity(0.12), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(isFindingDownloadSources || isPreparingPlayback)
+            .accessibilityLabel("Download")
         }
         .padding(.horizontal, 22)
     }
