@@ -6,6 +6,7 @@ on:
     branches:
       - feature/p2p-libtorrent
       - integration/current-ui-p2p
+      - feature/violet-cinema
     paths:
       - ".github/workflows/build-libtorrent-ios.yml"
       - "BuildSupport/libtorrent/**"
@@ -162,9 +163,51 @@ jobs:
           print("Validated iOS device arm64 and iOS simulator arm64 slices.")
           PY
 
-      - name: Upload native framework
+      - name: Create and verify portable XCFramework archive
+        run: |
+          set -euo pipefail
+          ARCHIVE="artifacts/libtorrent-rasterbar.xcframework.zip"
+          ditto -c -k --sequesterRsrc --keepParent artifacts/libtorrent-rasterbar.xcframework "$ARCHIVE"
+          test -s "$ARCHIVE"
+          mkdir -p /tmp/elixor-libtorrent-archive-check
+          ditto -x -k "$ARCHIVE" /tmp/elixor-libtorrent-archive-check
+          ROOT="/tmp/elixor-libtorrent-archive-check/libtorrent-rasterbar.xcframework"
+          plutil -lint "$ROOT/Info.plist"
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
+          import subprocess
+
+          root = pathlib.Path("/tmp/elixor-libtorrent-archive-check/libtorrent-rasterbar.xcframework")
+          with (root / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          entries = {item["LibraryIdentifier"]: item for item in info["AvailableLibraries"]}
+          required = {"ios-arm64", "ios-arm64-simulator"}
+          missing = required - entries.keys()
+          if missing:
+              raise SystemExit(f"Archive is missing XCFramework slices: {sorted(missing)}")
+          for identifier in sorted(required):
+              item = entries[identifier]
+              library = root / identifier / item["LibraryPath"]
+              headers = root / identifier / item["HeadersPath"]
+              if not library.is_file():
+                  raise SystemExit(f"Archive is missing library binary for {identifier}: {library}")
+              if not headers.is_dir():
+                  raise SystemExit(f"Archive is missing headers directory for {identifier}: {headers}")
+              if not (headers / "libtorrent/session.hpp").is_file():
+                  raise SystemExit(f"Archive is missing libtorrent headers for {identifier}")
+              if not (headers / "boost/config.hpp").is_file():
+                  raise SystemExit(f"Archive is missing Boost headers for {identifier}")
+              output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
+              if "arm64" not in output:
+                  raise SystemExit(f"arm64 architecture missing from {identifier}: {output}")
+              print(f"PASS archive round-trip {identifier}: {output.strip()}")
+          print("PASS: zipped XCFramework round-trip preserved both complete slices.")
+          PY
+
+      - name: Upload native framework archive
         uses: actions/upload-artifact@v4
         with:
           name: Elixor-libtorrent-ios-xcframework
-          path: artifacts/libtorrent-rasterbar.xcframework
+          path: artifacts/libtorrent-rasterbar.xcframework.zip
           retention-days: 30
