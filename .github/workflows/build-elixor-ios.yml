@@ -24,9 +24,11 @@ on:
       - feature/violet-cinema
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
+      - ".github/workflows/build-elixor-ios.yml"
   workflow_run:
     workflows:
       - Build Custom MPVKit for iOS
+      - Build libtorrent for iOS
     types:
       - completed
 
@@ -112,7 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Build Custom MPVKit for iOS" ]; then
             RUN_ID="${{ github.event.workflow_run.id }}"
           else
             RUN_ID=$(gh run list --workflow build-mpvkit.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
@@ -138,7 +140,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Build libtorrent for iOS" ]; then
+            RUN_ID="${{ github.event.workflow_run.id }}"
+          else
+            RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --branch integration/current-ui-p2p --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
             echo "::error::No successful libtorrent XCFramework build exists for $GITHUB_REF_NAME."
             exit 1
@@ -146,22 +152,29 @@ jobs:
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "Using libtorrent XCFramework from workflow run $RUN_ID"
 
-      - name: Download native libtorrent XCFramework
+      - name: Download native libtorrent XCFramework archive
         uses: actions/download-artifact@v4
         with:
           name: Elixor-libtorrent-ios-xcframework
-          # upload-artifact stores the XCFramework's contents at the artifact root.
-          # Download directly into the expected bundle directory to restore its wrapper.
-          path: libtorrent-artifact/libtorrent-rasterbar.xcframework
+          path: libtorrent-artifact
           run-id: ${{ steps.libtorrent-run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install and validate libtorrent XCFramework
         run: |
           set -euo pipefail
-          SOURCE=$(find libtorrent-artifact -type d -name 'libtorrent-rasterbar.xcframework' -print -quit)
-          if [ -z "$SOURCE" ]; then
-            echo "::error::Downloaded artifact does not contain libtorrent-rasterbar.xcframework."
+          ARCHIVE="libtorrent-artifact/libtorrent-rasterbar.xcframework.zip"
+          if [ ! -s "$ARCHIVE" ]; then
+            echo "::error::Downloaded libtorrent artifact is missing its verified XCFramework archive."
+            find libtorrent-artifact -maxdepth 3 -print
+            exit 1
+          fi
+          mkdir -p libtorrent-artifact/unpacked
+          ditto -x -k "$ARCHIVE" libtorrent-artifact/unpacked
+          SOURCE="libtorrent-artifact/unpacked/libtorrent-rasterbar.xcframework"
+          if [ ! -d "$SOURCE" ]; then
+            echo "::error::Archive did not restore the XCFramework wrapper."
+            find libtorrent-artifact/unpacked -maxdepth 4 -print
             exit 1
           fi
           mkdir -p Vendor/Libtorrent
@@ -185,13 +198,17 @@ jobs:
               item = entries[identifier]
               library = root / identifier / item["LibraryPath"]
               headers = root / identifier / item["HeadersPath"]
-              if not library.is_file() or not headers.is_dir():
-                  raise SystemExit(f"Incomplete libtorrent slice: {identifier}")
+              if not library.is_file():
+                  raise SystemExit(f"Missing libtorrent binary for {identifier}: {library}")
+              if not headers.is_dir():
+                  raise SystemExit(f"Missing libtorrent headers directory for {identifier}: {headers}")
+              if not (headers / "libtorrent/session.hpp").is_file():
+                  raise SystemExit(f"libtorrent public headers missing from {identifier}: {headers}")
+              if not (headers / "boost/config.hpp").is_file():
+                  raise SystemExit(f"Boost public headers missing from {identifier}: {headers}")
               output = subprocess.check_output(["xcrun", "lipo", "-info", str(library)], text=True)
               if "arm64" not in output:
                   raise SystemExit(f"arm64 architecture missing from {identifier}: {output}")
-              if not (headers / "libtorrent/session.hpp").is_file():
-                  raise SystemExit(f"libtorrent headers missing from {identifier}")
               print(f"PASS: {identifier}: {output.strip()}")
           print("PASS: installed and validated the device and simulator libtorrent XCFramework.")
           PY
