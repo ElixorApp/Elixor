@@ -55,10 +55,9 @@ struct ElixorGuideView: View {
                 Image(systemName: compactPresentation ? "xmark" : "chevron.left").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.primaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel("Back")
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ASSISTANT").font(.system(size: 9, weight: .bold)).tracking(2).foregroundStyle(palette.accent)
-                Text("Your cinema companion").font(.system(size: 11)).foregroundStyle(palette.secondaryText)
-            }
+            Text("Assistant")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
             Spacer()
             Button { showClearConfirmation = true } label: {
                 Image(systemName: "trash").font(.system(size: 14, weight: .medium))
@@ -102,7 +101,7 @@ struct ElixorGuideView: View {
                         HStack {
                             if message.1 { Spacer(minLength: 35) }
                             Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
-                                .font(.system(size: 12))
+                                .font(.system(size: 15))
                                 .foregroundStyle(palette.primaryText)
                                 .padding(13).background(message.1 ? palette.accent.opacity(0.22) : palette.surface,
                                                        in: RoundedRectangle(cornerRadius: 14))
@@ -110,27 +109,6 @@ struct ElixorGuideView: View {
                         }
                     }
                     Color.clear.frame(height: 1).id("guide-conversation-bottom")
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("PICK UP WHERE YOU LEFT OFF").font(.system(size: 8, weight: .bold)).tracking(1.5)
-                            Spacer()
-                            Button("Refresh") { Task { await loadRecommendations() } }
-                                .font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
-                        }.foregroundStyle(palette.secondaryText)
-                        if isLoadingRecommendations { ProgressView().tint(palette.accent) }
-                        ForEach(recommendations) { title in
-                            HStack(spacing: 10) {
-                                AsyncImage(url: title.posterURL) { $0.resizable().scaledToFill() }
-                                    placeholder: { RoundedRectangle(cornerRadius: 6).fill(palette.elevatedSurface) }
-                                    .frame(width: 42, height: 62).clipShape(RoundedRectangle(cornerRadius: 6))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(title.displayTitle).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
-                                    Text(title.isTV ? "SERIES" : "MOVIE").font(.system(size: 8, weight: .bold)).foregroundStyle(palette.secondaryText)
-                                }
-                                Spacer()
-                            }
-                        }
-                    }
                 }.padding(compactPresentation ? 14 : 18)
                 }
                 .onChange(of: messages.last?.0) { _ in
@@ -141,7 +119,7 @@ struct ElixorGuideView: View {
             }
             HStack(spacing: 9) {
                 TextField("Ask Assistant…", text: $prompt, axis: .vertical)
-                    .font(.system(size: 12)).lineLimit(1...4).padding(11)
+                    .font(.system(size: 15)).lineLimit(1...4).padding(12)
                     .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
                 Button { send() } label: {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold))
@@ -150,13 +128,12 @@ struct ElixorGuideView: View {
                 }.disabled(isGenerating || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(compactPresentation ? Color.clear : palette.background)
-        }.background(compactPresentation ? Color.clear : palette.background)
+        }.background(compactPresentation ? Color.black.opacity(0.42) : palette.background)
         .fullScreenCover(item: $routedTitle) { title in
             ElixorTitleDetailView(title: title, autoPlay: routeShouldPlay)
         }
         .task {
             restoreConversationIfNeeded()
-            await loadRecommendations()
         }
         .confirmationDialog("Clear this conversation?", isPresented: $showClearConfirmation, titleVisibility: .visible) {
             Button("Clear chat", role: .destructive) { clearConversation() }

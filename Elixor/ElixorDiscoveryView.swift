@@ -417,26 +417,11 @@ struct ElixorDiscoveryView: View {
 
     private var discoveryMasthead: some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(isVioletCinema ? "ELIXOR  /  JOURNAL" : "YOUR NEXT FAVORITE STARTS HERE")
-                    .font(.system(size: 8, weight: .bold)).tracking(2.6)
-                    .foregroundStyle(accent)
-                Text(isVioletCinema ? "Discover" : "Discover")
-                    .font(.system(size: isVioletCinema ? 29 : 18, weight: .medium, design: .serif))
-                    .tracking(-0.7)
-                    .foregroundStyle(theme.palette.primaryText)
-            }
+            Text("Discover")
+                .font(.system(size: isVioletCinema ? 29 : 18, weight: .medium, design: .serif))
+                .tracking(-0.7)
+                .foregroundStyle(theme.palette.primaryText)
             Spacer()
-            if isVioletCinema {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
-                        .font(.system(size: 8, weight: .semibold)).tracking(1.5)
-                    Text("ISSUE NO. 01")
-                        .font(.system(size: 7, weight: .medium)).tracking(1.6)
-                }.foregroundStyle(theme.palette.secondaryText)
-            } else {
-                Text("DISCOVER").font(.system(size: 8, weight: .bold)).tracking(2.2).foregroundStyle(theme.palette.secondaryText)
-            }
         }
         .padding(.horizontal, isVioletCinema ? 22 : 18)
         .padding(.top, isVioletCinema ? 8 : 3)
@@ -457,8 +442,9 @@ struct ElixorDiscoveryView: View {
         let recentAnime = animeAiring.isEmpty ? animeTrending : animeAiring
         let recentlyAdded = uniqueDiscoveryTitles(amethystShelfSnapshot.movieNowPlaying + amethystShelfSnapshot.movieUpcoming)
         return VStack(alignment: .leading, spacing: 0) {
-            if let feature { violetCinemaHero(feature, height: 392) }
-            violetGeminiFilterPills.padding(.bottom, 24)
+            // Genre pages are focused catalogs, not the Discovery landing page.
+            if selectedGenre == nil, let feature { violetCinemaHero(feature, height: 392) }
+            violetGeminiFilterPills.padding(.bottom, selectedGenre == nil ? 24 : 18)
             if selectedGenre != nil {
                 selectedGenreGrid
             } else {
@@ -484,7 +470,7 @@ struct ElixorDiscoveryView: View {
                 if !animeFilms.isEmpty { violetCinemaPosterShelf(animeFilms, title: "Anime Films") }
             default:
                 if !watchHistory.continueWatching.isEmpty { violetCinemaContinueWatching }
-                if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor", eyebrow: "THE EDIT") }
+                if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor") }
                 if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
                 violetGeminiGenreGrid
                 if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
@@ -532,7 +518,29 @@ struct ElixorDiscoveryView: View {
                 .buttonStyle(.plain)
             }
         }
+            Button {
+                selectedGenre = nil
+                categoryMediaType = "movie"
+                showCategoriesScreen = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "square.grid.2x2")
+                    Text("Categories")
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isCategoryBrowserActive ? Color.white : theme.palette.secondaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(isCategoryBrowserActive ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
+                .overlay(Capsule().strokeBorder(isCategoryBrowserActive ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
         .padding(.horizontal, 16)
+    }
+
+    private var isCategoryBrowserActive: Bool {
+        showCategoriesScreen || selectedGenre != nil
     }
 
     private var violetGeminiGenreGrid: some View {
@@ -625,19 +633,6 @@ struct ElixorDiscoveryView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 6) {
-                        Circle().fill(accent).frame(width: 6, height: 6)
-                        Text("ELIXOR PREMIERE")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .tracking(1.1)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(accent.opacity(0.18), in: Capsule())
-                    .overlay(Capsule().strokeBorder(accent.opacity(0.42), lineWidth: 1))
-                    .padding(.bottom, 1)
-
                     Text(item.displayTitle)
                         .font(.system(size: 27, weight: .bold, design: .default))
                         .tracking(-0.8)
@@ -1221,16 +1216,12 @@ struct ElixorDiscoveryView: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 9) {
-                Text("THE ELIXOR UNIVERSE")
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(2.8)
-                    .foregroundStyle(accent)
-                Text("The genre index")
-                    .font(.system(size: 34, weight: .medium, design: .serif))
-                    .tracking(-0.8)
+                Text("Categories")
+                    .font(.system(size: 30, weight: .medium, design: .serif))
+                    .tracking(-0.6)
                     .foregroundStyle(theme.palette.primaryText)
-                Text("Choose a world. We’ll find the stories.")
-                    .font(.system(size: 12))
+                Text("Browse movies, shows, and anime by genre.")
+                    .font(.system(size: 14))
                     .foregroundStyle(theme.palette.secondaryText)
             }
             .padding(.top, 12)
@@ -2214,25 +2205,26 @@ struct ElixorDiscoveryView: View {
     private var selectedGenreGrid: some View {
         let items = selectedGenre?.name == "Holiday" ? holidayTitles : genreResults
         return VStack(alignment: .leading, spacing: 15) {
-            Button {
-                selectedGenre = nil
-                selectedHomeFilter = "Categories"
-            } label: {
-                Label("All Categories", systemImage: "chevron.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
             HStack(alignment: .firstTextBaseline) {
                 Text(selectedGenre?.name ?? "Categories")
                     .font(.system(size: 23, weight: .medium, design: .serif))
                     .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
                 Spacer()
                 Text("\(items.count) titles")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
             }
+            .padding(.horizontal, 20)
+
+            Button {
+                selectedGenre = nil
+                showCategoriesScreen = true
+            } label: {
+                Label("All Categories", systemImage: "chevron.left")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            .buttonStyle(.plain)
             .padding(.horizontal, 20)
 
             if isLoadingGenre {
@@ -2670,13 +2662,9 @@ struct ElixorDiscoveryView: View {
     private func violetPosterRow(title: String, items: [TMDBTitle], ranked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ranked ? "THE CHART" : "ELIXOR SELECTION")
-                        .font(.system(size: 7, weight: .bold)).tracking(2.1).foregroundStyle(accent)
-                    Text(title)
-                        .font(.system(size: 21, weight: .medium, design: .serif)).tracking(-0.35)
-                        .foregroundStyle(theme.palette.primaryText)
-                }
+                Text(title)
+                    .font(.system(size: 21, weight: .medium, design: .serif)).tracking(-0.35)
+                    .foregroundStyle(theme.palette.primaryText)
                 Spacer()
                 if !items.isEmpty {
                     Button { selectedCollection = DiscoveryCollection(title: title, items: items, ranked: ranked) } label: {
