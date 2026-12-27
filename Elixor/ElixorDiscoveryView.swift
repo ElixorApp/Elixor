@@ -3606,9 +3606,11 @@ struct ElixorTitleDetailView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(LinearGradient(colors: isVioletCinema ? [theme.palette.accent, theme.palette.secondaryAccent] : [Color(red: 1.0, green: 0.86, blue: 0.58), accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(height: 56)
+                // Match the Amethyst primary-action treatment used throughout Discovery:
+                // the same violet-to-magenta accent blend, dark icon/text, and confident radius.
+                .background(LinearGradient(colors: isVioletCinema ? [theme.palette.accent, theme.palette.secondaryAccent] : [Color(red: 1.0, green: 0.86, blue: 0.58), accent], startPoint: .leading, endPoint: .trailing))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .disabled(isPreparingPlayback)
             .frame(maxWidth: .infinity)
