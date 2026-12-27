@@ -587,16 +587,28 @@ struct ElixorDiscoveryView: View {
                             selectedResumePosition = 0; selectedTitle = item
                         } label: {
                             HStack(alignment: .bottom, spacing: -10) {
-                                Text("\\(index + 1)").font(.system(size: 67, weight: .bold, design: .rounded))
-                                    .foregroundStyle(accent.opacity(0.32)).frame(width: 49, height: 139, alignment: .bottom)
+                                Text("\(index + 1)")
+                                    .font(.system(size: 67, weight: .bold, design: .rounded))
+                                    .foregroundStyle(accent.opacity(0.78))
+                                    .frame(width: 49, height: 198, alignment: .bottom)
+                                    .accessibilityLabel("Rank \(index + 1)")
+                                    .zIndex(1)
                                 Group {
                                     if let url = item.posterURL {
                                         AsyncImage(url: url) { phase in
-                                            if let image = phase.image { image.resizable().scaledToFill() } else { posterPlaceholder }
+                                            if let image = phase.image {
+                                                image.resizable().scaledToFill()
+                                            } else {
+                                                posterPlaceholder
+                                            }
                                         }
-                                    } else { posterPlaceholder }
-                                }.frame(width: 106, height: 139).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    } else {
+                                        posterPlaceholder
+                                    }
+                                }
+                                .frame(width: 132, height: 198)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                         }.buttonStyle(.plain)
                     }
