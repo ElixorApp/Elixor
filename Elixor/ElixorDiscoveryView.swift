@@ -517,7 +517,6 @@ struct ElixorDiscoveryView: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
             Button {
                 selectedGenre = nil
                 categoryMediaType = "movie"
