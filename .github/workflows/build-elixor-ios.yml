@@ -25,6 +25,7 @@ on:
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
       - ".github/workflows/build-elixor-ios.yml"
+      - ".github/workflows/build-libtorrent-ios.yml"
   workflow_run:
     workflows:
       - Build Custom MPVKit for iOS
