@@ -495,7 +495,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetGeminiFilterPills: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                 let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                 Button {
@@ -505,10 +505,10 @@ struct ElixorDiscoveryView: View {
                     }
                 } label: {
                     Text(filter)
-                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? Color.white : theme.palette.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
+                        .frame(width: filter == "All" ? 52 : filter == "Movies" ? 64 : filter == "Shows" ? 60 : 54)
+                        .frame(height: 36)
                         .background(isSelected ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
                         .overlay(Capsule().strokeBorder(
                             isSelected ? accent.opacity(0.55) : theme.palette.separator,
@@ -526,10 +526,12 @@ struct ElixorDiscoveryView: View {
                     Image(systemName: "square.grid.2x2")
                     Text("Categories")
                 }
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(isCategoryBrowserActive ? Color.white : theme.palette.secondaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(width: 100)
+                .frame(height: 36)
                 .background(isCategoryBrowserActive ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
                 .overlay(Capsule().strokeBorder(isCategoryBrowserActive ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1))
             }
@@ -585,13 +587,17 @@ struct ElixorDiscoveryView: View {
                         Button {
                             selectedResumePosition = 0; selectedTitle = item
                         } label: {
-                            HStack(alignment: .bottom, spacing: -10) {
+                            ZStack(alignment: .bottomLeading) {
                                 Text("\(index + 1)")
-                                    .font(.system(size: 67, weight: .bold, design: .rounded))
-                                    .foregroundStyle(accent.opacity(0.78))
-                                    .frame(width: 49, height: 198, alignment: .bottom)
+                                    .font(.system(size: 82, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.clear)
+                                    .shadow(color: accent.opacity(0.95), radius: 0, x: -1.5, y: 0)
+                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 1.5, y: 0)
+                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 0, y: -1.5)
+                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 0, y: 1.5)
+                                    .frame(width: 92, height: 198, alignment: .bottomLeading)
                                     .accessibilityLabel("Rank \(index + 1)")
-                                    .zIndex(1)
+                                    .zIndex(0)
                                 Group {
                                     if let url = item.posterURL {
                                         AsyncImage(url: url) { phase in
@@ -608,7 +614,10 @@ struct ElixorDiscoveryView: View {
                                 .frame(width: 132, height: 198)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .offset(x: 25)
+                                .zIndex(1)
                             }
+                            .frame(width: 157, height: 198, alignment: .leading)
                         }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 16)
@@ -2762,10 +2771,9 @@ struct ElixorDiscoveryView: View {
                         posterPlaceholder
                     }
                 }
-                .frame(
-                    width: width,
-                    height: width == nil ? 155 : 187
-                )
+                .frame(width: width)
+                .frame(maxWidth: width == nil ? .infinity : nil)
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .topLeading) {
