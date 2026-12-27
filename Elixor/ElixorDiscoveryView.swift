@@ -441,7 +441,7 @@ struct ElixorDiscoveryView: View {
         let sciFi = featuredCriticsMovies.filter { $0.genre_ids?.contains(878) == true }
         let recentAnime = animeAiring.isEmpty ? animeTrending : animeAiring
         let recentlyAdded = uniqueDiscoveryTitles(amethystShelfSnapshot.movieNowPlaying + amethystShelfSnapshot.movieUpcoming)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 26) {
             // Genre pages are focused catalogs, not the Discovery landing page.
             if selectedGenre == nil, let feature { violetCinemaHero(feature, height: 392) }
             violetGeminiFilterPills.padding(.bottom, selectedGenre == nil ? 24 : 18)
@@ -495,6 +495,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetGeminiFilterPills: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 7) {
             ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                 let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
@@ -538,6 +539,7 @@ struct ElixorDiscoveryView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
+        }
     }
 
     private var isCategoryBrowserActive: Bool {
@@ -590,12 +592,14 @@ struct ElixorDiscoveryView: View {
                             ZStack(alignment: .bottomLeading) {
                                 Text("\(index + 1)")
                                     .font(.system(size: 82, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.clear)
-                                    .shadow(color: accent.opacity(0.95), radius: 0, x: -1.5, y: 0)
-                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 1.5, y: 0)
-                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 0, y: -1.5)
-                                    .shadow(color: accent.opacity(0.95), radius: 0, x: 0, y: 1.5)
-                                    .frame(width: 92, height: 198, alignment: .bottomLeading)
+                                    .foregroundStyle(accent)
+                                    .overlay {
+                                        Text("\(index + 1)")
+                                            .font(.system(size: 82, weight: .bold, design: .rounded))
+                                            .foregroundStyle(theme.palette.background)
+                                            .scaleEffect(0.91)
+                                    }
+                                    .frame(width: 100, height: 198, alignment: .bottomLeading)
                                     .accessibilityLabel("Rank \(index + 1)")
                                     .zIndex(0)
                                 Group {
@@ -614,10 +618,10 @@ struct ElixorDiscoveryView: View {
                                 .frame(width: 132, height: 198)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .offset(x: 25)
+                                .offset(x: 29)
                                 .zIndex(1)
                             }
-                            .frame(width: 157, height: 198, alignment: .leading)
+                            .frame(width: 161, height: 198, alignment: .leading)
                         }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 16)
@@ -2685,16 +2689,7 @@ struct ElixorDiscoveryView: View {
                 Text(title)
                     .font(.system(size: 21, weight: .medium, design: .serif)).tracking(-0.35)
                     .foregroundStyle(theme.palette.primaryText)
-                Spacer()
-                if !items.isEmpty {
-                    Button { selectedCollection = DiscoveryCollection(title: title, items: items, ranked: ranked) } label: {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(theme.palette.primaryText)
-                            .frame(width: 29, height: 29)
-                            .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
-                    }.buttonStyle(.plain)
-                }
+                Spacer(minLength: 0)
             }.padding(.horizontal, 22)
 
             ScrollView(.horizontal, showsIndicators: false) {
