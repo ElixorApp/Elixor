@@ -24,6 +24,7 @@ struct ElixorDiscoveryView: View {
     var onDiscoveryFilterChange: ((Bool) -> Void)? = nil
     var onNavigate: ((String) -> Void)? = nil
     var onSearchBack: (() -> Void)? = nil
+    var externalSearchText: String? = nil
 
     @State private var discoveryContentOpacity: Double = 1
     @State private var homeResetTask: Task<Void, Never>?
@@ -154,7 +155,6 @@ struct ElixorDiscoveryView: View {
                             }
                             .padding(.horizontal, 20)
                         }
-                        searchField
                         searchContent
                     } else if isLoading && trending.isEmpty {
                         loadingView
@@ -216,6 +216,17 @@ struct ElixorDiscoveryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
+        .onAppear {
+            if searchMode, let externalSearchText, !externalSearchText.isEmpty {
+                searchText = externalSearchText
+                scheduleSearch(externalSearchText)
+            }
+        }
+        .onChange(of: externalSearchText) { value in
+            guard searchMode, let value, value != searchText else { return }
+            searchText = value
+            scheduleSearch(value)
+        }
         .fullScreenCover(item: $selectedCollection) { collection in
             DiscoveryCollectionView(
                 title: collection.title,
@@ -495,8 +506,9 @@ struct ElixorDiscoveryView: View {
     }
 
     private var violetGeminiFilterPills: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 7) {
+        GeometryReader { geometry in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
             ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                 let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                 Button {
@@ -538,8 +550,11 @@ struct ElixorDiscoveryView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
+                .padding(.horizontal, 16)
+                    .frame(minWidth: geometry.size.width, alignment: .center)
+            }
         }
+        .frame(height: 36)
     }
 
     private var isCategoryBrowserActive: Bool {
@@ -580,7 +595,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private func violetCinemaRankedShelf(_ titles: [TMDBTitle], title: String) -> some View {
-        violetPosterRow(title: title, items: titles, ranked: false)
+        violetPosterRow(title: title, items: titles, ranked: true)
     }
 
     private func violetJournalCoverStory(_ item: TMDBTitle) -> some View {
@@ -2645,7 +2660,7 @@ struct ElixorDiscoveryView: View {
                 Spacer(minLength: 0)
                 if !items.isEmpty {
                     Button {
-                        selectedCollection = DiscoveryCollection(title: title, items: items)
+                        selectedCollection = DiscoveryCollection(title: title, items: Array(uniqueDiscoveryTitles(items).prefix(ranked ? 10 : 20)), ranked: ranked)
                     } label: {
                         HStack(spacing: 4) {
                             Text("See More")
@@ -2696,7 +2711,7 @@ struct ElixorDiscoveryView: View {
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(theme.palette.primaryText)
                                     .lineLimit(2).multilineTextAlignment(.leading)
-                                    .frame(width: 132, alignment: .leading)
+                                    .frame(width: 132, height: 30, alignment: .topLeading)
                                 HStack(spacing: 5) {
                                     if !item.releaseYear.isEmpty { Text(item.releaseYear) }
                                     if !item.rating.isEmpty {
@@ -2707,6 +2722,7 @@ struct ElixorDiscoveryView: View {
                                 }
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundStyle(theme.palette.secondaryText)
+                                .frame(height: 12, alignment: .center)
                             }.frame(width: 132, alignment: .leading)
                         }.buttonStyle(.plain)
                     }
@@ -2763,6 +2779,7 @@ struct ElixorDiscoveryView: View {
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .frame(maxWidth: width == nil ? .infinity : nil, minHeight: 32, maxHeight: 32, alignment: .topLeading)
 
                 HStack(spacing: 4) {
                     if !item.rating.isEmpty {
@@ -4024,7 +4041,7 @@ struct ElixorTitleDetailView: View {
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .topLeading)
                             }
                         }
                         .buttonStyle(.plain)
@@ -4423,7 +4440,7 @@ private struct DiscoveryCollectionView: View {
                                             }
                                         } else { placeholder }
                                     }
-                                    .frame(height: 158)
+                                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
                                     .frame(maxWidth: .infinity)
                                     .clipped()
                                     .clipShape(RoundedRectangle(cornerRadius: 9))
@@ -4442,7 +4459,7 @@ private struct DiscoveryCollectionView: View {
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .topLeading)
                                 Text(([item.rating, item.releaseYear].filter { !$0.isEmpty }).joined(separator: "  ·  "))
                                     .font(.system(size: 9))
                                     .foregroundStyle(.gray)
