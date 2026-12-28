@@ -40,11 +40,11 @@ struct ContentView: View {
         case "Library":
             return AnyView(MyListView())
         case "Movies":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", onNavigate: { selectedTab = $0 }, kidsMode: profiles.activeProfile.isKidsProfile))
         case "Shows":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", onNavigate: { selectedTab = $0 }, kidsMode: profiles.activeProfile.isKidsProfile))
         case "Anime":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", onNavigate: { selectedTab = $0 }, kidsMode: profiles.activeProfile.isKidsProfile))
         case "Collections":
             return AnyView(ElixorFranchiseCentralView())
         case "Assistant":
@@ -54,22 +54,22 @@ struct ContentView: View {
         case "Search":
             return AnyView(ElixorDiscoveryView(
                 searchMode: true,
-                kidsMode: profiles.activeProfile.isKidsProfile,
                 onSearchBack: { selectedTab = tabBeforeSearch; isGlobalSearchFocused = false },
-                externalSearchText: globalSearchText
+                externalSearchText: globalSearchText,
+                kidsMode: profiles.activeProfile.isKidsProfile
             ))
         default:
             return AnyView(
                 ElixorDiscoveryView(
                     searchMode: false,
-                    kidsMode: profiles.activeProfile.isKidsProfile,
                     homeResetToken: homeResetToken,
                     onDiscoveryFilterChange: { isForYou in
                         discoveryIsForYou = isForYou
                     },
                     onNavigate: { destination in
                         selectedTab = destination
-                    }
+                    },
+                    kidsMode: profiles.activeProfile.isKidsProfile
                 )
             )
         }
