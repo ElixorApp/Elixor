@@ -200,7 +200,14 @@ struct ElixorFranchiseCentralView: View {
                 found = matches.filter { ElixorFranchiseCatalog.matches($0, franchise: franchise) }
             }
             var seen = Set<String>()
-            titles = found.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
+            titles = found.filter {
+                // Franchise libraries only show titles with actual poster artwork.
+                // Shrek search aliases can also match unrelated legacy titles; the
+                // Shrek universe begins with the 2001 feature film.
+                $0.poster_path != nil &&
+                (franchise.id != "shrek" || (Int($0.releaseYear) ?? 0) >= 2001) &&
+                seen.insert("\($0.mediaType):\($0.id)").inserted
+            }
                 .sorted {
                     let left = $0.releaseDateValue ?? .distantPast
                     let right = $1.releaseDateValue ?? .distantPast
