@@ -21,6 +21,8 @@ struct ContentView: View {
     @State private var showingEditProfile = false
     @State private var showingDeleteProfileConfirmation = false
     @State private var selectedAvatarItem: PhotosPickerItem?
+    @State private var selectedAvatarProfileID: UUID?
+    @State private var newProfileIsKids = false
     @ObservedObject private var profiles = ProfileManager.shared
     @ObservedObject private var watchHistory = WatchHistoryStore.shared
     @ObservedObject private var myListStore = MyListStore.shared
@@ -38,11 +40,11 @@ struct ContentView: View {
         case "Library":
             return AnyView(MyListView())
         case "Movies":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Movies", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
         case "Shows":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Shows", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
         case "Anime":
-            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", onNavigate: { selectedTab = $0 }))
+            return AnyView(ElixorDiscoveryView(searchMode: false, initialFilter: "Anime", kidsMode: profiles.activeProfile.isKidsProfile, onNavigate: { selectedTab = $0 }))
         case "Collections":
             return AnyView(ElixorFranchiseCentralView())
         case "Assistant":
@@ -52,6 +54,7 @@ struct ContentView: View {
         case "Search":
             return AnyView(ElixorDiscoveryView(
                 searchMode: true,
+                kidsMode: profiles.activeProfile.isKidsProfile,
                 externalSearchText: globalSearchText,
                 onSearchBack: { selectedTab = tabBeforeSearch; isGlobalSearchFocused = false }
             ))
@@ -59,6 +62,7 @@ struct ContentView: View {
             return AnyView(
                 ElixorDiscoveryView(
                     searchMode: false,
+                    kidsMode: profiles.activeProfile.isKidsProfile,
                     homeResetToken: homeResetToken,
                     onDiscoveryFilterChange: { isForYou in
                         discoveryIsForYou = isForYou
@@ -140,7 +144,7 @@ struct ContentView: View {
         }
         .onChange(of: selectedAvatarItem) { item in
             guard let item else { return }
-            let profileID = profiles.activeProfileID
+            let profileID = selectedAvatarProfileID ?? profiles.activeProfileID
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let sourceImage = UIImage(data: data) {
@@ -159,6 +163,7 @@ struct ContentView: View {
                     }
                 }
                 selectedAvatarItem = nil
+                selectedAvatarProfileID = nil
             }
         }
         .alert("Edit profile name", isPresented: $showingEditProfile) {
@@ -360,119 +365,146 @@ struct ContentView: View {
     }
 
     private var violetProfileHub: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Profiles")
-                        .font(.system(size: 34, weight: .medium, design: .serif))
-                        .foregroundStyle(theme.palette.primaryText)
-                }
+        let active = profiles.activeProfile
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 25) {
+                Text("Profiles")
+                    .font(.system(size: 34, weight: .medium, design: .serif))
+                    .foregroundStyle(theme.palette.primaryText)
 
-                VStack(alignment: .leading, spacing: 13) {
-                    ForEach(profiles.profiles) { profile in
-                        HStack(spacing: 14) {
-                            PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
-                                profileAvatar(for: profile, size: 54)
-                                    .overlay(alignment: .bottomTrailing) {
-                                        if profile.id == profiles.activeProfileID {
-                                            Image(systemName: "camera.fill")
-                                                .font(.system(size: 8, weight: .bold))
-                                                .foregroundStyle(theme.palette.background)
-                                                .frame(width: 19, height: 19)
-                                                .background(accent, in: Circle())
-                                            .offset(x: 3, y: 3)
-                                        }
-                                    }
-                            }
-                            .disabled(profile.id != profiles.activeProfileID)
-                            .accessibilityLabel("Change profile picture")
-
-                            Button {
-                                profiles.selectProfile(profile.id)
-                                selectedTab = "Home"
-                            } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(profile.name)
-                                        .font(.system(size: 19, weight: .medium, design: .serif))
-                                        .foregroundStyle(theme.palette.primaryText)
-                                        .lineLimit(1)
-                                    Text(profile.id == profiles.activeProfileID ? "CURRENT PROFILE" : "SWITCH PROFILE")
-                                        .font(.system(size: 8, weight: .bold)).tracking(1.5)
-                                        .foregroundStyle(profile.id == profiles.activeProfileID ? accent : theme.palette.secondaryText)
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 16) {
+                        PhotosPicker(selection: $selectedAvatarItem, matching: .images, photoLibrary: .shared()) {
+                            profileAvatar(for: active, size: 88)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "camera.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(theme.palette.background)
+                                        .frame(width: 27, height: 27)
+                                        .background(accent, in: Circle())
+                                        .overlay(Circle().stroke(theme.palette.surface, lineWidth: 2))
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                        }
+                        .simultaneousGesture(TapGesture().onEnded { selectedAvatarProfileID = active.id })
+                        .accessibilityLabel("Edit profile photo")
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(active.isKidsProfile ? "KIDS PROFILE" : "CURRENT PROFILE")
+                                .font(.system(size: 9, weight: .bold)).tracking(1.7).foregroundStyle(accent)
+                            Text(active.name)
+                                .font(.system(size: 25, weight: .medium, design: .serif))
+                                .foregroundStyle(theme.palette.primaryText)
+                            Text(active.isKidsProfile ? "Kids experience · PG and below" : "Personal viewing profile")
+                                .font(.system(size: 11)).foregroundStyle(theme.palette.secondaryText)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    HStack {
+                        Label("Edit photo", systemImage: "camera")
+                        Spacer()
+                        if active.isKidsProfile {
+                            Label("Kids Mode", systemImage: "figure.child").foregroundStyle(accent)
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.palette.secondaryText)
+                }
+                .padding(19)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 23).stroke(theme.palette.separator, lineWidth: 1))
 
-                            if profile.id == profiles.activeProfileID {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 19))
-                                    .foregroundStyle(accent)
-                            }
-
-                            Menu {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Household Profiles")
+                            .font(.system(size: 20, weight: .medium, design: .serif))
+                            .foregroundStyle(theme.palette.primaryText)
+                        Spacer()
+                        Text("\(profiles.profiles.count) PROFILES")
+                            .font(.system(size: 8, weight: .bold)).tracking(1.2)
+                            .foregroundStyle(theme.palette.secondaryText)
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(profiles.profiles) { profile in
+                            VStack(spacing: 9) {
+                                HStack {
+                                    Spacer()
+                                    Menu {
+                                        Button {
+                                            selectedProfileForAction = profile.id
+                                            editingProfileName = profile.name
+                                            showingEditProfile = true
+                                        } label: { Label("Rename", systemImage: "pencil") }
+                                        Button {
+                                            profiles.setKidsMode(!profile.isKidsProfile, for: profile.id)
+                                        } label: {
+                                            Label(profile.isKidsProfile ? "Turn off Kids Mode" : "Make Kids Profile", systemImage: "figure.child")
+                                        }
+                                        Button(role: .destructive) {
+                                            selectedProfileForAction = profile.id
+                                            showingDeleteProfileConfirmation = true
+                                        } label: { Label("Delete Profile", systemImage: "trash") }
+                                            .disabled(profiles.profiles.count <= 1)
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(theme.palette.secondaryText)
+                                            .frame(width: 30, height: 24)
+                                    }
+                                }
                                 Button {
-                                    selectedProfileForAction = profile.id
-                                    editingProfileName = profile.name
-                                    showingEditProfile = true
-                                } label: { Label("Edit name", systemImage: "pencil") }
-                                Button(role: .destructive) {
-                                    selectedProfileForAction = profile.id
-                                    showingDeleteProfileConfirmation = true
-                                } label: { Label("Delete profile", systemImage: "trash") }
-                                    .disabled(profiles.profiles.count <= 1)
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(theme.palette.secondaryText)
-                                    .frame(width: 30, height: 38)
-                                    .contentShape(Rectangle())
+                                    profiles.selectProfile(profile.id)
+                                    selectedTab = "Home"
+                                } label: {
+                                    VStack(spacing: 9) {
+                                        profileAvatar(for: profile, size: 76)
+                                            .overlay(alignment: .bottomTrailing) {
+                                                if profile.id == profiles.activeProfileID {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 19)).foregroundStyle(accent)
+                                                        .background(theme.palette.surface, in: Circle())
+                                                }
+                                            }
+                                        Text(profile.name)
+                                            .font(.system(size: 15, weight: .medium, design: .serif))
+                                            .foregroundStyle(theme.palette.primaryText).lineLimit(1)
+                                        Text(profile.isKidsProfile ? "KIDS PROFILE" : (profile.id == profiles.activeProfileID ? "ACTIVE" : "SWITCH"))
+                                            .font(.system(size: 8, weight: .bold)).tracking(1.2)
+                                            .foregroundStyle(profile.isKidsProfile ? accent : theme.palette.secondaryText)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.plain)
                             }
+                            .padding(13)
+                            .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 19).stroke(
+                                profile.id == profiles.activeProfileID ? accent.opacity(0.65) : theme.palette.separator, lineWidth: 1
+                            ))
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 14)
-                        .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 17))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 17)
-                                .stroke(profile.id == profiles.activeProfileID ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1)
-                        }
-                    }
-
-                    Button { showingProfileChooser = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(accent)
-                                .frame(width: 38, height: 38)
-                                .background(theme.palette.accent.opacity(0.12), in: Circle())
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Add another profile")
-                                    .font(.system(size: 14, weight: .medium))
+                        Button { showingProfileChooser = true } label: {
+                            VStack(spacing: 11) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 22, weight: .medium)).foregroundStyle(accent)
+                                    .frame(width: 76, height: 76)
+                                    .background(theme.palette.elevatedSurface, in: Circle())
+                                    .overlay(Circle().strokeBorder(theme.palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                Text("Add Profile")
+                                    .font(.system(size: 15, weight: .medium, design: .serif))
                                     .foregroundStyle(theme.palette.primaryText)
-                                Text("A separate watchlist and viewing history")
-                                    .font(.system(size: 10))
+                                Text("NEW MEMBER")
+                                    .font(.system(size: 8, weight: .bold)).tracking(1.2)
                                     .foregroundStyle(theme.palette.secondaryText)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(theme.palette.secondaryText)
+                            .frame(maxWidth: .infinity).frame(minHeight: 164)
+                            .background(theme.palette.elevatedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 19))
+                            .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(theme.palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 12)
-                        .background(theme.palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 17))
-                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(theme.palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
-            .padding(.bottom, 32)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 35)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
     }
 
@@ -706,6 +738,12 @@ struct ContentView: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(1.6)
                                 .foregroundStyle(accent)
+                            Toggle(isOn: $newProfileIsKids) {
+                                Label("Kids profile", systemImage: "figure.child")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(theme.palette.primaryText)
+                            }
+                            .tint(accent)
                             HStack(spacing: 10) {
                                 TextField("Profile name", text: $newProfileName)
                                     .textInputAutocapitalization(.words)
@@ -714,8 +752,9 @@ struct ContentView: View {
                                     .background(surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                                 Button {
-                                    if profiles.createProfile(named: newProfileName) {
+                                    if profiles.createProfile(named: newProfileName, isKidsProfile: newProfileIsKids) {
                                         newProfileName = ""
+                                        newProfileIsKids = false
                                         profileStatus = ""
                                         showingProfileChooser = false
                                         selectedTab = "Home"
