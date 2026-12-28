@@ -5,6 +5,8 @@ struct ElixorProfile: Codable, Identifiable, Equatable {
     let id: UUID
     var name: String
     var avatarData: Data?
+    var kidsProfile: Bool? = false
+    var isKidsProfile: Bool { kidsProfile ?? false }
 
     init(id: UUID = UUID(), name: String, avatarData: Data? = nil) {
         self.id = id
@@ -63,13 +65,14 @@ final class ProfileManager: ObservableObject {
     }
 
     @discardableResult
-    func createProfile(named rawName: String) -> Bool {
+    func createProfile(named rawName: String, isKidsProfile: Bool = false) -> Bool {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isValidName(name), !profiles.contains(where: {
             $0.name.caseInsensitiveCompare(name) == .orderedSame
         }) else { return false }
 
-        let profile = ElixorProfile(name: name)
+        var profile = ElixorProfile(name: name)
+        profile.kidsProfile = isKidsProfile
         profiles.append(profile)
         persist()
         selectProfile(profile.id)
@@ -111,6 +114,12 @@ final class ProfileManager: ObservableObject {
         TorBoxService.shared.deleteAPIKey(for: id)
         persist()
         return true
+    }
+
+    func setKidsMode(_ enabled: Bool, for id: UUID) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].kidsProfile = enabled
+        persist()
     }
 
     func updateAvatar(_ data: Data?, for id: UUID) {
