@@ -261,7 +261,7 @@ struct ElixorDiscoveryView: View {
         .onAppear {
             if let initialFilter, !searchMode { selectedHomeFilter = initialFilter }
         }
-        .task {
+        .task(id: kidsMode) {
             guard !searchMode else { return }
             watchHistory.syncProfile()
             if kidsMode {
@@ -365,6 +365,9 @@ struct ElixorDiscoveryView: View {
                     spotlightIndex = (spotlightIndex + 1) % spotlightItems.count
                 }
             }
+        }
+        .onChange(of: kidsMode) { _ in
+            if searchMode { scheduleSearch(searchText) }
         }
         .onChange(of: homeResetToken) { _ in
             guard !searchMode else { return }
