@@ -575,30 +575,66 @@ final class TMDBService {
         )
     }
 
-    /// Returns Marvel Studios titles by verified TMDB company association,
-    /// rather than broad text search. Adult titles are explicitly excluded.
-    func fetchMarvelFranchiseTitles() async throws -> [TMDBTitle] {
-        async let movies: TMDBResponse = request(
-            path: "/discover/movie",
-            queryItems: [
-                URLQueryItem(name: "with_companies", value: "420"),
-                URLQueryItem(name: "include_adult", value: "false"),
-                URLQueryItem(name: "sort_by", value: "popularity.desc"),
-                URLQueryItem(name: "page", value: "1")
-            ]
+    /// Fetch every page of a TMDB company discovery feed. The previous
+    /// implementation only requested page one, silently dropping MCU titles.
+    private func fetchAllDiscoverResults(
+        path: String,
+        queryItems: [URLQueryItem]
+    ) async throws -> [TMDBTitle] {
+        var firstPageItems = queryItems
+        firstPageItems.append(URLQueryItem(name: "page", value: "1"))
+        let firstPage: TMDBPagedResponse = try await request(
+            path: path,
+            queryItems: firstPageItems
         )
-        async let shows: TMDBResponse = request(
+        var results = firstPage.results
+        let lastPage = min(firstPage.total_pages, 500)
+        guard lastPage > 1 else { return results }
+        for pageNumber in 2...lastPage {
+            var pageItems = queryItems
+            pageItems.append(URLQueryItem(name: "page", value: String(pageNumber)))
+            let page: TMDBPagedResponse = try await request(
+                path: path,
+                queryItems: pageItems
+            )
+            results.append(contentsOf: page.results)
+        }
+        return results
+    }
+
+    /// MCU membership is based on the Marvel Studios company relationship
+    /// across every discover page. The three Sony-produced Spider-Man films
+    /// that are canonically part of the MCU are added explicitly because
+    /// company metadata can vary between TMDB records.
+    func fetchMarvelFranchiseTitles() async throws -> [TMDBTitle] {
+        let companyQuery = [
+            URLQueryItem(name: "with_companies", value: "420"),
+            URLQueryItem(name: "include_adult", value: "false"),
+            URLQueryItem(name: "sort_by", value: "popularity.desc")
+        ]
+        async let movies = fetchAllDiscoverResults(
+            path: "/discover/movie",
+            queryItems: companyQuery
+        )
+        async let shows = fetchAllDiscoverResults(
             path: "/discover/tv",
             queryItems: [
                 URLQueryItem(name: "with_companies", value: "420"),
-                URLQueryItem(name: "sort_by", value: "popularity.desc"),
-                URLQueryItem(name: "page", value: "1")
+                URLQueryItem(name: "sort_by", value: "popularity.desc")
             ]
         )
-        let (movieResponse, showResponse) = try await (movies, shows)
+        async let homecoming: TMDBTitle = request(path: "/movie/315635")
+        async let farFromHome: TMDBTitle = request(path: "/movie/429617")
+        async let noWayHome: TMDBTitle = request(path: "/movie/634649")
+        let (movieResults, showResults, homecomingTitle, farFromHomeTitle, noWayHomeTitle) =
+            try await (movies, shows, homecoming, farFromHome, noWayHome)
+
         var seen = Set<String>()
-        return (movieResponse.results + showResponse.results)
-            .filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
+        return (movieResults + showResults + [homecomingTitle, farFromHomeTitle, noWayHomeTitle])
+            .filter {
+                $0.poster_path != nil &&
+                seen.insert("\($0.mediaType):\($0.id)").inserted
+            }
             .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
     }
 
