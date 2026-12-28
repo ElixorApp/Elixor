@@ -55,8 +55,8 @@ struct ContentView: View {
             return AnyView(ElixorDiscoveryView(
                 searchMode: true,
                 kidsMode: profiles.activeProfile.isKidsProfile,
-                externalSearchText: globalSearchText,
-                onSearchBack: { selectedTab = tabBeforeSearch; isGlobalSearchFocused = false }
+                onSearchBack: { selectedTab = tabBeforeSearch; isGlobalSearchFocused = false },
+                externalSearchText: globalSearchText
             ))
         default:
             return AnyView(
