@@ -3117,7 +3117,16 @@ struct ElixorDiscoveryView: View {
                 try await Task.sleep(nanoseconds: 350_000_000)
                 guard !Task.isCancelled else { return }
 
-                let results = try await TMDBService.shared.searchTitles(query)
+                let results: [TMDBTitle]
+                if kidsMode {
+                    async let movieMatches = TMDBService.shared.fetchKidsDiscover(mediaType: "movie", query: query)
+                    async let tvMatches = TMDBService.shared.fetchKidsDiscover(mediaType: "tv", query: query)
+                    let movieResults = (try? await movieMatches) ?? []
+                    let tvResults = (try? await tvMatches) ?? []
+                    results = uniqueDiscoveryTitles(movieResults + tvResults)
+                } else {
+                    results = try await TMDBService.shared.searchTitles(query)
+                }
                 guard !Task.isCancelled,
                       searchText.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
 
