@@ -24,7 +24,6 @@ on:
       - feature/violet-cinema
     paths-ignore:
       - ".github/workflows/build-mpvkit.yml"
-      - ".github/workflows/build-elixor-ios.yml"
       - ".github/workflows/build-libtorrent-ios.yml"
   workflow_run:
     workflows:
@@ -144,7 +143,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Build libtorrent for iOS" ]; then
             RUN_ID="${{ github.event.workflow_run.id }}"
           else
-            RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --branch integration/current-ui-p2p --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            RUN_ID=$(gh run list --workflow build-libtorrent-ios.yml --branch feature/violet-cinema --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           fi
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
             echo "::error::No successful libtorrent XCFramework build exists for $GITHUB_REF_NAME."
