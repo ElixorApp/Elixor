@@ -53,6 +53,8 @@ struct ElixorDownloadItem: Codable, Identifiable {
             id: tmdbID,
             title: mediaType == "movie" ? title : nil,
             name: mediaType == "tv" ? title : nil,
+            original_title: nil,
+            original_name: nil,
             overview: nil,
             poster_path: posterPath,
             backdrop_path: nil,
