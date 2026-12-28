@@ -62,6 +62,7 @@ targets:
       - path: Elixor/NotoSans-OFL.txt
       - path: Elixor/174FF2A0-F62A-4E4B-B0F1-AF1B96E2D74F.png
       - path: Elixor/D1F87626-FFC3-40C6-85CB-CDACB130DF98.png
+      - path: Elixor/ElixorAmethystLogo.jpg
     dependencies:
       - package: MPVKit
         product: MPVKit
