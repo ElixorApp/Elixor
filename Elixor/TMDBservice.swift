@@ -21,6 +21,8 @@ struct TMDBTitle: Codable, Identifiable {
     let id: Int
     let title: String?
     let name: String?
+    let original_title: String?
+    let original_name: String?
     let overview: String?
     let poster_path: String?
     let backdrop_path: String?
