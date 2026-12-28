@@ -341,6 +341,24 @@ final class TMDBService {
 
     // MARK: Discovery
 
+    /// Discover titles with US ratings no higher than PG / TV-PG.
+    /// TMDB's certification filters exclude unrated titles from this feed.
+    func fetchKidsDiscover(mediaType: String, page: Int = 1, query: String? = nil) async throws -> [TMDBTitle] {
+        let rating = mediaType == "tv" ? "TV-PG" : "PG"
+        var items = [
+            URLQueryItem(name: "certification_country", value: "US"),
+            URLQueryItem(name: "certification.lte", value: rating),
+            URLQueryItem(name: "sort_by", value: "popularity.desc"),
+            URLQueryItem(name: "include_adult", value: "false"),
+            URLQueryItem(name: "page", value: String(page))
+        ]
+        if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items.append(URLQueryItem(name: "with_text_query", value: query))
+        }
+        let response: TMDBResponse = try await request(path: "/discover/\(mediaType)", queryItems: items)
+        return response.results
+    }
+
     func fetchTrending() async throws -> [TMDBTitle] {
         let response: TMDBResponse = try await request(
             path: "/trending/all/week"
