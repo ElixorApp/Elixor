@@ -30,13 +30,48 @@ struct ElixorFranchiseCatalog {
         releaseOrders[franchiseID] ?? []
     }
 
+    /// A title-name hit is only a candidate, never proof of franchise
+    /// membership. Require a full franchise title or a recognizable sequel
+    /// continuation, and reject records older than the universe itself.
     static func matches(_ title: TMDBTitle, franchise: ElixorFranchise) -> Bool {
-        let normalizedTitle = normalize(title.displayTitle)
+        guard let year = Int(title.releaseYear),
+              year >= minimumReleaseYear[franchise.id, default: 1900] else { return false }
+
+        let candidate = normalize(title.displayTitle)
+        let sequelContinuations = [
+            "2", "3", "4", "5", "6", "7", "8", "9",
+            "ii", "iii", "iv", "v", "vi", "vii", "viii",
+            "the second", "the third", "the fourth", "the fifth",
+            "begins", "returns", "rises", "forever", "forever after",
+            "the last wish", "fallen kingdom", "dominion", "rebirth",
+            "far from home", "no way home", "homecoming",
+            "v superman", "vs superman", "and the lost kingdom"
+        ]
+
         return franchise.searchAliases.contains { alias in
             let term = normalize(alias)
-            return !term.isEmpty && normalizedTitle.contains(term)
+            guard !term.isEmpty else { return false }
+            if candidate == term { return true }
+            guard candidate.hasPrefix(term + " ") else { return false }
+            let continuation = String(candidate.dropFirst(term.count + 1))
+            return sequelContinuations.contains { continuation == $0 || continuation.hasPrefix($0 + " ") }
         }
     }
+
+    private static let minimumReleaseYear: [String: Int] = [
+        "marvel": 1939, "dc": 1940, "star-wars": 1977,
+        "wizarding-world": 2001, "middle-earth": 2001, "jurassic": 1993,
+        "fast-saga": 2001, "transformers": 1984, "mission-impossible": 1996,
+        "planet-of-the-apes": 1968, "avatar": 2009, "sonic": 1993,
+        "super-mario": 1986, "monsterverse": 2014, "toy-story": 1995,
+        "shrek": 2001, "despicable-me": 2010, "ice-age": 2002,
+        "kung-fu-panda": 2008, "how-to-train-your-dragon": 2010,
+        "hunger-games": 2012, "john-wick": 2014, "rocky-creed": 1976,
+        "james-bond": 1962, "bourne": 2002, "twilight": 2008,
+        "dune": 1984, "scream": 1996, "final-destination": 2000,
+        "alien": 1979, "predator": 1987, "matrix": 1999,
+        "terminator": 1984, "avatar-last-airbender": 2005
+    ]
 
     private static func normalize(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
@@ -60,7 +95,7 @@ struct ElixorFranchiseCatalog {
         .init(id: "super-mario", name: "Super Mario", summary: "The Mushroom Kingdom and its familiar heroes.", searchAliases: ["super mario", "the super mario bros"], sortOrder: 12),
         .init(id: "monsterverse", name: "MonsterVerse", summary: "Godzilla, Kong, and the Titans of Legendary's MonsterVerse.", searchAliases: ["godzilla", "kong skull island", "monarch legacy of monsters"], sortOrder: 13),
         .init(id: "toy-story", name: "Toy Story", summary: "Woody, Buzz, and the toys who come to life.", searchAliases: ["toy story", "lightyear"], sortOrder: 14),
-        .init(id: "shrek", name: "Shrek", summary: "Far Far Away, the ogre crew, and their fairy-tale neighbors.", searchAliases: ["shrek", "puss in boots"], sortOrder: 15),
+        .init(id: "shrek", name: "Shrek", summary: "Far Far Away, the ogre crew, and their fairy-tale neighbors.", searchAliases: ["shrek", "shrek the third", "shrek forever after", "puss in boots", "puss in boots the last wish"], sortOrder: 15),
         .init(id: "despicable-me", name: "Despicable Me", summary: "Gru, the Minions, and the larger animated universe.", searchAliases: ["despicable me", "minions"], sortOrder: 16),
         .init(id: "ice-age", name: "Ice Age", summary: "Manny, Sid, Diego, and their prehistoric adventures.", searchAliases: ["ice age"], sortOrder: 17),
         .init(id: "kung-fu-panda", name: "Kung Fu Panda", summary: "Po and the Furious Five across the Valley of Peace.", searchAliases: ["kung fu panda"], sortOrder: 18),
