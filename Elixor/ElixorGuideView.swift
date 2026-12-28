@@ -13,7 +13,7 @@ struct ElixorGuideView: View {
     @AppStorage("ElixorGuideActiveTitleInitialized.v1") private var activeTitleStateInitialized = false
     @AppStorage("ElixorGuidePendingCastClarification.v1") private var pendingCastClarificationRaw = ""
     @State private var messages: [(String, Bool)] = [
-        ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
+        ("What would you like to know?", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
     @State private var recommendedTitleKeys = Set<String>()
@@ -128,6 +128,7 @@ struct ElixorGuideView: View {
                     }
                     Color.clear.frame(height: 1).id("guide-conversation-bottom")
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, compactPresentation ? 0 : 18)
                 .padding(.vertical, compactPresentation ? 14 : 18)
                 }
@@ -989,17 +990,8 @@ struct ElixorGuideView: View {
         messages.append(("", false))
         let responseIndex = messages.count - 1
         prompt = ""
-        let matches = ElixorIntelligence.matchingFranchises(for: value)
-        let franchiseContext = matches.first.map { "Matching franchise hub: \($0.name). \($0.summary)" } ?? ""
-        // LiteRT-LM already retains the active conversation in its native KV
-        // cache. Do not replay the persisted display transcript into every turn;
-        // the model manager maintains a bounded handoff summary when it rolls sessions.
-        let recentWatchHistory = history.recentlyWatched.prefix(5).map { entry in
-            let progress = entry.isCompleted ? "completed" : "started"
-            return "- \(entry.title.displayTitle) (\(entry.title.releaseYear)); \(progress)"
-        }.joined(separator: "\n")
-        let watchContext = recentWatchHistory.isEmpty ? "" :
-            "Recent viewing history (use only when relevant):\n\(recentWatchHistory)"
+        // Keep unrelated profile and franchise data out of ordinary prompts.
+        // The active title is supplied only for a clear conversational follow-up.
         // A recommendation request changes the conversational subject. Do
         // not let a later "Who's in it?" silently reuse the previous title.
         let recommendationIntent = isRecommendationRequest(value) && !referencesSpecificTitle(value)
@@ -1010,14 +1002,12 @@ struct ElixorGuideView: View {
 
         let activeTitleContext: String
         let activeParts = savedActiveTitle.components(separatedBy: "|")
-        if activeParts.count >= 3 {
-            activeTitleContext = "Current verified title context: \(activeParts[0]) (\(activeParts[1])), media type: \(activeParts[2]). Use this as the subject for follow-up questions unless the user changes subjects. Do not invent cast or release facts."
+        let followUpPattern = #"(?i)\b(it|this|that|he|she|they|him|her|them|there|who played|who is in|what about|how about|the ending|the second one|the first one)\b"#
+        let isClearFollowUp = value.range(of: followUpPattern, options: .regularExpression) != nil
+        if activeParts.count >= 3 && isClearFollowUp {
+            activeTitleContext = "The user is following up about \(activeParts[0]) (\(activeParts[1])), \(activeParts[2]). Use this title only to resolve the current follow-up. Do not invent cast or release facts."
         } else { activeTitleContext = "" }
-        var context = [
-            franchiseContext,
-            watchContext,
-            activeTitleContext
-        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        var context = activeTitleContext
         isGenerating = true
         Task { @MainActor in
             defer { isGenerating = false }
@@ -1025,15 +1015,11 @@ struct ElixorGuideView: View {
                 if let titleQuery = explicitTitleFollowUp(in: value) {
                     // An explicitly named title always supersedes the previous
                     // conversation subject, even if TMDB cannot resolve it.
-                    context = [franchiseContext, watchContext,
-                        "The user explicitly changed the subject to \(titleQuery). Do not answer about a previously discussed title."
-                    ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    context = "The user explicitly changed the subject to \(titleQuery). Do not answer about a previously discussed title."
                     if let explicitTitle = try await resolveExactTitle(titleQuery) {
                         savedActiveTitle = "\(explicitTitle.displayTitle)|\(explicitTitle.releaseYear)|\(explicitTitle.mediaType)"
                         activeTitleStateInitialized = true
-                        context = [franchiseContext, watchContext,
-                            "Current verified title context: \(explicitTitle.displayTitle) (\(explicitTitle.releaseYear)), media type: \(explicitTitle.mediaType). Treat this as the subject of the current question and follow-ups."
-                        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                        context = "Verified title for this question: \(explicitTitle.displayTitle) (\(explicitTitle.releaseYear)), media type: \(explicitTitle.mediaType)."
                     } else {
                         savedActiveTitle = ""
                         activeTitleStateInitialized = true
@@ -1052,9 +1038,7 @@ struct ElixorGuideView: View {
                     await syncActiveTitle(from: answer)
                 }
             } catch {
-                let fallback = matches.first.map {
-                    "I found the \($0.name) hub in Collections. \($0.summary) Gemma runtime: \(error.localizedDescription)"
-                } ?? "Gemma couldn't complete this response. Check the model status above and try again. Runtime: \(error.localizedDescription)"
+                let fallback = "Gemma couldn't answer that right now. Check the model status and try again. Runtime: \(error.localizedDescription)"
                 if messages.indices.contains(responseIndex) {
                     messages[responseIndex] = (fallback, false)
                     appendTranscript("G:", fallback)
@@ -1076,7 +1060,7 @@ struct ElixorGuideView: View {
         Task { await model.clearConversationState() }
         prompt = ""
         messages = [
-            ("Hey! I'm Gemma, your Elixor Guide. I love talking movies and shows, helping you find your next watch, and I'm happy to chat about anything else too.", false)
+            ("What would you like to know?", false)
         ]
     }
 
