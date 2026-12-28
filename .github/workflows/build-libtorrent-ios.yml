@@ -21,9 +21,8 @@ concurrency:
 
 jobs:
   build-libtorrent:
-    # Pin the Intel macOS 15 hosted image to use a different runner pool after
-    # the standard macos-15 pool repeatedly failed to allocate a runner.
-    runs-on: macos-15-intel
+    # Restore the previously used Intel macOS 26 runner pool.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Check out Elixor
