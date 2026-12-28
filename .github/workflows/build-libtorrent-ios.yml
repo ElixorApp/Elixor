@@ -21,7 +21,9 @@ concurrency:
 
 jobs:
   build-libtorrent:
-    runs-on: macos-26
+    # Use the stable macOS 15 hosted image instead of macos-26, which repeatedly
+    # failed to acquire a runner for this framework build.
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Check out Elixor
