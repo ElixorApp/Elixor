@@ -1892,7 +1892,7 @@ struct ElixorDiscoveryView: View {
         }
 
         do {
-            holidayTitles = try await TMDBService.shared.fetchHolidayTitles()
+            holidayTitles = try await TMDBService.shared.fetchHolidayTitles().filter { $0.poster_path != nil }
         } catch {
             print("Elixor seasonal collection error: \(error.localizedDescription)")
         }
@@ -2233,7 +2233,8 @@ struct ElixorDiscoveryView: View {
     }
 
     private var selectedGenreGrid: some View {
-        let items = selectedGenre?.name == "Holiday" ? holidayTitles : genreResults
+        let sourceItems = selectedGenre?.name == "Holiday" ? holidayTitles : genreResults
+        let items = sourceItems.filter { $0.poster_path != nil }
         return VStack(alignment: .leading, spacing: 15) {
             HStack(alignment: .firstTextBaseline) {
                 Text(selectedGenre?.name ?? "Categories")
@@ -2326,7 +2327,7 @@ struct ElixorDiscoveryView: View {
             )
             var existingIDs = Set(genreResults.map { "\($0.mediaType)-\($0.id)" })
             genreResults.append(contentsOf: page.results.filter {
-                existingIDs.insert("\($0.mediaType)-\($0.id)").inserted
+                $0.poster_path != nil && existingIDs.insert("\($0.mediaType)-\($0.id)").inserted
             })
             genrePage = nextPage
             genreTotalPages = page.totalPages
@@ -2360,7 +2361,7 @@ struct ElixorDiscoveryView: View {
                 page: 1,
                 originalLanguage: categoryMediaType == "anime" ? "ja" : nil
             )
-            genreResults = uniqueDiscoveryTitles(page.results)
+            genreResults = uniqueDiscoveryTitles(page.results.filter { $0.poster_path != nil })
             genrePage = 1
             genreTotalPages = page.totalPages
         } catch {
@@ -4466,7 +4467,7 @@ private struct DiscoveryCollectionView: View {
         self.mediaType = mediaType
         self.totalPages = totalPages
         self.ranked = ranked
-        _displayedItems = State(initialValue: items)
+        _displayedItems = State(initialValue: items.filter { $0.poster_path != nil })
     }
 
     var body: some View {
@@ -4588,7 +4589,7 @@ private struct DiscoveryCollectionView: View {
                 page: nextPage
             )
             let existingIDs = Set(displayedItems.map(\.id))
-            let newItems = page.results.filter { !existingIDs.contains($0.id) }
+            let newItems = page.results.filter { $0.poster_path != nil && !existingIDs.contains($0.id) }
             displayedItems.append(contentsOf: newItems)
             nextPage += 1
         } catch {
