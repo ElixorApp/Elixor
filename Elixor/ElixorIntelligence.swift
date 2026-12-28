@@ -37,7 +37,9 @@ struct ElixorFranchiseCatalog {
         guard let year = Int(title.releaseYear),
               year >= minimumReleaseYear[franchise.id, default: 1900] else { return false }
 
-        let candidate = normalize(title.displayTitle)
+        let candidateNames = [title.displayTitle, title.original_title, title.original_name]
+            .compactMap { $0 }
+            .map(normalize)
         let sequelContinuations = [
             "2", "3", "4", "5", "6", "7", "8", "9",
             "ii", "iii", "iv", "v", "vi", "vii", "viii",
@@ -48,13 +50,15 @@ struct ElixorFranchiseCatalog {
             "v superman", "vs superman", "and the lost kingdom"
         ]
 
-        return franchise.searchAliases.contains { alias in
-            let term = normalize(alias)
-            guard !term.isEmpty else { return false }
-            if candidate == term { return true }
-            guard candidate.hasPrefix(term + " ") else { return false }
-            let continuation = String(candidate.dropFirst(term.count + 1))
-            return sequelContinuations.contains { continuation == $0 || continuation.hasPrefix($0 + " ") }
+        return candidateNames.contains { candidate in
+            franchise.searchAliases.contains { alias in
+                let term = normalize(alias)
+                guard !term.isEmpty else { return false }
+                if candidate == term { return true }
+                guard candidate.hasPrefix(term + " ") else { return false }
+                let continuation = String(candidate.dropFirst(term.count + 1))
+                return sequelContinuations.contains { continuation == $0 || continuation.hasPrefix($0 + " ") }
+            }
         }
     }
 
