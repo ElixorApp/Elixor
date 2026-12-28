@@ -115,8 +115,11 @@ struct ContentView: View {
                 }
             }
             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
-            .clipped()
         }
+        // Paint the root window's bottom safe-area region with the active theme.
+        // Keep this outside the clipped GeometryReader/ZStack so the background
+        // reaches behind the iOS home indicator instead of exposing black.
+        .background(background.ignoresSafeArea())
         .tint(accent)
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
