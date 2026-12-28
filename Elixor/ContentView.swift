@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var showingGuideOverlay = false
     @State private var newProfileName = ""
     @State private var profileStatus = ""
+    @State private var globalSearchText = ""
+    @FocusState private var isGlobalSearchFocused: Bool
     @State private var selectedProfileForAction: UUID?
     @State private var editingProfileName = ""
     @State private var showingEditProfile = false
@@ -50,7 +52,8 @@ struct ContentView: View {
         case "Search":
             return AnyView(ElixorDiscoveryView(
                 searchMode: true,
-                onSearchBack: { selectedTab = tabBeforeSearch }
+                externalSearchText: globalSearchText,
+                onSearchBack: { selectedTab = tabBeforeSearch; isGlobalSearchFocused = false }
             ))
         default:
             return AnyView(
@@ -127,6 +130,11 @@ struct ContentView: View {
             WatchHistoryStore.shared.syncProfile()
             MyListStore.shared.syncProfile()
         }
+        .onChange(of: isGlobalSearchFocused) { focused in
+            guard focused else { return }
+            if selectedTab != "Search" { tabBeforeSearch = selectedTab; selectedTab = "Search" }
+            isVioletRailOpen = false
+        }
         .onChange(of: selectedAvatarItem) { item in
             guard let item else { return }
             let profileID = profiles.activeProfileID
@@ -195,21 +203,28 @@ struct ContentView: View {
                             .background(theme.palette.accent.opacity(0.12), in: Circle())
                             .overlay(Circle().stroke(theme.palette.accent.opacity(0.3), lineWidth: 1))
                     }.buttonStyle(.plain).accessibilityLabel("Open Elixor Assistant")
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            tabBeforeSearch = selectedTab == "Search" ? "Home" : selectedTab
-                            selectedTab = "Search"; isVioletRailOpen = false
+                    HStack(spacing: 7) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(theme.palette.secondaryText)
+                        TextField("Search movies, shows...", text: $globalSearchText)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(theme.palette.primaryText)
+                            .tint(theme.palette.accent)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .submitLabel(.search)
+                            .focused($isGlobalSearchFocused)
+                        if !globalSearchText.isEmpty {
+                            Button { globalSearchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(theme.palette.secondaryText)
+                            }.buttonStyle(.plain)
                         }
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
-                            Text("Search movies, shows...").font(.system(size: 11, weight: .medium))
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                            Spacer(minLength: 0)
-                        }.foregroundStyle(theme.palette.secondaryText).padding(.horizontal, 11)
-                            .frame(height: 36).background(theme.palette.surface, in: Capsule())
-                            .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
-                    }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 36)
+                    .background(theme.palette.surface, in: Capsule())
+                    .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
+                    .frame(maxWidth: .infinity)
                     Menu {
                         Section("Switch profile") {
                             ForEach(profiles.profiles) { profile in
@@ -348,12 +363,6 @@ struct ContentView: View {
                     Text("Profiles")
                         .font(.system(size: 34, weight: .medium, design: .serif))
                         .foregroundStyle(theme.palette.primaryText)
-                }
-
-                HStack(spacing: 9) {
-                    profileStat(value: "\(watchHistory.recentlyWatched.count)", label: "WATCHED", icon: "film")
-                    profileStat(value: "\(watchHistory.continueWatching.count)", label: "IN PROGRESS", icon: "play")
-                    profileStat(value: "\(myListStore.titles.count)", label: "MY LIST", icon: "bookmark")
                 }
 
                 VStack(alignment: .leading, spacing: 13) {
