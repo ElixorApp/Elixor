@@ -25,10 +25,13 @@ struct ElixorDiscoveryView: View {
     var onNavigate: ((String) -> Void)? = nil
     var onSearchBack: (() -> Void)? = nil
     var externalSearchText: String? = nil
+    var kidsMode: Bool = false
 
     @State private var discoveryContentOpacity: Double = 1
     @State private var homeResetTask: Task<Void, Never>?
     @State private var trending: [TMDBTitle] = []
+    @State private var kidsMovies: [TMDBTitle] = []
+    @State private var kidsShows: [TMDBTitle] = []
     @State private var movieTrendingFeed: [TMDBTitle] = []
     @State private var showTrendingFeed: [TMDBTitle] = []
     @State private var personalizedRecommendations: [TMDBTitle] = []
@@ -160,6 +163,8 @@ struct ElixorDiscoveryView: View {
                         loadingView
                     } else if let errorMessage, trending.isEmpty {
                         errorView(errorMessage)
+                    } else if kidsMode {
+                        kidsCatalogHome
                     } else if isVioletCinema {
                         // Keep all Amethyst filters in the same editorial feed.
                         // The selected filter controls which additional shelves appear.
@@ -259,6 +264,17 @@ struct ElixorDiscoveryView: View {
         .task {
             guard !searchMode else { return }
             watchHistory.syncProfile()
+            if kidsMode {
+                async let movieFeed = TMDBService.shared.fetchKidsDiscover(mediaType: "movie")
+                async let tvFeed = TMDBService.shared.fetchKidsDiscover(mediaType: "tv")
+                kidsMovies = (try? await movieFeed) ?? []
+                kidsShows = (try? await tvFeed) ?? []
+                trending = Array((kidsMovies + kidsShows).prefix(20))
+                movies = kidsMovies
+                shows = kidsShows
+                isLoading = false
+                return
+            }
             if isVioletCinema && initialFilter == nil {
                 await loadVioletLanding()
             } else {
@@ -437,6 +453,25 @@ struct ElixorDiscoveryView: View {
         .padding(.horizontal, isVioletCinema ? 22 : 18)
         .padding(.top, isVioletCinema ? 8 : 3)
         .padding(.bottom, isVioletCinema ? 14 : 7)
+    }
+
+    private var kidsCatalogHome: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            if let feature = (kidsMovies + kidsShows).first {
+                violetCinemaHero(feature, height: 330)
+            }
+            if !kidsMovies.isEmpty { violetCinemaPosterShelf(kidsMovies, title: "Movies · G and PG") }
+            if !kidsShows.isEmpty { violetCinemaPosterShelf(kidsShows, title: "Shows · TV-Y through TV-PG") }
+            if kidsMovies.isEmpty && kidsShows.isEmpty {
+                Text("No rated kids titles are available right now.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.palette.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 35)
+            }
+        }
+        .padding(.top, 18)
+        .padding(.bottom, 30)
     }
 
     private var violetJournalHome: some View {
