@@ -204,6 +204,35 @@ struct MyListView: View {
         }
     }
 
+    /// Compact library metric tile used by the overview row.
+    private func libraryStat(value: String, label: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(accent)
+            Text(value)
+                .font(.system(size: 21, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(theme.palette.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(label)
+                .font(.system(size: 8, weight: .bold))
+                .tracking(1.0)
+                .foregroundStyle(theme.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .background(theme.palette.surface, in: RoundedRectangle(cornerRadius: 13))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13)
+                .strokeBorder(theme.palette.separator.opacity(0.8), lineWidth: 1)
+        }
+    }
+
     private var continueWatchingShelf: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .firstTextBaseline) {
