@@ -2,6 +2,62 @@
 import SwiftUI
 import UIKit
 
+/// Finds the UIScrollView backing this SwiftUI feed and disables only its
+/// vertical rubber-band behavior. The SwiftUI ScrollView remains responsible
+/// for normal scrolling and content gestures.
+private struct DiscoveryScrollBounceDisabler: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        DispatchQueue.main.async {
+            Self.disableBounce(from: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            Self.disableBounce(from: uiView)
+        }
+    }
+
+    private static func disableBounce(from view: UIView) {
+        var ancestor: UIView? = view
+        while let current = ancestor {
+            if let scrollView = current as? UIScrollView {
+                scrollView.bounces = false
+                scrollView.alwaysBounceVertical = false
+                return
+            }
+            ancestor = current.superview
+        }
+
+        // SwiftUI may place a background representable beside the scroll view
+        // rather than inside it. Search the nearest shared container first.
+        ancestor = view.superview
+        while let current = ancestor {
+            if let scrollView = firstScrollView(in: current) {
+                scrollView.bounces = false
+                scrollView.alwaysBounceVertical = false
+                return
+            }
+            ancestor = current.superview
+        }
+    }
+
+    private static func firstScrollView(in root: UIView) -> UIScrollView? {
+        var queue = root.subviews
+        while !queue.isEmpty {
+            let candidate = queue.removeFirst()
+            if let scrollView = candidate as? UIScrollView {
+                return scrollView
+            }
+            queue.append(contentsOf: candidate.subviews)
+        }
+        return nil
+    }
+}
+
 private struct AmethystDiscoveryShelfSnapshot {
     var weekly: [TMDBTitle] = []
     var trending: [TMDBTitle] = []
