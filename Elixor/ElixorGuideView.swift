@@ -115,14 +115,52 @@ struct ElixorGuideView: View {
                                         .padding(13)
                                         .background(palette.accent.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 } else {
-                                    Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
-                                        .font(.system(size: 15))
-                                        .foregroundStyle(palette.primaryText)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(13)
-                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(palette.separator.opacity(0.8), lineWidth: 1))
+                                    Group {
+                                        if message.0.contains("\n- ") || message.0.contains("\n1. ") {
+                                            VStack(alignment: .leading, spacing: 9) {
+                                                ForEach(Array(message.0.components(separatedBy: "\n").enumerated()), id: \.offset) { item in
+                                                    let line = item.element
+                                                    if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                                                        EmptyView()
+                                                    } else if line.hasPrefix("- ") {
+                                                        HStack(alignment: .top, spacing: 9) {
+                                                            Circle().fill(palette.accent).frame(width: 6, height: 6).padding(.top, 7)
+                                                            Text((try? AttributedString(markdown: String(line.dropFirst(2)))) ?? AttributedString(String(line.dropFirst(2))))
+                                                                .font(.system(size: 14))
+                                                                .foregroundStyle(palette.primaryText)
+                                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                        }
+                                                    } else if let range = line.range(of: #"^\d+\.\s*"#, options: .regularExpression) {
+                                                        HStack(alignment: .top, spacing: 9) {
+                                                            Text(String(line[..<range.upperBound]).trimmingCharacters(in: .whitespaces))
+                                                                .font(.system(size: 13, weight: .semibold))
+                                                                .foregroundStyle(palette.accent)
+                                                            Text((try? AttributedString(markdown: String(line[range.upperBound...]))) ?? AttributedString(String(line[range.upperBound...])))
+                                                                .font(.system(size: 14))
+                                                                .foregroundStyle(palette.primaryText)
+                                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                        }
+                                                    } else {
+                                                        Text((try? AttributedString(markdown: line)) ?? AttributedString(line))
+                                                            .font(.system(size: 13))
+                                                            .foregroundStyle(palette.primaryText)
+                                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                                    }
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(15)
+                                        } else {
+                                            Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                                                .font(.system(size: 15))
+                                                .foregroundStyle(palette.primaryText)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(13)
+                                        }
+                                    }
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(palette.separator.opacity(0.8), lineWidth: 1))
                                 }
                             }
                             if !message.1 { Spacer(minLength: 0) }
