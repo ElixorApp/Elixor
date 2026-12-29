@@ -716,7 +716,7 @@ struct ElixorDiscoveryView: View {
                         } label: {
                             Image(systemName: "square.grid.2x2")
                                 .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.78))
+                                .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
                                 .frame(width: 38, height: 34)
                                 .contentShape(Rectangle())
                         }
