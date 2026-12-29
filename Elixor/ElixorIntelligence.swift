@@ -23,7 +23,15 @@ struct ElixorFranchiseMembership: Codable, Hashable {
 struct ElixorFranchiseCatalog {
     private static let releaseOrders: [String: [String]] = [
         "jurassic": ["Jurassic Park", "The Lost World: Jurassic Park", "Jurassic Park III", "Jurassic World", "Jurassic World: Fallen Kingdom", "Jurassic World Dominion", "Jurassic World Rebirth"],
-        "marvel": ["Iron Man", "The Incredible Hulk", "Iron Man 2", "Thor", "Captain America: The First Avenger", "The Avengers", "Iron Man 3", "Thor: The Dark World", "Captain America: The Winter Soldier", "Guardians of the Galaxy", "Avengers: Age of Ultron", "Ant-Man", "Captain America: Civil War", "Doctor Strange", "Guardians of the Galaxy Vol. 2", "Spider-Man: Homecoming", "Thor: Ragnarok", "Black Panther", "Avengers: Infinity War", "Ant-Man and the Wasp", "Captain Marvel", "Avengers: Endgame", "Spider-Man: Far From Home", "Black Widow", "Shang-Chi and the Legend of the Ten Rings", "Eternals", "Spider-Man: No Way Home", "Doctor Strange in the Multiverse of Madness", "Thor: Love and Thunder", "Black Panther: Wakanda Forever", "Ant-Man and the Wasp: Quantumania", "Guardians of the Galaxy Vol. 3", "The Marvels", "Deadpool & Wolverine", "Captain America: Brave New World", "Thunderbolts*"]
+        "marvel": ["Iron Man", "The Incredible Hulk", "Iron Man 2", "Thor", "Captain America: The First Avenger", "The Avengers", "Iron Man 3", "Thor: The Dark World", "Captain America: The Winter Soldier", "Guardians of the Galaxy", "Avengers: Age of Ultron", "Ant-Man", "Captain America: Civil War", "Doctor Strange", "Guardians of the Galaxy Vol. 2", "Spider-Man: Homecoming", "Thor: Ragnarok", "Black Panther", "Avengers: Infinity War", "Ant-Man and the Wasp", "Captain Marvel", "Avengers: Endgame", "Spider-Man: Far From Home", "Black Widow", "Shang-Chi and the Legend of the Ten Rings", "Eternals", "Spider-Man: No Way Home", "Doctor Strange in the Multiverse of Madness", "Thor: Love and Thunder", "Black Panther: Wakanda Forever", "Ant-Man and the Wasp: Quantumania", "Guardians of the Galaxy Vol. 3", "The Marvels", "Deadpool & Wolverine", "Captain America: Brave New World", "Thunderbolts*"],
+        // Theatrical release order for the nine-film Skywalker saga. Spin-offs
+        // and television series remain in the catalog, not mixed into this order.
+        "star-wars": ["Star Wars: A New Hope", "The Empire Strikes Back", "Return of the Jedi", "The Phantom Menace", "Attack of the Clones", "Revenge of the Sith", "The Force Awakens", "The Last Jedi", "The Rise of Skywalker"],
+        // Middle-earth theatrical films, grouped by release order.
+        "middle-earth": ["The Lord of the Rings: The Fellowship of the Ring", "The Lord of the Rings: The Two Towers", "The Lord of the Rings: The Return of the King", "The Hobbit: An Unexpected Journey", "The Hobbit: The Desolation of Smaug", "The Hobbit: The Battle of the Five Armies"],
+        // The connected DC Extended Universe theatrical continuity only; this
+        // does not claim to include the separate Batman/Superman continuities.
+        "dc": ["Man of Steel", "Batman v Superman: Dawn of Justice", "Suicide Squad", "Wonder Woman", "Justice League", "Aquaman", "Shazam!", "Birds of Prey", "Wonder Woman 1984", "The Suicide Squad", "Black Adam", "Shazam! Fury of the Gods", "The Flash", "Blue Beetle", "Aquaman and the Lost Kingdom"]
     ]
 
     static func verifiedWatchOrder(for franchiseID: String) -> [String] {
@@ -60,6 +68,10 @@ struct ElixorFranchiseCatalog {
                 if candidate == term { return true }
                 guard candidate.hasPrefix(term + " ") else { return false }
                 let continuation = String(candidate.dropFirst(term.count + 1))
+                // These are exact franchise title prefixes (e.g. "The Hobbit:"
+                // and "Star Wars:"). Their subtitles are expected to vary and
+                // should not be rejected by a generic sequel-word allowlist.
+                if ["middle-earth", "star-wars", "dc"].contains(franchise.id) { return true }
                 return sequelContinuations.contains { continuation == $0 || continuation.hasPrefix($0 + " ") }
             }
         }
@@ -91,7 +103,7 @@ struct ElixorFranchiseCatalog {
         .init(id: "dc", name: "DC", summary: "Gotham, Metropolis, the Justice League, and the wider DC worlds.", searchAliases: ["batman", "superman", "wonder woman", "justice league", "aquaman", "the flash", "suicide squad", "shazam", "peacemaker", "titans", "doom patrol", "blue beetle"], sortOrder: 1),
         .init(id: "star-wars", name: "Star Wars", summary: "The Skywalker saga, animated stories, and the eras of the galaxy.", searchAliases: ["star wars", "the mandalorian", "ahsoka", "andor", "the bad batch", "obi wan kenobi", "the book of boba fett"], sortOrder: 2),
         .init(id: "wizarding-world", name: "Wizarding World", summary: "Harry Potter, Fantastic Beasts, and the wider wizarding world.", searchAliases: ["harry potter", "fantastic beasts"], sortOrder: 3),
-        .init(id: "middle-earth", name: "Middle-earth", summary: "The Lord of the Rings, The Hobbit, and the legends of Middle-earth.", searchAliases: ["lord of the rings", "the hobbit", "middle earth"], sortOrder: 4),
+        .init(id: "middle-earth", name: "Middle-earth", summary: "The Lord of the Rings, The Hobbit, and the legends of Middle-earth.", searchAliases: ["the lord of the rings", "lord of the rings", "the hobbit"], sortOrder: 4),
         .init(id: "jurassic", name: "Jurassic", summary: "Jurassic Park and Jurassic World across generations.", searchAliases: ["jurassic park", "jurassic world"], sortOrder: 5),
         .init(id: "fast-saga", name: "Fast Saga", summary: "Fast cars, impossible jobs, and a family that never quits.", searchAliases: ["fast and furious", "fast furious", "hobbs and shaw"], sortOrder: 6),
         .init(id: "transformers", name: "Transformers", summary: "Autobots, Decepticons, and the battle for Cybertron and Earth.", searchAliases: ["transformers", "beast wars"], sortOrder: 7),
