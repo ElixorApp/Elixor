@@ -155,14 +155,13 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
         }
-        .sheet(isPresented: $showingGuideOverlay) {
+        .fullScreenCover(isPresented: $showingGuideOverlay) {
             ElixorGuideView(compactPresentation: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(background.ignoresSafeArea())
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .presentationDetents([.height(565)])
-                .presentationDragIndicator(.visible)
-                .modifier(GuideSheetEdgeToEdgeStyle())
+                .background(Color.black.ignoresSafeArea())
+                // Keep the keyboard's safe-area adjustment enabled so the composer
+                // moves above the keyboard instead of being covered by it.
+                .interactiveDismissDisabled()
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
