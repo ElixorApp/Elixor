@@ -1022,6 +1022,7 @@ private struct GuideSheetEdgeToEdgeStyle: ViewModifier {
             content
                 .presentationBackground(Color.black.opacity(0.98))
                 .presentationCornerRadius(0)
+                .presentationContentInteraction(.scrolls)
         } else {
             content
         }
