@@ -205,8 +205,8 @@ struct ElixorDiscoveryView: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
-        // Preserve normal feed scrolling, but stop rubber-band overscroll.
-        .scrollBounceBehavior(.basedOnSize)
+        // Disable vertical rubber-band overscroll without changing normal feed scrolling.
+        .background(DiscoveryScrollBounceDisabler())
         .opacity(discoveryContentOpacity)
     }
 
