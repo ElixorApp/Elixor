@@ -1020,7 +1020,7 @@ private struct GuideSheetEdgeToEdgeStyle: ViewModifier {
         if #available(iOS 16.4, *) {
             content
                 .presentationBackground(Color.black.opacity(0.98))
-                .presentationCornerRadius(0)
+                .presentationCornerRadius(24)
                 .presentationContentInteraction(.scrolls)
         } else {
             content
