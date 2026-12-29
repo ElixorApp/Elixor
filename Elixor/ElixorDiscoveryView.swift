@@ -159,9 +159,7 @@ struct ElixorDiscoveryView: View {
     }
 
     private var searchBackButton: some View {
-        Button(action: {
-            onSearchBack?()
-        }) {
+        Button(action: { onSearchBack?() }) {
             Image(systemName: "chevron.left")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(theme.palette.primaryText)
@@ -171,6 +169,17 @@ struct ElixorDiscoveryView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityLabel("Back")
+    }
+
+    private var violetSearchHeader: some View {
+        HStack(spacing: 12) {
+            searchBackButton
+            Text("Search")
+                .font(.system(size: 25, weight: .medium, design: .serif))
+                .foregroundColor(theme.palette.primaryText)
+            Spacer()
+        }
+        .padding(.horizontal, 20)
     }
 
     var body: some View {
@@ -193,16 +202,7 @@ struct ElixorDiscoveryView: View {
                 VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
                     if searchMode {
                         if isVioletCinema {
-                            HStack(spacing: 12) {
-                                searchBackButton
-
-                                Text("Search")
-                                    .font(.system(size: 25, weight: .medium, design: .serif))
-                                    .foregroundStyle(theme.palette.primaryText)
-
-                                Spacer()
-                            }
-                            .padding(.horizontal, 20)
+                            violetSearchHeader
                         }
                         searchContent
                     } else if isLoading && trending.isEmpty {
