@@ -625,9 +625,8 @@ struct ElixorDiscoveryView: View {
                             }
                         } else { featuredPlaceholder }
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height + 76)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
-                    .offset(y: -76)
                 }
 
                 LinearGradient(
