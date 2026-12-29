@@ -722,7 +722,8 @@ struct ElixorGuideView: View {
                 do {
                     let candidates = try await TMDBService.shared.fetchTrending()
                     let unseenCandidates = candidates.filter {
-                        !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)")
+                        !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
+                        lastRecommendationKey != "\($0.mediaType)-\($0.id)"
                     }
                     let ranked = ElixorIntelligence.rank(
                         candidates: unseenCandidates,
@@ -736,12 +737,34 @@ struct ElixorGuideView: View {
                         appendTranscript("G:", answer)
                         return
                     }
-                    recommendedTitleKeys.insert("\(pick.mediaType)-\(pick.id)")
-                    let rating = (pick.vote_average ?? 0) > 0 ? String(format: " It has a TMDB rating of %.1f/10.", pick.vote_average!) : ""
+                    let wantsList = value.localizedCaseInsensitiveContains("list") ||
+                        value.localizedCaseInsensitiveContains("movies to try") ||
+                        value.localizedCaseInsensitiveContains("films to try") ||
+                        value.localizedCaseInsensitiveContains("shows to try")
+                    let selections = wantsList ? Array(ranked.prefix(5)) : [pick]
+                    for title in selections {
+                        recommendedTitleKeys.insert("\(title.mediaType)-\(title.id)")
+                    }
+                    lastRecommendationKey = "\(pick.mediaType)-\(pick.id)"
+                    hasRecommendationContext = true
                     let reason = history.recentlyWatched.isEmpty
-                        ? "It's currently popular and gives you a strong place to start."
-                        : "It fits the kinds of titles you've recently watched."
-                    let answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. \(reason)\(rating)"
+                        ? "Popular picks to get you started."
+                        : "Selected to fit the kinds of titles you've watched."
+                    let answer: String
+                    if wantsList {
+                        let rows = selections.enumerated().map { index, title in
+                            let rating = (title.vote_average ?? 0) > 0
+                                ? " · ★ " + String(format: "%.1f", title.vote_average!)
+                                : ""
+                            return "\(index + 1). **\(title.displayTitle) (\(title.releaseYear))**\(rating)"
+                        }.joined(separator: "\n")
+                        answer = "Here are a few to try:\n\n\(rows)\n\n\(reason)"
+                    } else {
+                        let rating = (pick.vote_average ?? 0) > 0
+                            ? " · TMDB ★ " + String(format: "%.1f/10", pick.vote_average!)
+                            : ""
+                        answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. \(reason)\(rating)"
+                    }
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
