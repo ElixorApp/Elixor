@@ -264,7 +264,7 @@ struct ContentView: View {
                             .foregroundStyle(theme.palette.secondaryText).frame(width: 32, height: 36)
                     }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
-                .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9).background(background)
+                .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9).background(isVioletCinema && selectedTab == "Home" ? Color.clear : background)
             } else {
                 HStack(spacing: 10) {
                     Image("ElixorWordmark").resizable().scaledToFit()
