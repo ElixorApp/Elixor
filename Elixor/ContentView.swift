@@ -98,19 +98,30 @@ struct ContentView: View {
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .offset(x: isVioletCinema && isVioletRailOpen ? min(viewport.size.width * 0.68, 270) : 0)
                 .scaleEffect(isVioletCinema && isVioletRailOpen ? 0.965 : 1, anchor: .trailing)
-                .shadow(color: isVioletCinema && isVioletRailOpen ? .black.opacity(0.4) : .clear, radius: 22, x: -8, y: 0)
+                // Avoid a moving drop shadow: it creates a dark vertical seam
+                // where the scaled content meets the navigation rail.
                 .zIndex(1)
                 .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
 
                 if isVioletCinema && isVioletRailOpen {
-                    Color.black.opacity(0.48)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
-                        }
-                        .padding(.leading, min(viewport.size.width * 0.68, 270))
-                        .zIndex(2)
+                    let railWidth = min(viewport.size.width * 0.68, 270)
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black.opacity(0.20), location: 0.10),
+                            .init(color: .black.opacity(0.48), location: 1)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: max(0, viewport.size.width - railWidth))
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen = false }
+                    }
+                    .offset(x: railWidth)
+                    .zIndex(2)
 
                     violetNavigationRail
                         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -328,7 +339,7 @@ struct ContentView: View {
         .frame(width: min(UIScreen.main.bounds.width * 0.68, 270), alignment: .leading)
         .frame(maxHeight: .infinity)
         .background(theme.palette.surface.ignoresSafeArea())
-        .overlay(alignment: .trailing) { Rectangle().fill(theme.palette.separator).frame(width: 1) }
+        // Keep the rail edge clean; the content/dimming gradient handles separation.
     }
 
     private func railItem(_ title: String, icon: String, destination: String? = nil) -> some View {
