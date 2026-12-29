@@ -294,6 +294,19 @@ struct ElixorGuideView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.separator, lineWidth: 1))
     }
 
+    private func genreNames(for title: TMDBTitle) -> [String] {
+        let names: [Int: String] = [
+            28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy",
+            80: "Crime", 99: "Documentary", 18: "Drama", 10751: "Family",
+            14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music",
+            9648: "Mystery", 10749: "Romance", 878: "Sci-Fi", 10770: "TV Movie",
+            53: "Thriller", 10752: "War", 37: "Western", 10759: "Action & Adventure",
+            10762: "Kids", 10763: "News", 10764: "Reality", 10765: "Sci-Fi & Fantasy",
+            10766: "Soap", 10767: "Talk", 10768: "War & Politics"
+        ]
+        return (title.genre_ids ?? []).compactMap { names[$0] }.prefix(3).map { $0 }
+    }
+
     @ViewBuilder
     private func recommendationResponseCard(_ title: TMDBTitle) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -317,6 +330,12 @@ struct ElixorGuideView: View {
                         Label(title.rating, systemImage: "star.fill")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(palette.accent)
+                    }
+                    let genres = genreNames(for: title)
+                    if !genres.isEmpty {
+                        Text(genres.joined(separator: " · "))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.secondaryText)
                     }
                     Text(title.overview?.isEmpty == false ? title.overview! : "A popular pick selected from Elixor's recommendations.")
                         .font(.system(size: 12))
@@ -1321,6 +1340,8 @@ struct ElixorGuideView: View {
         hasRecommendationContext = false
         lastRecommendationKey = ""
         recommendedTitleKeys.removeAll()
+        castCardPayloads.removeAll()
+        recommendationCardPayloads.removeAll()
         clearPendingCastClarification()
         Task { await model.clearConversationState() }
         prompt = ""
