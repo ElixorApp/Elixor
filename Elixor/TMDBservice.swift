@@ -635,8 +635,10 @@ final class TMDBService {
         // productions, so include their known film records explicitly.
         // This deliberately avoids a broad "Marvel" keyword search.
         let foxMarvelMovieIDs = [
-            36657, 36658, 49538, 127585, 246655, 320288, 340102, 447332, 44833,
-            9738, 166424, 293660, 383498, 533535
+            // X-Men and Wolverine theatrical films.
+            36657, 36658, 36668, 2080, 49538, 76170, 127585, 246655, 320288, 263115, 340102,
+            // Fox Fantastic Four and Deadpool theatrical films.
+            9738, 1979, 166424, 293660, 383498, 533535
         ]
         var foxMarvelTitles: [TMDBTitle] = []
         for id in foxMarvelMovieIDs {
