@@ -1150,6 +1150,9 @@ struct ElixorGuideView: View {
         savedTranscript = ""
         savedActiveTitle = ""
         activeTitleStateInitialized = true
+        hasRecommendationContext = false
+        lastRecommendationKey = ""
+        recommendedTitleKeys.removeAll()
         clearPendingCastClarification()
         Task { await model.clearConversationState() }
         prompt = ""
