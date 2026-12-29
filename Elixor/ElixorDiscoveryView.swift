@@ -214,6 +214,9 @@ struct ElixorDiscoveryView: View {
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .clipped()
+                // Preserve normal feed scrolling, but stop rubber-band overscroll
+                // so the hero cannot be pulled down past the top resting position.
+                .scrollBounceBehavior(.never)
 
                 .opacity(discoveryContentOpacity)
             }
