@@ -490,10 +490,10 @@ struct ElixorDiscoveryView: View {
         let sciFi = featuredCriticsMovies.filter { $0.genre_ids?.contains(878) == true }
         let recentAnime = animeAiring.isEmpty ? animeTrending : animeAiring
         let recentlyAdded = uniqueDiscoveryTitles(amethystShelfSnapshot.movieNowPlaying + amethystShelfSnapshot.movieUpcoming)
-        return VStack(alignment: .leading, spacing: 26) {
-            // Genre pages are focused catalogs, not the Discovery landing page.
-            if selectedGenre == nil, let feature { violetCinemaHero(feature, height: 392) }
-            violetGeminiFilterPills.padding(.bottom, selectedGenre == nil ? 24 : 18)
+        return VStack(alignment: .leading, spacing: 18) {
+            // The category navigation is integrated into the hero's lower fade.
+            // Genre pages remain focused catalogs, not the Discovery landing page.
+            if selectedGenre == nil, let feature { violetCinemaHero(feature, height: 452) }
             if selectedGenre != nil {
                 selectedGenreGrid
             } else {
@@ -541,58 +541,6 @@ struct ElixorDiscoveryView: View {
 
     private func violetCinemaPosterShelf(_ titles: [TMDBTitle], title: String, eyebrow: String? = nil) -> some View {
         violetPosterRow(title: title, items: titles, ranked: false)
-    }
-
-    private var violetGeminiFilterPills: some View {
-        GeometryReader { geometry in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-            ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
-                let isSelected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        selectedHomeFilter = filter == "All" ? "For You" : filter
-                        selectedGenre = nil
-                    }
-                } label: {
-                    Text(filter)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? Color.white : theme.palette.secondaryText)
-                        .frame(width: filter == "All" ? 52 : filter == "Movies" ? 64 : filter == "Shows" ? 60 : 54)
-                        .frame(height: 36)
-                        .background(isSelected ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(
-                            isSelected ? accent.opacity(0.55) : theme.palette.separator,
-                            lineWidth: 1
-                        ))
-                }
-                .buttonStyle(.plain)
-            }
-            Button {
-                selectedGenre = nil
-                categoryMediaType = "movie"
-                showCategoriesScreen = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "square.grid.2x2")
-                    Text("Categories")
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(isCategoryBrowserActive ? Color.white : theme.palette.secondaryText)
-                .frame(width: 100)
-                .frame(height: 36)
-                .background(isCategoryBrowserActive ? accent.opacity(0.18) : theme.palette.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(isCategoryBrowserActive ? accent.opacity(0.55) : theme.palette.separator, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-        }
-                .padding(.horizontal, 16)
-                    .frame(minWidth: geometry.size.width, alignment: .center)
-            }
-        }
-        .frame(height: 36)
     }
 
     private var isCategoryBrowserActive: Bool {
@@ -733,19 +681,69 @@ struct ElixorDiscoveryView: View {
                         .accessibilityLabel(myListStore.contains(item) ? "Remove from Watchlist" : "Add to Watchlist")
                     }
                 }
-                .padding(18)
+                .padding(.horizontal, 18)
+                .padding(.top, 18)
+
+                // Compact category navigation lives inside the poster fade,
+                // directly beneath the Play / Details / Watchlist actions.
+                HStack(spacing: 0) {
+                    ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
+                        let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selectedHomeFilter = filter == "All" ? "For You" : filter
+                                selectedGenre = nil
+                            }
+                        } label: {
+                            VStack(spacing: 8) {
+                                Text(filter)
+                                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                    .lineLimit(1)
+                                Capsule()
+                                    .fill(selected ? accent : .clear)
+                                    .frame(height: 2)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        selectedGenre = nil
+                        categoryMediaType = "movie"
+                        showCategoriesScreen = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.78))
+                            .frame(width: 38, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Categories")
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 17)
+                .padding(.bottom, 12)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(.white.opacity(0.12))
+                        .frame(height: 1)
+                        .padding(.horizontal, 18)
+                }
             }
-            .frame(height: 392)
+            .frame(height: 452)
             .clipped()
         }
         .frame(maxWidth: .infinity)
-        .background(theme.palette.surface)
+        .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .strokeBorder(theme.palette.separator, lineWidth: 1))
         .padding(.horizontal, 16)
         .padding(.top, 12)
-        .padding(.bottom, 14)
     }
 
     private func violetJournalTile(_ item: TMDBTitle, index: Int) -> some View {
