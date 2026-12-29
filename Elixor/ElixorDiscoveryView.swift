@@ -116,6 +116,48 @@ struct ElixorDiscoveryView: View {
         "\(spotlightRotationActive)-\(spotlightIndex)"
     }
 
+    @ViewBuilder
+    private var standardHomeContent: some View {
+        if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
+            featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
+                .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
+        }
+
+        if selectedHomeFilter == "For You" {
+            if !watchHistory.continueWatching.isEmpty { continueWatchingRow }
+            featuredCollectionsSection
+            posterRow(title: "Picked For You", items: forYouPickedItems)
+            posterRow(title: "The most watched", items: forYouTopMovieItems, ranked: true)
+            posterRow(title: "Worth your evening", items: forYouTopShowItems, ranked: true)
+            posterRow(title: "Moving through the culture", items: forYouTrendingItems)
+            posterRow(title: "Now on the big screen", items: forYouNowPlayingItems)
+        } else if selectedHomeFilter == "Movies" {
+            posterRow(title: "The current top ten", items: topMovies, ranked: true)
+            posterRow(title: "In the conversation", items: moviePopularItems)
+            posterRow(title: "At the cinema", items: movieNowPlayingItems)
+            posterRow(title: "Coming into view", items: movieUpcomingItems)
+            posterRow(title: "The all-time shelf", items: movieTopRatedItems)
+            posterRow(title: "Trending now", items: movieTrendingItems)
+        } else if selectedHomeFilter == "Shows" {
+            posterRow(title: "The current top ten", items: topShows, ranked: true)
+            posterRow(title: "Everyone is watching", items: showPopularItems)
+            posterRow(title: "New episodes & momentum", items: showTrendingItems)
+            posterRow(title: "On today", items: showAiringTodayItems)
+            posterRow(title: "Still unfolding", items: showOnAirItems)
+            posterRow(title: "The all-time shelf", items: showTopRatedItems)
+        } else if selectedHomeFilter == "Collections" {
+            featuredCollectionsSection
+        } else if selectedGenre != nil {
+            selectedGenreGrid
+        }
+
+        if !isLoading, trending.isEmpty && movies.isEmpty && shows.isEmpty {
+            errorView(errorMessage ?? "Your discovery feed is empty.")
+        }
+    }
+
     var body: some View {
         // Measure the real Discovery viewport once and use that exact width for
         // both the vertical feed and its content. A maxWidth proposal alone can
@@ -170,42 +212,7 @@ struct ElixorDiscoveryView: View {
                         // The selected filter controls which additional shelves appear.
                         violetJournalHome
                     } else {
-                        if selectedHomeFilter == "For You", !spotlightItems.isEmpty {
-                            featuredCard(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)])
-                                .id(spotlightItems[min(spotlightIndex, spotlightItems.count - 1)].id)
-                                .transition(.opacity)
-                                .animation(.easeInOut(duration: 0.45), value: spotlightIndex)
-                        }
-                        if selectedHomeFilter == "For You" {
-                            if !watchHistory.continueWatching.isEmpty { continueWatchingRow }
-                            featuredCollectionsSection
-                            posterRow(title: "Picked For You", items: forYouPickedItems)
-                            posterRow(title: "The most watched", items: forYouTopMovieItems, ranked: true)
-                            posterRow(title: "Worth your evening", items: forYouTopShowItems, ranked: true)
-                            posterRow(title: "Moving through the culture", items: forYouTrendingItems)
-                            posterRow(title: "Now on the big screen", items: forYouNowPlayingItems)
-                        } else if selectedHomeFilter == "Movies" {
-                            posterRow(title: "The current top ten", items: topMovies, ranked: true)
-                            posterRow(title: "In the conversation", items: moviePopularItems)
-                            posterRow(title: "At the cinema", items: movieNowPlayingItems)
-                            posterRow(title: "Coming into view", items: movieUpcomingItems)
-                            posterRow(title: "The all-time shelf", items: movieTopRatedItems)
-                            posterRow(title: "Trending now", items: movieTrendingItems)
-                        } else if selectedHomeFilter == "Shows" {
-                            posterRow(title: "The current top ten", items: topShows, ranked: true)
-                            posterRow(title: "Everyone is watching", items: showPopularItems)
-                            posterRow(title: "New episodes & momentum", items: showTrendingItems)
-                            posterRow(title: "On today", items: showAiringTodayItems)
-                            posterRow(title: "Still unfolding", items: showOnAirItems)
-                            posterRow(title: "The all-time shelf", items: showTopRatedItems)
-                        } else if selectedHomeFilter == "Collections" {
-                            featuredCollectionsSection
-                        } else if selectedGenre != nil {
-                            selectedGenreGrid
-                        }
-                        if !isLoading, trending.isEmpty && movies.isEmpty && shows.isEmpty {
-                            errorView(errorMessage ?? "Your discovery feed is empty.")
-                        }
+                        standardHomeContent
                     }
                 }
                     .padding(.top, isVioletCinema ? 15 : 8)
