@@ -159,6 +159,9 @@ struct ContentView: View {
             ElixorGuideView(compactPresentation: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.ignoresSafeArea())
+                // Keep the compact sheet's frame independent of keyboard safe-area changes.
+                // The composer remains in the sheet layout instead of promoting the sheet to full screen.
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .presentationDetents([.height(565)])
                 .presentationDragIndicator(.visible)
                 .modifier(GuideSheetEdgeToEdgeStyle())
