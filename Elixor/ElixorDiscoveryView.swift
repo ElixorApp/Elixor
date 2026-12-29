@@ -480,10 +480,10 @@ struct ElixorDiscoveryView: View {
     private var violetJournalHome: some View {
         let feature: TMDBTitle?
         switch selectedHomeFilter {
-        case "Movies": feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
-        case "Shows": feature = showTrendingFeed.first ?? topShows.first ?? shows.first
-        case "Anime": feature = animeTrending.first ?? animePopular.first ?? animeFilms.first
-        default: feature = movieTrendingFeed.first ?? topMovies.first ?? nowPlayingMovies.first
+        case "Movies": feature = rotatedFeature(from: movieTrendingFeed + nowPlayingMovies + topMovies + moviePopularItems)
+        case "Shows": feature = rotatedFeature(from: showTrendingFeed + topShows + shows)
+        case "Anime": feature = rotatedFeature(from: animeTrending + animePopular + animeFilms)
+        default: feature = rotatedFeature(from: movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows + animeTrending + animePopular)
         }
         let weeklyTitles = amethystShelfSnapshot.weekly
         let topTen = Array(uniqueDiscoveryTitles(topMovies + topShows).prefix(10))
@@ -519,18 +519,46 @@ struct ElixorDiscoveryView: View {
                 if !animeFilms.isEmpty { violetCinemaPosterShelf(animeFilms, title: "Anime Films") }
             default:
                 if !watchHistory.continueWatching.isEmpty { violetCinemaContinueWatching }
-                if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor") }
-                if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
-                violetGeminiGenreGrid
-                if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
-                if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
-                    if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
+                ForEach(rotatedAmethystShelfOrder, id: \.self) { shelf in
+                    switch shelf {
+                    case "weekly":
+                        if !weeklyTitles.isEmpty { violetCinemaPosterShelf(weeklyTitles, title: "This Week on Elixor") }
+                    case "topTen":
+                        if !topTen.isEmpty { violetCinemaRankedShelf(topTen, title: "Top 10 This Week") }
+                    case "genres":
+                        violetGeminiGenreGrid
+                    case "sciFi":
+                        if !sciFi.isEmpty { violetCinemaPosterShelf(sciFi, title: "Critically Acclaimed Sci-Fi") }
+                    case "anime":
+                        if !recentAnime.isEmpty { violetCinemaPosterShelf(recentAnime, title: "New Anime Episodes") }
+                    case "recent":
+                        if !recentlyAdded.isEmpty { violetCinemaPosterShelf(recentlyAdded, title: "Recently Added") }
+                    default:
+                        EmptyView()
+                    }
+                }
                 }
             }
         }.padding(.top, 2).padding(.bottom, 30)
     }
 
     // Bridge the Gemini feed to the established native Amethyst components.
+    private var amethystRotationDay: Int {
+        Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+    }
+
+    private var rotatedAmethystShelfOrder: [String] {
+        let shelves = ["weekly", "topTen", "genres", "sciFi", "anime", "recent"]
+        let offset = amethystRotationDay % shelves.count
+        return Array(shelves[offset...] + shelves[..<offset])
+    }
+
+    private func rotatedFeature(from candidates: [TMDBTitle]) -> TMDBTitle? {
+        let eligible = uniqueDiscoveryTitles(candidates).filter { $0.backdropURL != nil || $0.posterURL != nil }
+        guard !eligible.isEmpty else { return nil }
+        return eligible[amethystRotationDay % eligible.count]
+    }
+
     private func violetCinemaHero(_ item: TMDBTitle, height: CGFloat) -> some View {
         violetJournalCoverStory(item)
     }
@@ -596,8 +624,9 @@ struct ElixorDiscoveryView: View {
                             }
                         } else { featuredPlaceholder }
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .frame(width: proxy.size.width, height: proxy.size.height + 76)
                     .clipped()
+                    .offset(y: -76)
                 }
 
                 LinearGradient(
@@ -723,7 +752,7 @@ struct ElixorDiscoveryView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Categories")
                     }
-                    .padding(.top, 17)
+                    .padding(.top, 10)
                     .padding(.bottom, 12)
                     .overlay(alignment: .bottom) {
                         Rectangle()
