@@ -78,6 +78,27 @@ struct ElixorGuideView: View {
         .padding(.horizontal, 18).padding(.vertical, 10).background(compactPresentation ? Color.clear : palette.background)
     }
 
+    private var guideComposer: some View {
+        HStack(spacing: 9) {
+            TextField("Ask Assistant…", text: $prompt, axis: .vertical)
+                .font(.system(size: 15))
+                .lineLimit(1...4)
+                .padding(12)
+                .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
+            Button { send() } label: {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(palette.accent, in: Circle())
+            }
+            .disabled(isGenerating || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(compactPresentation ? Color.black.opacity(0.72) : palette.background)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             guideHeader
@@ -200,18 +221,10 @@ struct ElixorGuideView: View {
                     }
                 }
             }
-            HStack(spacing: 9) {
-                TextField("Ask Assistant…", text: $prompt, axis: .vertical)
-                    .font(.system(size: 15)).lineLimit(1...4).padding(12)
-                    .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
-                Button { send() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white).frame(width: 40, height: 40)
-                        .background(palette.accent, in: Circle())
-                }.disabled(isGenerating || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }.padding(.horizontal, 16).padding(.vertical, 10)
-            .background(compactPresentation ? Color.clear : palette.background)
         }.background(compactPresentation ? Color.black.opacity(0.42) : palette.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            guideComposer
+        }
         .fullScreenCover(item: $routedTitle) { title in
             ElixorTitleDetailView(title: title, autoPlay: routeShouldPlay)
         }
