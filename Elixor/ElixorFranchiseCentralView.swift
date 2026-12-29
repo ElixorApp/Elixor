@@ -200,13 +200,20 @@ struct ElixorFranchiseCentralView: View {
                 found = matches.filter { ElixorFranchiseCatalog.matches($0, franchise: franchise) }
             }
             var seen = Set<String>()
+            let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
             titles = found.filter {
-                // Franchise libraries only show titles with actual poster artwork.
-                // Shrek search aliases can also match unrelated legacy titles; the
-                // Shrek universe begins with the 2001 feature film.
-                $0.poster_path != nil &&
-                (franchise.id != "shrek" || (Int($0.releaseYear) ?? 0) >= 2001) &&
-                seen.insert("\($0.mediaType):\($0.id)").inserted
+                // A franchise library is a catalog of released titles, not a
+                // slate of announced projects. Require a real release/air date.
+                // Shrek search aliases can also match unrelated legacy titles;
+                // the Shrek universe begins with the 2001 feature film.
+                guard $0.poster_path != nil,
+                      let releaseDate = $0.releaseDateValue,
+                      releaseDate <= today,
+                      (franchise.id != "shrek" || (Int($0.releaseYear) ?? 0) >= 2001),
+                      seen.insert("\($0.mediaType):\($0.id)").inserted else {
+                    return false
+                }
+                return true
             }
                 .sorted {
                     let left = $0.releaseDateValue ?? .distantPast
