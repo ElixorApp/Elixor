@@ -731,7 +731,10 @@ struct ElixorGuideView: View {
             cleaned.contains("what do you recommend") || cleaned.contains("recommend something") ||
             cleaned.contains("surprise me") || cleaned.contains("list of movies") ||
             cleaned.contains("list of films") || cleaned.contains("list of shows") ||
-            cleaned.contains("movies to try") || cleaned.contains("films to try") { return true }
+            cleaned.contains("movies to try") || cleaned.contains("films to try") ||
+            cleaned.contains("what movie should i watch") || cleaned.contains("what show should i watch") ||
+            cleaned.contains("what film should i watch") || cleaned.contains("what should i watch tonight") ||
+            cleaned.contains("what should we watch") { return true }
         if hasRecommendationContext {
             let followUps: Set<String> = ["another", "another one", "something else", "anything else", "any",
                 "a different movie", "different movie", "another movie", "another film", "different film",
@@ -962,18 +965,55 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let candidates = try await TMDBService.shared.fetchTrending()
-                    let unseenCandidates = candidates.filter {
-                        !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
-                        lastRecommendationKey != "\($0.mediaType)-\($0.id)"
+                    let mediaType: String? = value.localizedCaseInsensitiveContains("movie") || value.localizedCaseInsensitiveContains("film")
+                        ? "movie"
+                        : (value.localizedCaseInsensitiveContains("show") || value.localizedCaseInsensitiveContains("series") || value.localizedCaseInsensitiveContains("tv")
+                            ? "tv" : nil)
+                    let selections: [TMDBTitle]
+                    if history.recentlyWatched.isEmpty {
+                        // A new profile has no taste signal yet. Give it a small,
+                        // genuinely varied starter set rather than asking for genres.
+                        let genreIDs = mediaType == "tv"
+                            ? [10759, 35, 18, 10765, 80, 16]
+                            : [28, 35, 18, 878, 53, 16]
+                        let pools = try await withThrowingTaskGroup(of: [TMDBTitle].self) { group in
+                            for genreID in genreIDs {
+                                group.addTask {
+                                    try await TMDBService.shared.fetchByGenrePage(
+                                        genreID,
+                                        mediaType: mediaType ?? "movie",
+                                        page: 1
+                                    ).results
+                                }
+                            }
+                            var results: [[TMDBTitle]] = []
+                            for try await pool in group { results.append(pool) }
+                            return results
+                        }
+                        var used = Set<String>()
+                        selections = Array(pools.compactMap { pool in
+                            pool.first(where: {
+                                $0.poster_path != nil &&
+                                !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
+                                used.insert("\($0.mediaType)-\($0.id)").inserted
+                            })
+                        }.prefix(4))
+                    } else {
+                        let candidates = try await TMDBService.shared.fetchTrending()
+                        let unseenCandidates = candidates.filter {
+                            !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
+                            lastRecommendationKey != "\($0.mediaType)-\($0.id)" &&
+                            (mediaType == nil || $0.mediaType == mediaType)
+                        }
+                        let ranked = ElixorIntelligence.rank(
+                            candidates: unseenCandidates,
+                            history: history.recentlyWatched,
+                            weight: { history.recommendationWeight(for: $0) },
+                            limit: 5
+                        )
+                        selections = Array(ranked.prefix(1))
                     }
-                    let ranked = ElixorIntelligence.rank(
-                        candidates: unseenCandidates,
-                        history: history.recentlyWatched,
-                        weight: { history.recommendationWeight(for: $0) },
-                        limit: 5
-                    )
-                    guard let pick = ranked.first else {
+                    guard !selections.isEmpty else {
                         let answer = "I couldn't find a good recommendation right now. Try again in a moment."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
@@ -982,9 +1022,9 @@ struct ElixorGuideView: View {
                     let wantsList = value.localizedCaseInsensitiveContains("list") ||
                         value.localizedCaseInsensitiveContains("movies to try") ||
                         value.localizedCaseInsensitiveContains("films to try") ||
-                        value.localizedCaseInsensitiveContains("shows to try")
-                    let selections = wantsList ? Array(ranked.prefix(5)) : [pick]
-                    for title in selections {
+                        value.localizedCaseInsensitiveContains("shows to try") ||
+                        history.recentlyWatched.isEmpty
+                                        for title in selections {
                         recommendedTitleKeys.insert("\(title.mediaType)-\(title.id)")
                     }
                     lastRecommendationKey = "\(pick.mediaType)-\(pick.id)"
