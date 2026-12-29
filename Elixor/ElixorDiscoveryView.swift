@@ -2,23 +2,6 @@
 import SwiftUI
 import UIKit
 
-private struct DiscoveryBounceBehavior: ViewModifier {
-    let disabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if disabled {
-            if #available(iOS 16.4, *) {
-                content.scrollBounceBehavior(.never)
-            } else {
-                content
-            }
-        } else {
-            content
-        }
-    }
-}
-
 private struct AmethystDiscoveryShelfSnapshot {
     var weekly: [TMDBTitle] = []
     var trending: [TMDBTitle] = []
@@ -231,7 +214,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .clipped()
-.modifier(DiscoveryBounceBehavior(disabled: isVioletCinema))
+
                 .opacity(discoveryContentOpacity)
             }
             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
