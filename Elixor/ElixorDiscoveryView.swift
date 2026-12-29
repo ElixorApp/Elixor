@@ -182,57 +182,60 @@ struct ElixorDiscoveryView: View {
         .padding(.horizontal, 20)
     }
 
-    var body: some View {
-        // Measure the real Discovery viewport once and use that exact width for
-        // both the vertical feed and its content. A maxWidth proposal alone can
-        // still let wide child layouts (especially nested horizontal shelves)
-        // establish an oversized ideal width and get clipped by the parent.
-        GeometryReader { viewport in
-            VStack(spacing: 0) {
-                // Keep primary discovery navigation outside the scrolling content so
-                // vertical scroll gesture handling can never swallow its taps.
-                if !searchMode && !isVioletCinema {
-                    discoveryMasthead
-                        .zIndex(11)
-                    homeCategoryBar
-                        .zIndex(10)
-                }
+    private func discoveryViewport(size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            discoveryNavigationHeader
+            discoveryScrollView(size: size)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .clipped()
+    }
 
-                ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
-                    if searchMode {
-                        if isVioletCinema {
-                            violetSearchHeader
-                        }
-                        searchContent
-                    } else if isLoading && trending.isEmpty {
-                        loadingView
-                    } else if let errorMessage, trending.isEmpty {
-                        errorView(errorMessage)
-                    } else if kidsMode {
-                        kidsCatalogHome
-                    } else if isVioletCinema {
-                        // Keep all Amethyst filters in the same editorial feed.
-                        // The selected filter controls which additional shelves appear.
-                        violetJournalHome
-                    } else {
-                        standardHomeContent
-                    }
-                }
-                    .padding(.top, isVioletCinema ? 15 : 8)
-                    .padding(.bottom, 42)
-                    .frame(width: viewport.size.width, alignment: .leading)
-                }
-                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
-                .clipped()
-                // Preserve normal feed scrolling, but stop rubber-band overscroll
-                // so the hero cannot be pulled down past the top resting position.
-                .scrollBounceBehavior(.never)
+    @ViewBuilder
+    private var discoveryNavigationHeader: some View {
+        if !searchMode && !isVioletCinema {
+            discoveryMasthead.zIndex(11)
+            homeCategoryBar.zIndex(10)
+        }
+    }
 
-                .opacity(discoveryContentOpacity)
+    private func discoveryScrollView(size: CGSize) -> some View {
+        ScrollView(showsIndicators: false) {
+            discoveryFeedContent(width: size.width)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .clipped()
+        // Preserve normal feed scrolling, but stop rubber-band overscroll.
+        .scrollBounceBehavior(.never)
+        .opacity(discoveryContentOpacity)
+    }
+
+    @ViewBuilder
+    private func discoveryFeedContent(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: isVioletCinema ? 30 : 19) {
+            if searchMode {
+                if isVioletCinema { violetSearchHeader }
+                searchContent
+            } else if isLoading && trending.isEmpty {
+                loadingView
+            } else if let errorMessage, trending.isEmpty {
+                errorView(errorMessage)
+            } else if kidsMode {
+                kidsCatalogHome
+            } else if isVioletCinema {
+                violetJournalHome
+            } else {
+                standardHomeContent
             }
-            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
-            .clipped()
+        }
+        .padding(.top, isVioletCinema ? 15 : 8)
+        .padding(.bottom, 42)
+        .frame(width: width, alignment: .leading)
+    }
+
+    var body: some View {
+        GeometryReader { viewport in
+            discoveryViewport(size: viewport.size)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
