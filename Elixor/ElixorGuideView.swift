@@ -488,7 +488,19 @@ struct ElixorGuideView: View {
             .lowercased()
         if cleaned == "what do you recommend" || cleaned == "what would you recommend" ||
             cleaned.contains("what do you recommend") || cleaned.contains("recommend something") ||
-            cleaned.contains("surprise me") { return true }
+            cleaned.contains("surprise me") || cleaned.contains("list of movies") ||
+            cleaned.contains("list of films") || cleaned.contains("list of shows") ||
+            cleaned.contains("movies to try") || cleaned.contains("films to try") { return true }
+        if hasRecommendationContext {
+            let followUps: Set<String> = ["another", "another one", "something else", "anything else", "any",
+                "a different movie", "different movie", "another movie", "another film", "different film",
+                "another show", "different show", "what about a different movie", "what about another movie",
+                "give me a different one", "try another"]
+            if followUps.contains(cleaned) ||
+                cleaned.range(of: #"(?i)^(?:what about |how about )?(?:a |another )?(?:different|another) (?:movie|film|show|series|one)$"#, options: .regularExpression) != nil {
+                return true
+            }
+        }
         let pattern = #"(?i)\b(?:(?:give me|got any|any|do you have any|need|want|looking for)?\s*(?:a |some |any )?(?:movie |film |show |series |something )?recommendations?\b|recommend\s+(?:me\s+)?(?:a|an|some|something|anything)\b|recommend\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggest\s+(?:me\s+)?(?:a|an|some|something|anything)\b|suggest\s+(?:me\s+)?(?:a|an|some|any)?\s*(?:movie|film|show|series|title)\b|suggestions?\b|pick\s+(?:me\s+)?(?:a|an|something|one)\b|pick\s+(?:me\s+)?(?:a|an|some)?\s*(?:movie|film|show|series)\s+for me\b|what should (?:i|we) watch\b|what(?:'s|’s| is)\s+a\s+good\s+(?:movie|film|show|series)\s+to\s+watch\b|help me (?:pick|choose|find)\b|(?:something|anything)\s+to watch\b)\b"#
         return raw.range(of: pattern, options: .regularExpression) != nil
     }
