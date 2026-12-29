@@ -141,7 +141,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingGuideOverlay) {
             ElixorGuideView(compactPresentation: true)
-                .presentationDetents([.height(440)])
+                .presentationDetents([.height(565)])
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: profiles.activeProfileID) { _ in
