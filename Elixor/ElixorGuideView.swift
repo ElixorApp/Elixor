@@ -540,9 +540,9 @@ struct ElixorGuideView: View {
         let displayedCast = full ? cast : Array(cast.prefix(count ?? 12))
         let names = displayedCast.map { member in
             if let character = member.character, !character.isEmpty {
-                return "**\(member.name)** as \(character)"
+                return "- **\(member.name)** — \(character)"
             }
-            return "**\(member.name)**"
+            return "- **\(member.name)**"
         }.joined(separator: "\n")
         let heading = full ? "Full cast" : "Main cast"
         let note = full ? "" : "\n\nShowing the first \(displayedCast.count) billed cast members. Ask for “full cast” to see everyone TMDB returns."
