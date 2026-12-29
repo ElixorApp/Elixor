@@ -83,16 +83,32 @@ struct ContentView: View {
             ZStack(alignment: .leading) {
                 background.ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    topBar
-                        .frame(width: viewport.size.width, alignment: .leading)
-                    selectedScreen
-                        .id(selectedTab)
-                        .frame(width: viewport.size.width, alignment: .topLeading)
-                        .frame(maxHeight: .infinity, alignment: .topLeading)
-                    if !isVioletCinema {
-                        bottomNavigation
-                            .frame(width: viewport.size.width, alignment: .leading)
+                Group {
+                    if isVioletCinema && selectedTab == "Home" {
+                        // Amethyst Discovery scrolls behind the fixed search bar.
+                        // The transparent header reveals the hero artwork beneath it.
+                        ZStack(alignment: .top) {
+                            selectedScreen
+                                .id(selectedTab)
+                                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+                                .frame(maxHeight: .infinity, alignment: .topLeading)
+                            topBar
+                                .frame(width: viewport.size.width, alignment: .leading)
+                                .zIndex(2)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            topBar
+                                .frame(width: viewport.size.width, alignment: .leading)
+                            selectedScreen
+                                .id(selectedTab)
+                                .frame(width: viewport.size.width, alignment: .topLeading)
+                                .frame(maxHeight: .infinity, alignment: .topLeading)
+                            if !isVioletCinema {
+                                bottomNavigation
+                                    .frame(width: viewport.size.width, alignment: .leading)
+                            }
+                        }
                     }
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
