@@ -12,6 +12,8 @@ struct ElixorGuideView: View {
     @AppStorage("ElixorGuideActiveTitle.v1") private var savedActiveTitle = ""
     @AppStorage("ElixorGuideActiveTitleInitialized.v1") private var activeTitleStateInitialized = false
     @AppStorage("ElixorGuidePendingCastClarification.v1") private var pendingCastClarificationRaw = ""
+    @AppStorage("ElixorGuideLastRecommendationKey.v1") private var lastRecommendationKey = ""
+    @AppStorage("ElixorGuideHasRecommendationContext.v1") private var hasRecommendationContext = false
     @State private var messages: [(String, Bool)] = [
         ("What would you like to know?", false)
     ]
@@ -529,7 +531,7 @@ struct ElixorGuideView: View {
                 return "**\(member.name)** as \(character)"
             }
             return "**\(member.name)**"
-        }.joined(separator: "  ·  ")
+        }.joined(separator: "\n")
         let heading = full ? "Full cast" : "Main cast"
         let note = full ? "" : "\n\nShowing the first \(displayedCast.count) billed cast members. Ask for “full cast” to see everyone TMDB returns."
         return "**\(title.displayTitle) (\(title.releaseYear)) — \(heading)**\n\n\(names)\(note)\n\n_Source: TMDB._"
