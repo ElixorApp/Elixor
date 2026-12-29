@@ -183,6 +183,10 @@ struct ElixorGuideView: View {
                             }
                             if !message.1 { Spacer(minLength: 0) }
                         }
+                        // Incoming Assistant rows must claim the full available
+                        // conversation width; otherwise SwiftUI sizes the HStack
+                        // to its content and exposes the underlying Discovery view.
+                        .frame(maxWidth: .infinity, alignment: message.1 ? .trailing : .leading)
                     }
                     Color.clear.frame(height: 1).id("guide-conversation-bottom")
                 }
