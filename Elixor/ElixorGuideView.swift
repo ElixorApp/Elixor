@@ -1024,7 +1024,8 @@ struct ElixorGuideView: View {
                         value.localizedCaseInsensitiveContains("films to try") ||
                         value.localizedCaseInsensitiveContains("shows to try") ||
                         history.recentlyWatched.isEmpty
-                                        for title in selections {
+                    let pick = selections[0]
+                    for title in selections {
                         recommendedTitleKeys.insert("\(title.mediaType)-\(title.id)")
                     }
                     lastRecommendationKey = "\(pick.mediaType)-\(pick.id)"
