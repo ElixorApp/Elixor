@@ -384,6 +384,25 @@ struct ElixorGuideView: View {
             return
         }
 
+        // Handle natural factual phrasing such as "Iron Man, released in 2008".
+        // The title is not necessarily immediately before the year, so the generic
+        // capitalized-title parser below can otherwise miss it.
+        let releasePhrase = #"(?i)\b(?:is|was)\s+(.+?),?\s+released\s+in\s+((?:19|20)\d{2})\b"#
+        if let regex = try? NSRegularExpression(pattern: releasePhrase),
+           let match = regex.firstMatch(in: opening, range: NSRange(opening.startIndex..., in: opening)),
+           let titleRange = Range(match.range(at: 1), in: opening),
+           let yearRange = Range(match.range(at: 2), in: opening) {
+            let query = String(opening[titleRange]).trimmingCharacters(in: CharacterSet(charactersIn: " \"“”‘’'.,:;"))
+            let year = String(opening[yearRange])
+            let results = (try? await TMDBService.shared.searchTitles(query)) ?? []
+            if let exact = results.first(where: {
+                $0.displayTitle.localizedCaseInsensitiveCompare(query) == .orderedSame && $0.releaseYear == year
+            }) {
+                savedActiveTitle = "\(exact.displayTitle)|\(exact.releaseYear)|\(exact.mediaType)"
+                return
+            }
+        }
+
         let yearPattern = #"\(((?:19|20)\d{2})\)"#
         guard let yearRegex = try? NSRegularExpression(pattern: yearPattern) else { return }
         let yearMatches = yearRegex.matches(in: opening, range: NSRange(opening.startIndex..., in: opening))
