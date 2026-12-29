@@ -313,12 +313,12 @@ struct TorBoxSettingsView: View {
 
             themeOptionCard(
                 id: ElixorThemeManager.violetCinemaThemeID,
-                title: "Violet Cinema",
-                subtitle: "In active development · Preview as we build",
-                status: theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID ? "PREVIEWING" : "DEVELOPMENT PREVIEW"
+                title: "Amethyst",
+                subtitle: "The Amethyst cinematic experience",
+                status: theme.selectedThemeID == ElixorThemeManager.violetCinemaThemeID ? "CURRENT THEME" : "AVAILABLE"
             )
 
-            Text("Violet Cinema is an in-progress theme. Select it to preview the latest implementation, then switch back to Original at any time. Some screens may still use the Original design while development continues.")
+            Text("Amethyst is Elixor’s purple cinematic theme. Select it to preview the latest design, then switch back to Original at any time.")
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.48))
                 .fixedSize(horizontal: false, vertical: true)
@@ -342,7 +342,7 @@ struct TorBoxSettingsView: View {
                     Text(status)
                         .font(.system(size: 9, weight: .bold))
                         .tracking(1)
-                        .foregroundStyle(isSelected ? accent : (id == ElixorThemeManager.violetCinemaThemeID ? Color(red: 0.78, green: 0.42, blue: 0.94) : .secondary))
+                        .foregroundStyle(isSelected ? accent : (id == ElixorThemeManager.violetCinemaThemeID ? theme.palette.accent : .secondary))
                 }
                 Spacer(minLength: 4)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
