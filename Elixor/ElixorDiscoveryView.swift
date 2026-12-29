@@ -214,6 +214,7 @@ struct ElixorDiscoveryView: View {
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .clipped()
+                .scrollBounceBehavior(isVioletCinema ? .never : .automatic)
                 .opacity(discoveryContentOpacity)
             }
             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
