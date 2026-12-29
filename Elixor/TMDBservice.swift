@@ -631,13 +631,43 @@ final class TMDBService {
         let (movieResults, showResults, homecomingTitle, farFromHomeTitle, noWayHomeTitle) =
             try await (movies, shows, homecoming, farFromHome, noWayHome)
 
-        var seen = Set<String>()
-        return (movieResults + showResults + [homecomingTitle, farFromHomeTitle, noWayHomeTitle])
-            .filter {
-                $0.poster_path != nil &&
-                seen.insert("\($0.mediaType):\($0.id)").inserted
+        // Fox-era Marvel theatrical franchises are not Marvel Studios company
+        // productions, so include their known film records explicitly.
+        // This deliberately avoids a broad "Marvel" keyword search.
+        let foxMarvelMovieIDs = [
+            36657, 36658, 49538, 127585, 246655, 320288, 340102, 447332, 44833,
+            9738, 166424, 293660, 383498, 533535
+        ]
+        var foxMarvelTitles: [TMDBTitle] = []
+        for id in foxMarvelMovieIDs {
+            if let title: TMDBTitle = try? await request(path: "/movie/\(id)") {
+                foxMarvelTitles.append(title)
             }
-            .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+        }
+
+        let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
+        var seen = Set<String>()
+        return (movieResults + showResults + [homecomingTitle, farFromHomeTitle, noWayHomeTitle] + foxMarvelTitles)
+            .filter { title in
+                // Keep the library focused on released, live-action screen
+                // adaptations. This removes animated legacy entries such as
+                // Silver Surfer and Ultimate Avengers 2, plus future projects.
+                guard title.poster_path != nil,
+                      let releaseDate = title.releaseDateValue,
+                      releaseDate <= today,
+                      !(title.genre_ids ?? []).contains(16),
+                      seen.insert("\(title.mediaType):\(title.id)").inserted else {
+                    return false
+                }
+                return true
+            }
+            .sorted {
+                let left = $0.releaseDateValue ?? .distantPast
+                let right = $1.releaseDateValue ?? .distantPast
+                return left == right
+                    ? ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                    : left < right
+            }
     }
 
     func searchMovies(_ query: String) async throws -> [TMDBTitle] {
