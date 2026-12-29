@@ -18,7 +18,10 @@ struct ElixorGuideView: View {
         ("What would you like to know?", false)
     ]
     @State private var recommendations: [TMDBTitle] = []
+    @State private var castCardPayloads: [Int: GuideCastCardPayload] = [:]
+    @State private var recommendationCardPayloads: [Int: [TMDBTitle]] = [:]
     @State private var recommendedTitleKeys = Set<String>()
+    @ObservedObject private var myListStore = MyListStore.shared
     @State private var routedTitle: TMDBTitle?
     @State private var routeShouldPlay = false
     @State private var routeError: String?
@@ -28,6 +31,12 @@ struct ElixorGuideView: View {
     @ObservedObject private var model = ElixorGemmaModelManager.shared
 
     private var palette: ElixorThemePalette { theme.palette }
+
+    private struct GuideCastCardPayload {
+        let title: TMDBTitle
+        let cast: [TMDBCastMember]
+        var showsFullCast: Bool
+    }
 
     private struct PendingCastClarification: Codable {
         let title: String
@@ -104,7 +113,7 @@ struct ElixorGuideView: View {
                     Text(model.status).font(.system(size: 9)).foregroundStyle(palette.secondaryText)
                     Text(model.inferenceStatus).font(.system(size: 9)).foregroundStyle(palette.accent)
                     if model.isDownloading { ProgressView(value: model.progress).tint(palette.accent) }
-                    ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
+                    ForEach(Array(messages.enumerated()), id: \.offset) { index, message in
                         HStack {
                             if message.1 { Spacer(minLength: 35) }
                             Group {
@@ -114,6 +123,15 @@ struct ElixorGuideView: View {
                                         .foregroundStyle(palette.primaryText)
                                         .padding(13)
                                         .background(palette.accent.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                } else if let castPayload = castCardPayloads[index] {
+                                    castResponseCard(castPayload, responseIndex: index)
+                                } else if let titleCards = recommendationCardPayloads[index] {
+                                    VStack(spacing: 12) {
+                                        ForEach(titleCards) { title in
+                                            recommendationResponseCard(title)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 } else {
                                     Group {
                                         if message.0.contains("\n- ") || message.0.contains("\n1. ") {
@@ -202,6 +220,153 @@ struct ElixorGuideView: View {
         } message: {
             Text("This clears the saved Assistant conversation on this device.")
         }
+    }
+
+    @ViewBuilder
+    private func castResponseCard(_ payload: GuideCastCardPayload, responseIndex: Int) -> some View {
+        let displayedCast = payload.showsFullCast ? payload.cast : Array(payload.cast.prefix(5))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 13) {
+                AsyncImage(url: payload.title.posterURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        RoundedRectangle(cornerRadius: 9).fill(palette.elevatedSurface)
+                            .overlay(Image(systemName: "film").foregroundStyle(palette.secondaryText))
+                    }
+                }
+                .frame(width: 82, height: 124)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("\(payload.title.displayTitle) (\(payload.title.releaseYear))")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(palette.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(payload.showsFullCast ? "FULL CAST" : "MAIN CAST")
+                        .font(.system(size: 10, weight: .bold)).tracking(1.5)
+                        .foregroundStyle(palette.accent)
+                    ForEach(displayedCast) { member in
+                        HStack(spacing: 9) {
+                            AsyncImage(url: member.profileURL) { phase in
+                                if let image = phase.image {
+                                    image.resizable().scaledToFill()
+                                } else {
+                                    Circle().fill(palette.elevatedSurface)
+                                        .overlay(Image(systemName: "person.fill").font(.system(size: 12)).foregroundStyle(palette.secondaryText))
+                                }
+                            }
+                            .frame(width: 38, height: 38)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(member.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.primaryText)
+                                if let character = member.character, !character.isEmpty {
+                                    Text(character).font(.system(size: 11)).foregroundStyle(palette.secondaryText)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if payload.cast.count > 5 {
+                Button {
+                    var updated = payload
+                    updated.showsFullCast.toggle()
+                    castCardPayloads[responseIndex] = updated
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "person.3")
+                        Text(payload.showsFullCast ? "Show Main Cast" : "View Full Cast")
+                        Spacer()
+                        Image(systemName: payload.showsFullCast ? "chevron.up" : "chevron.right")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .padding(12)
+                    .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.separator, lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func recommendationResponseCard(_ title: TMDBTitle) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                AsyncImage(url: title.posterURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        RoundedRectangle(cornerRadius: 9).fill(palette.elevatedSurface)
+                            .overlay(Image(systemName: "film").foregroundStyle(palette.secondaryText))
+                    }
+                }
+                .frame(width: 92, height: 138)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("\(title.displayTitle) (\(title.releaseYear))")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(palette.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !title.rating.isEmpty {
+                        Label(title.rating, systemImage: "star.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.accent)
+                    }
+                    Text(title.overview?.isEmpty == false ? title.overview! : "A popular pick selected from Elixor's recommendations.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.secondaryText)
+                        .lineLimit(5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 7) {
+                Button {
+                    routedTitle = title
+                    routeShouldPlay = true
+                } label: {
+                    Label("Watch Now", systemImage: "play.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(palette.accent, in: RoundedRectangle(cornerRadius: 11))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    myListStore.toggle(title)
+                } label: {
+                    Label(myListStore.contains(title) ? "Added" : "My List",
+                          systemImage: myListStore.contains(title) ? "checkmark" : "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    routedTitle = title
+                    routeShouldPlay = false
+                } label: {
+                    Label("Details", systemImage: "info.circle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.separator, lineWidth: 1))
     }
 
     private func parseTitleCommand(_ raw: String) -> (query: String, play: Bool)? {
@@ -752,6 +917,7 @@ struct ElixorGuideView: View {
                                 return
                             }
                             answer = formattedCastAnswer(title: match, cast: cast, full: pending.full)
+                            castCardPayloads[responseIndex] = GuideCastCardPayload(title: match, cast: cast, showsFullCast: pending.full)
                         }
                         messages[responseIndex] = (answer, false); appendTranscript("G:", answer)
                         model.recordVerifiedTurn(user: value, assistant: answer)
@@ -822,6 +988,7 @@ struct ElixorGuideView: View {
                             : ""
                         answer = "Try **\(pick.displayTitle) (\(pick.releaseYear))**. \(reason)\(rating)"
                     }
+                    recommendationCardPayloads[responseIndex] = selections
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
@@ -1026,6 +1193,7 @@ struct ElixorGuideView: View {
                         return
                     }
                     let answer = formattedCastAnswer(title: match, cast: cast, full: castRequest.full, count: requestedCastCount(value))
+                    castCardPayloads[responseIndex] = GuideCastCardPayload(title: match, cast: cast, showsFullCast: castRequest.full)
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                     model.recordVerifiedTurn(user: value, assistant: answer)
