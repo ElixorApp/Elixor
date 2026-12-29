@@ -893,7 +893,7 @@ struct ContentView: View {
                                 .frame(height: 30)
                             Text(title)
                                 .font(.system(size: 9, weight: isSelected ? .bold : .medium))
-                                .foregroundStyle(isSelected ? Color(red: 0.96, green: 0.88, blue: 0.70) : Color.white.opacity(0.48))
+                                .foregroundStyle(isSelected ? accent : Color.white.opacity(0.48))
                         }
                     }
                     .frame(maxWidth: .infinity)
