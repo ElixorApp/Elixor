@@ -40,12 +40,15 @@ struct ElixorFranchiseCatalog {
         let candidateNames = [title.displayTitle, title.original_title, title.original_name]
             .compactMap { $0 }
             .map(normalize)
+        // Be deliberately conservative across every collection. Generic
+        // words such as "returns", "rises", "begins", and "forever" caused
+        // unrelated titles to pass a franchise-prefix search. Only accept
+        // exact franchise names or recognizable sequel/subtitle continuations.
         let sequelContinuations = [
             "2", "3", "4", "5", "6", "7", "8", "9",
             "ii", "iii", "iv", "v", "vi", "vii", "viii",
             "the second", "the third", "the fourth", "the fifth",
-            "begins", "returns", "rises", "forever", "forever after",
-            "the last wish", "fallen kingdom", "dominion", "rebirth",
+            "the last wish", "forever after", "fallen kingdom", "dominion", "rebirth",
             "far from home", "no way home", "homecoming",
             "v superman", "vs superman", "and the lost kingdom"
         ]
