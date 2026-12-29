@@ -2151,17 +2151,8 @@ private struct ElixorNowPlayingView: View {
                 .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
-                    // Brand rail.
+                    // Keep the opening screen focused on the title and source progress.
                     HStack(alignment: .center) {
-                        HStack(spacing: 12) {
-                            Image("ElixorWordmark")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 148, height: 38)
-                                .blendMode(.screen)
-                                .accessibilityLabel("Elixor")
-                        }
-
                         Spacer()
 
                         Button(action: onSkip) {
@@ -2519,18 +2510,7 @@ private struct ElixorNowPlayingView: View {
 
                     Spacer(minLength: max(geometry.safeAreaInsets.bottom + 18, 28))
 
-                    HStack {
-                        Text("ELIXOR")
-                            .font(.system(size: 8, weight: .bold))
-                            .tracking(2.4)
-                            .foregroundStyle(ivory.opacity(0.34))
-                        Spacer()
-                        Text("A BETTER WAY TO WATCH")
-                            .font(.system(size: 8, weight: .medium))
-                            .tracking(1.7)
-                            .foregroundStyle(ivory.opacity(0.30))
-                    }
-                    .padding(.bottom, max(geometry.safeAreaInsets.bottom + 8, 14))
+                    Spacer(minLength: max(geometry.safeAreaInsets.bottom + 8, 14))
                 }
                 .padding(.leading, max(geometry.safeAreaInsets.leading, 24) + 18)
                 .padding(.trailing, max(geometry.safeAreaInsets.trailing, 24) + 18)
