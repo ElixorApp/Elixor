@@ -83,7 +83,8 @@ struct SubtitleSettingsPanel: View {
     var onChange: (ElixorSubtitleStyle) -> Void = { _ in }
     var showsDelay = true
 
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
 
     private let colors: [(String, String)] = [
         ("White", "#FFFFFF"),
