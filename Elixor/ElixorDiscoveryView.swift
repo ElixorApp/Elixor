@@ -158,6 +158,21 @@ struct ElixorDiscoveryView: View {
         }
     }
 
+    private var searchBackButton: some View {
+        Button(action: {
+            onSearchBack?()
+        }) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(theme.palette.primaryText)
+                .frame(width: 38, height: 38)
+                .background(theme.palette.elevatedSurface, in: Circle())
+                .overlay(Circle().strokeBorder(theme.palette.separator, lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel("Back")
+    }
+
     var body: some View {
         // Measure the real Discovery viewport once and use that exact width for
         // both the vertical feed and its content. A maxWidth proposal alone can
@@ -179,18 +194,7 @@ struct ElixorDiscoveryView: View {
                     if searchMode {
                         if isVioletCinema {
                             HStack(spacing: 12) {
-                                Button {
-                                    onSearchBack?()
-                                } label: {
-                                    Image(systemName: "chevron.left")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(theme.palette.primaryText)
-                                        .frame(width: 38, height: 38)
-                                        .background(theme.palette.elevatedSurface, in: Circle())
-                                        .overlay(Circle().strokeBorder(theme.palette.separator, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Back")
+                                searchBackButton
 
                                 Text("Search")
                                     .font(.system(size: 25, weight: .medium, design: .serif))
