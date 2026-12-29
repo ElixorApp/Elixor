@@ -705,9 +705,9 @@ struct ElixorDiscoveryView: View {
                 LinearGradient(
                     stops: [
                         // Blend the hero into the black status-bar/header area.
-                        .init(color: .black, location: 0),
-                        .init(color: .black.opacity(0.58), location: 0.12),
-                        .init(color: .clear, location: 0.32),
+                        .init(color: .black.opacity(0.72), location: 0),
+                        .init(color: .black.opacity(0.28), location: 0.045),
+                        .init(color: .clear, location: 0.19),
                         .init(color: .black.opacity(0.18), location: 0.48),
                         .init(color: .black.opacity(0.78), location: 0.70),
                         .init(color: .black, location: 0.88),
