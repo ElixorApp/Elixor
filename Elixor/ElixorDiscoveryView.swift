@@ -602,10 +602,12 @@ struct ElixorDiscoveryView: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.12), location: 0),
-                        .init(color: .clear, location: 0.34),
-                        .init(color: .black.opacity(0.72), location: 0.68),
-                        .init(color: .black.opacity(0.96), location: 1)
+                        .init(color: .black.opacity(0.10), location: 0),
+                        .init(color: .clear, location: 0.28),
+                        .init(color: .black.opacity(0.18), location: 0.48),
+                        .init(color: .black.opacity(0.78), location: 0.70),
+                        .init(color: .black, location: 0.88),
+                        .init(color: .black, location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -680,70 +682,64 @@ struct ElixorDiscoveryView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(myListStore.contains(item) ? "Remove from Watchlist" : "Add to Watchlist")
                     }
+
+                    // Category navigation is stacked below the hero actions,
+                    // so the controls never collide with the tab labels.
+                    HStack(spacing: 0) {
+                        ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
+                            let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    selectedHomeFilter = filter == "All" ? "For You" : filter
+                                    selectedGenre = nil
+                                }
+                            } label: {
+                                VStack(spacing: 8) {
+                                    Text(filter)
+                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                        .lineLimit(1)
+                                    Capsule()
+                                        .fill(selected ? accent : .clear)
+                                        .frame(height: 2)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            selectedGenre = nil
+                            categoryMediaType = "movie"
+                            showCategoriesScreen = true
+                        } label: {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.78))
+                                .frame(width: 38, height: 34)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Categories")
+                    }
+                    .padding(.top, 17)
+                    .padding(.bottom, 12)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(.white.opacity(0.12))
+                            .frame(height: 1)
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 18)
-
-                // Compact category navigation lives inside the poster fade,
-                // directly beneath the Play / Details / Watchlist actions.
-                HStack(spacing: 0) {
-                    ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
-                        let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedHomeFilter = filter == "All" ? "For You" : filter
-                                selectedGenre = nil
-                            }
-                        } label: {
-                            VStack(spacing: 8) {
-                                Text(filter)
-                                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? .white : .white.opacity(0.68))
-                                    .lineLimit(1)
-                                Capsule()
-                                    .fill(selected ? accent : .clear)
-                                    .frame(height: 2)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button {
-                        selectedGenre = nil
-                        categoryMediaType = "movie"
-                        showCategoriesScreen = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.78))
-                            .frame(width: 38, height: 34)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Categories")
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 17)
-                .padding(.bottom, 12)
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(.white.opacity(0.12))
-                        .frame(height: 1)
-                        .padding(.horizontal, 18)
-                }
             }
-            .frame(height: 452)
+            .frame(height: 540)
             .clipped()
         }
         .frame(maxWidth: .infinity)
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .strokeBorder(theme.palette.separator, lineWidth: 1))
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
+        .padding(.top, 0)
     }
 
     private func violetJournalTile(_ item: TMDBTitle, index: Int) -> some View {
