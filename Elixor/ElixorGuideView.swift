@@ -202,6 +202,7 @@ struct ElixorGuideView: View {
                                         .stroke(palette.separator.opacity(0.8), lineWidth: 1))
                                 }
                             }
+                            .frame(maxWidth: message.1 ? nil : .infinity, alignment: message.1 ? .trailing : .leading)
                             if !message.1 { Spacer(minLength: 0) }
                         }
                         // Incoming Assistant rows must claim the full available
@@ -215,6 +216,7 @@ struct ElixorGuideView: View {
                 .padding(.horizontal, compactPresentation ? 0 : 18)
                 .padding(.vertical, compactPresentation ? 14 : 18)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.last?.0) { _ in
                     withAnimation(.easeOut(duration: 0.2)) {
                         scrollProxy.scrollTo("guide-conversation-bottom", anchor: .bottom)
