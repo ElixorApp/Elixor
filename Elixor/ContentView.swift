@@ -157,8 +157,12 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingGuideOverlay) {
             ElixorGuideView(compactPresentation: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(background.ignoresSafeArea())
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .presentationDetents([.height(565)])
                 .presentationDragIndicator(.visible)
+                .modifier(GuideSheetEdgeToEdgeStyle())
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
@@ -1006,5 +1010,20 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+/// Keeps the Assistant surface opaque and edge-to-edge instead of allowing
+/// Discovery shelves to show through the native sheet's side gutters.
+private struct GuideSheetEdgeToEdgeStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) {
+            content
+                .presentationBackground(Color.black.opacity(0.98))
+                .presentationCornerRadius(0)
+        } else {
+            content
+        }
     }
 }
