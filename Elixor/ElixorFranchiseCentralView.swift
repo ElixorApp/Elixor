@@ -17,48 +17,51 @@ struct ElixorFranchiseCentralView: View {
     var body: some View {
         ZStack {
             palette.background.ignoresSafeArea()
+            // Keep the collection grid mounted beneath the detail screen.
+            // Replacing the grid with a different branch destroys its scroll
+            // state and sends users back to the top when they tap All Collections.
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Collections")
+                            .font(.system(size: 34, weight: .semibold, design: .serif))
+                            .foregroundStyle(palette.primaryText)
+                    }
+                    if !TMDBService.shared.hasSavedAccessToken {
+                        contentNotice("Connect TMDB in Settings to populate franchise titles.")
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 18)], spacing: 18) {
+                        ForEach(ElixorFranchiseCatalog.featured) { franchise in
+                            Button { open(franchise) } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ZStack(alignment: .bottomLeading) {
+                                        RoundedRectangle(cornerRadius: 16).fill(palette.elevatedSurface)
+                                        if let url = artwork[franchise.id] {
+                                            GeometryReader { proxy in
+                                                AsyncImage(url: url) { phase in
+                                                    if let image = phase.image {
+                                                        image.resizable().scaledToFill().frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                                                    } else { franchiseArtworkPlaceholder(franchise) }
+                                                }
+                                            }
+                                        } else { franchiseArtworkPlaceholder(franchise) }
+                                        LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
+                                        Text("EXPLORE UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.2)
+                                            .foregroundStyle(.white).padding(11)
+                                    }.frame(height: 132).clipShape(RoundedRectangle(cornerRadius: 16))
+                                    Text(franchise.name).font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(palette.primaryText).lineLimit(1)
+                                    Text(franchise.summary).font(.system(size: 10))
+                                        .foregroundStyle(palette.secondaryText).lineLimit(2).frame(height: 28, alignment: .top)
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 40)
+            }
             if let selected {
                 franchiseDetail(selected)
-            } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 22) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("Collections")
-                                .font(.system(size: 34, weight: .semibold, design: .serif))
-                                .foregroundStyle(palette.primaryText)
-                        }
-                        if !TMDBService.shared.hasSavedAccessToken {
-                            contentNotice("Connect TMDB in Settings to populate franchise titles.")
-                        }
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
-                            ForEach(ElixorFranchiseCatalog.featured) { franchise in
-                                Button { open(franchise) } label: {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        ZStack(alignment: .bottomLeading) {
-                                            RoundedRectangle(cornerRadius: 16).fill(palette.elevatedSurface)
-                                            if let url = artwork[franchise.id] {
-                                                GeometryReader { proxy in
-                                                    AsyncImage(url: url) { phase in
-                                                        if let image = phase.image {
-                                                            image.resizable().scaledToFill().frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                                                        } else { franchiseArtworkPlaceholder(franchise) }
-                                                    }
-                                                }
-                                            } else { franchiseArtworkPlaceholder(franchise) }
-                                            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
-                                            Text("EXPLORE UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.2)
-                                                .foregroundStyle(.white).padding(11)
-                                        }.frame(height: 132).clipShape(RoundedRectangle(cornerRadius: 16))
-                                        Text(franchise.name).font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(palette.primaryText).lineLimit(1)
-                                        Text(franchise.summary).font(.system(size: 10))
-                                            .foregroundStyle(palette.secondaryText).lineLimit(2).frame(height: 28, alignment: .top)
-                                    }
-                                }.buttonStyle(.plain)
-                            }
-                        }
-                    }.padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 40)
-                }
+                    .zIndex(1)
             }
         }
         .task { await preloadFeaturedArtwork() }
