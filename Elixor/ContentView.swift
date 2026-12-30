@@ -147,16 +147,9 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: isGuideComposerFocused ? 390 : 565)
                         .background(Color.black)
-                        .clipShape(UnevenRoundedRectangle(
-                            topLeadingRadius: 26,
-                            bottomLeadingRadius: 0,
-                            bottomTrailingRadius: 0,
-                            topTrailingRadius: 26,
-                            style: .continuous
-                        ))
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     }
                     .frame(width: viewport.size.width, height: viewport.size.height)
-                    .ignoresSafeArea(edges: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(5)
                 }
