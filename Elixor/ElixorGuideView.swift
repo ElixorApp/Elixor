@@ -709,7 +709,7 @@ struct ElixorGuideView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns = [
             #"(?i)^who\s+are\s+the\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+main\s+cast\s+members\s+in\s+(.+?)[?!.]*$"#,
-            #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast of|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
+            #"(?i)^(?:who(?:['’]?s| is)\s+(?:in|the cast of)|what(?:['’]?s| is)\s+(?:the\s+)?(?:full\s+)?cast (?:of|in)|what(?:['’]?s| is)\s+(?:the\s+)?(?:main\s+)?cast in|(?:show|list)\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?cast of|(?:the\s+)?(?:full\s+)?cast of|cast for|actors? in|who stars in)\s+(.+?)[?!.]*$"#,
             #"(?i)^who\s+play(?:s|ed)?\s+in\s+(.+?)[?!.]*$"#
         ]
         for pattern in patterns {
@@ -919,12 +919,8 @@ struct ElixorGuideView: View {
         let normalized = normalizedMatchText(query)
         let exact = results.filter { normalizedMatchText($0.displayTitle) == normalized }
         if exact.count == 1 { return exact[0] }
-        if exact.count > 1 {
-            return exact.sorted {
-                if $0.releaseYear != $1.releaseYear { return $0.releaseYear > $1.releaseYear }
-                return ($0.popularity ?? 0) > ($1.popularity ?? 0)
-            }.first
-        }
+        // Never silently select a remake, reboot, or same-name TV series.
+        // Callers must ask for the year/version when TMDB returns ambiguity.
         return nil
     }
 
