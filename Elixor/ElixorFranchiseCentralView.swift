@@ -30,7 +30,7 @@ struct ElixorFranchiseCentralView: View {
                     if !TMDBService.shared.hasSavedAccessToken {
                         contentNotice("Connect TMDB in Settings to populate franchise titles.")
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 18)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
                         ForEach(ElixorFranchiseCatalog.featured) { franchise in
                             Button { open(franchise) } label: {
                                 VStack(alignment: .leading, spacing: 8) {
