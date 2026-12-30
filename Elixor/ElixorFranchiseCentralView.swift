@@ -286,26 +286,43 @@ struct ElixorFranchiseCentralView: View {
                 // Studios company relationship instead.
                 found = try await TMDBService.shared.fetchMarvelFranchiseTitles()
             } else {
-                // First load TMDB's actual franchise collection parts. These
-                // records establish movie membership through TMDB's collection
-                // relationship instead of relying on a title prefix.
+                // Treat each TMDB lookup as an independent source. One missing
+                // collection endpoint (HTTP 404, for example) must not discard
+                // successful results from the other franchise searches.
                 var verifiedCollectionParts: [TMDBTitle] = []
+                var lookupFailures: [String] = []
                 for collectionQuery in ElixorFranchiseCatalog.collectionSearchTerms(for: franchise.id) {
-                    verifiedCollectionParts.append(contentsOf: try await TMDBService.shared.fetchCollectionParts(matching: collectionQuery))
+                    do {
+                        verifiedCollectionParts.append(contentsOf:
+                            try await TMDBService.shared.fetchCollectionParts(matching: collectionQuery)
+                        )
+                    } catch {
+                        lookupFailures.append("\(collectionQuery): \(error.localizedDescription)")
+                    }
                 }
 
-                // Search all configured aliases across several TMDB pages for
-                // TV adaptations and titles that do not belong to a movie
-                // collection. Text matching is restricted to this candidate
-                // pool and never overrides the collection-backed records.
+                // Aliases discover candidates only. They do not establish
+                // membership; the shared franchise matcher must approve each
+                // candidate before it enters the library.
                 var candidates: [TMDBTitle] = []
                 for alias in franchise.searchAliases {
-                    candidates.append(contentsOf: try await TMDBService.shared.searchFranchiseCandidates(alias))
+                    do {
+                        candidates.append(contentsOf:
+                            try await TMDBService.shared.searchFranchiseCandidates(alias)
+                        )
+                    } catch {
+                        lookupFailures.append("\(alias): \(error.localizedDescription)")
+                    }
                 }
                 let verifiedSearchMatches = candidates.filter {
                     ElixorFranchiseCatalog.matches($0, franchise: franchise)
                 }
                 found = verifiedCollectionParts + verifiedSearchMatches
+                if found.isEmpty, !lookupFailures.isEmpty {
+                    errorMessage = "TMDB could not load this collection. " + lookupFailures.prefix(2).joined(separator: " · ")
+                } else if !lookupFailures.isEmpty {
+                    errorMessage = "Some TMDB sources were unavailable; showing the verified titles that loaded."
+                }
             }
             var seen = Set<String>()
             let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
