@@ -874,6 +874,26 @@ struct ElixorGuideView: View {
         return parts.count >= 2 ? Array(parts.prefix(4)) : nil
     }
 
+    /// Synopsis questions are answered from TMDB's verified overview rather
+    /// than delegated to free-form model generation.
+    private func parseSynopsisRequest(_ raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = [
+            #"(?i)^what\s+is\s+(?:the\s+)?(?:(?:movie|film|show|series)\s+)?(.+?)\s+about[?!.,]*$"#,
+            #"(?i)^what's\s+(?:the\s+)?(?:(?:movie|film|show|series)\s+)?(.+?)\s+about[?!.,]*$"#,
+            #"(?i)^what\s+is\s+the\s+(?:plot|story)\s+of\s+(.+?)[?!.,]*$"#,
+            #"(?i)^give\s+me\s+(?:a\s+)?(?:synopsis|summary)\s+of\s+(.+?)[?!.,]*$"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+                  let range = Range(match.range(at: 1), in: cleaned) else { continue }
+            let query = String(cleaned[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return query.isEmpty ? nil : query
+        }
+        return nil
+    }
+
     private func explicitTitleFollowUp(in raw: String) -> String? {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "?!.,"))
@@ -1343,6 +1363,43 @@ struct ElixorGuideView: View {
                     routedTitle = match
                 } catch {
                     let answer = "I couldn't search Elixor's catalog right now: \(error.localizedDescription)"
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
+
+        if let synopsisQuery = parseSynopsisRequest(value) {
+            messages.append(("Checking the verified synopsis…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    guard let title = try await resolveExactTitle(synopsisQuery) else {
+                        let answer = "I couldn't find an exact TMDB match for **\(synopsisQuery)**. Include the release year and I'll try again."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    let details = try await TMDBService.shared.fetchTitleDetails(for: title)
+                    let overview = [details.overview, title.overview]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .first { !$0.isEmpty }
+                    let answer: String
+                    if let overview {
+                        answer = "**\(title.displayTitle) (\(title.releaseYear))**\n\n\(overview)\n\n_Source: TMDB._"
+                    } else {
+                        answer = "TMDB doesn't currently provide a synopsis for **\(title.displayTitle) (\(title.releaseYear))**. I don't want to invent one."
+                    }
+                    savedActiveTitle = "\(title.displayTitle)|\(title.releaseYear)|\(title.mediaType)"
+                    activeTitleStateInitialized = true
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                } catch {
+                    let answer = "I couldn't retrieve the verified synopsis for **\(synopsisQuery)** right now. Please try again."
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                 }
