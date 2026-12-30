@@ -1028,7 +1028,35 @@ struct ElixorGuideView: View {
                         : (value.localizedCaseInsensitiveContains("show") || value.localizedCaseInsensitiveContains("series") || value.localizedCaseInsensitiveContains("tv")
                             ? "tv" : nil)
                     let selections: [TMDBTitle]
-                    if history.recentlyWatched.isEmpty {
+                    let asksForHorror = ["horror", "scary", "frightening", "terrifying", "creepy", "slasher"]
+                        .contains { value.localizedCaseInsensitiveContains($0) }
+                    if asksForHorror {
+                        // Explicit genre intent takes priority over general
+                        // trending and taste ranking. A comedy/crime title must
+                        // never be returned for a request for a scary movie.
+                        let horrorPage = try await TMDBService.shared.fetchByGenrePage(
+                            27,
+                            mediaType: mediaType ?? "movie",
+                            page: 1
+                        )
+                        let horrorTitles = horrorPage.results.filter {
+                            $0.genre_ids?.contains(27) == true &&
+                            $0.poster_path != nil &&
+                            !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)")
+                        }
+                        if history.recentlyWatched.isEmpty {
+                            selections = Array(horrorTitles.sorted {
+                                ($0.popularity ?? 0) > ($1.popularity ?? 0)
+                            }.prefix(1))
+                        } else {
+                            selections = Array(ElixorIntelligence.rank(
+                                candidates: horrorTitles,
+                                history: history.recentlyWatched,
+                                weight: { history.recommendationWeight(for: $0) },
+                                limit: 1
+                            ).prefix(1))
+                        }
+                    } else if history.recentlyWatched.isEmpty {
                         // A new profile has no taste signal yet. Give it a small,
                         // genuinely varied starter set rather than asking for genres.
                         let genreIDs = mediaType == "tv"
