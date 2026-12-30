@@ -651,7 +651,7 @@ final class TMDBService {
 
     /// Search several pages of TMDB multi-search so later sequels and TV
     /// adaptations are not silently omitted by the default first-page limit.
-    func searchFranchiseCandidates(_ query: String, maximumPages: Int = 5) async throws -> [TMDBTitle] {
+    func searchFranchiseCandidates(_ query: String, maximumPages: Int = 3) async throws -> [TMDBTitle] {
         let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return [] }
         let first: TMDBPagedResponse = try await request(
@@ -684,7 +684,9 @@ final class TMDBService {
     private func normalizeCollectionName(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .replacingOccurrences(of: "&", with: "and")
+            .replacingOccurrences(of: "\\bthe\\b", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
