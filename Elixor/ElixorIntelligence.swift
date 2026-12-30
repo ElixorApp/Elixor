@@ -65,6 +65,13 @@ struct ElixorFranchiseCatalog {
             franchise.searchAliases.contains { alias in
                 let term = normalize(alias)
                 guard !term.isEmpty else { return false }
+                if franchise.id == "dc" && (term == "titans" || term == "peacemaker") {
+                    // These generic names collide with unrelated films, series,
+                    // documentaries, and anime. Retain only the two reviewed DC
+                    // television records from the franchise audit.
+                    let verifiedDCSeries: Set<String> = ["tv:75450", "tv:110492"]
+                    return candidate == term && verifiedDCSeries.contains("\(title.mediaType):\(title.id)")
+                }
                 if candidate == term { return true }
                 guard candidate.hasPrefix(term + " ") else { return false }
                 let continuation = String(candidate.dropFirst(term.count + 1))
