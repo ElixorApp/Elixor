@@ -142,6 +142,12 @@ struct ContentView: View {
                             compactPresentation: true,
                             onComposerFocusChange: { focused in
                                 isGuideComposerFocused = focused
+                            },
+                            onClose: {
+                                isGuideComposerFocused = false
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+                                    showingGuideOverlay = false
+                                }
                             }
                         )
                         .frame(maxWidth: .infinity)
