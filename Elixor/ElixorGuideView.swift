@@ -109,7 +109,7 @@ struct ElixorGuideView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(compactPresentation ? Color.black.opacity(0.72) : palette.background)
+        .background(compactPresentation ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(palette.background))
     }
 
     @ViewBuilder
@@ -237,6 +237,7 @@ struct ElixorGuideView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, compactPresentation ? 0 : 18)
                 .padding(.vertical, compactPresentation ? 14 : 18)
+                .padding(.bottom, 24)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.last?.0) { _ in
@@ -245,7 +246,7 @@ struct ElixorGuideView: View {
                     }
                 }
             }
-        }.background(compactPresentation ? Color.black.opacity(0.42) : palette.background)
+        }.background(compactPresentation ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(palette.background))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             guideComposer
         }
