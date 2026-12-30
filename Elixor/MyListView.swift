@@ -161,6 +161,7 @@ struct MyListView: View {
             ElixorTitleDetailView(title: title, resumePosition: selectedResumePosition, resumeEpisode: selectedResumeEpisode)
         }
         .preferredColorScheme(.dark)
+        .onAppear { store.syncProfile() }
     }
 
     private var libraryPrelude: some View {
