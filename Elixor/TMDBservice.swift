@@ -8,6 +8,23 @@ struct TMDBResponse: Decodable {
     let results: [TMDBTitle]
 }
 
+struct TMDBCollectionSearchResponse: Decodable {
+    let results: [TMDBCollectionSummary]
+}
+
+struct TMDBCollectionSummary: Decodable {
+    let id: Int
+    let name: String
+}
+
+struct TMDBCollectionDetails: Decodable {
+    let id: Int
+    let name: String
+    let parts: [TMDBTitle]
+}
+
+
+
 struct TMDBPagedResponse: Decodable {
     let page: Int
     let results: [TMDBTitle]
@@ -603,6 +620,72 @@ final class TMDBService {
             results.append(contentsOf: page.results)
         }
         return results
+    }
+
+    /// Search TMDB's curated movie collections and return their verified parts.
+    /// Collection membership is a stronger source than title-name similarity.
+    func fetchCollectionParts(matching query: String) async throws -> [TMDBTitle] {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        let response: TMDBCollectionSearchResponse = try await request(
+            path: "/search/collection",
+            queryItems: [
+                URLQueryItem(name: "query", value: cleaned),
+                URLQueryItem(name: "page", value: "1")
+            ]
+        )
+        let normalizedQuery = normalizeCollectionName(cleaned)
+        let matchingCollections = response.results.filter {
+            let name = normalizeCollectionName($0.name)
+            return name == normalizedQuery ||
+                name.hasPrefix(normalizedQuery + " ") ||
+                name.hasPrefix(normalizedQuery + " collection")
+        }
+        var parts: [TMDBTitle] = []
+        for collection in matchingCollections.prefix(4) {
+            let details: TMDBCollectionDetails = try await request(path: "/collection/\(collection.id)")
+            parts.append(contentsOf: details.parts)
+        }
+        return parts
+    }
+
+    /// Search several pages of TMDB multi-search so later sequels and TV
+    /// adaptations are not silently omitted by the default first-page limit.
+    func searchFranchiseCandidates(_ query: String, maximumPages: Int = 5) async throws -> [TMDBTitle] {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        let first: TMDBPagedResponse = try await request(
+            path: "/search/multi",
+            queryItems: [
+                URLQueryItem(name: "query", value: cleaned),
+                URLQueryItem(name: "include_adult", value: "false"),
+                URLQueryItem(name: "page", value: "1")
+            ]
+        )
+        var results = first.results.filter { $0.media_type == "movie" || $0.media_type == "tv" }
+        let lastPage = min(max(1, first.total_pages), max(1, maximumPages))
+        if lastPage > 1 {
+            for page in 2...lastPage {
+                let next: TMDBPagedResponse = try await request(
+                    path: "/search/multi",
+                    queryItems: [
+                        URLQueryItem(name: "query", value: cleaned),
+                        URLQueryItem(name: "include_adult", value: "false"),
+                        URLQueryItem(name: "page", value: String(page))
+                    ]
+                )
+                results.append(contentsOf: next.results.filter { $0.media_type == "movie" || $0.media_type == "tv" })
+            }
+        }
+        var seen = Set<String>()
+        return results.filter { seen.insert("\($0.mediaType):\($0.id)").inserted }
+    }
+
+    private func normalizeCollectionName(_ value: String) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .replacingOccurrences(of: "&", with: "and")
+            .replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// MCU membership is based on the Marvel Studios company relationship
