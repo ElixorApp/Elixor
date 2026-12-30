@@ -38,6 +38,49 @@ struct ElixorFranchiseCatalog {
         releaseOrders[franchiseID] ?? []
     }
 
+    /// Search terms for TMDB's official collection records. These results
+    /// are treated as verified movie membership; free-text search remains only
+    /// a candidate source for TV adaptations and titles without a collection.
+    static func collectionSearchTerms(for franchiseID: String) -> [String] {
+        let terms: [String: [String]] = [
+            "dc": ["Batman", "Superman", "Wonder Woman", "Justice League", "Suicide Squad", "Aquaman", "Shazam"],
+            "star-wars": ["Star Wars"],
+            "wizarding-world": ["Harry Potter", "Fantastic Beasts"],
+            "middle-earth": ["The Lord of the Rings", "The Hobbit"],
+            "jurassic": ["Jurassic Park", "Jurassic World"],
+            "fast-saga": ["Fast and Furious", "Hobbs and Shaw"],
+            "transformers": ["Transformers"],
+            "mission-impossible": ["Mission Impossible"],
+            "planet-of-the-apes": ["Planet of the Apes"],
+            "avatar": ["Avatar"],
+            "sonic": ["Sonic the Hedgehog"],
+            "super-mario": ["Super Mario"],
+            "monsterverse": ["MonsterVerse"],
+            "toy-story": ["Toy Story", "Lightyear"],
+            "shrek": ["Shrek", "Puss in Boots"],
+            "despicable-me": ["Despicable Me", "Minions"],
+            "ice-age": ["Ice Age"],
+            "kung-fu-panda": ["Kung Fu Panda"],
+            "how-to-train-your-dragon": ["How to Train Your Dragon"],
+            "hunger-games": ["The Hunger Games"],
+            "john-wick": ["John Wick"],
+            "rocky-creed": ["Rocky", "Creed"],
+            "james-bond": ["James Bond"],
+            "bourne": ["Bourne"],
+            "twilight": ["Twilight"],
+            "dune": ["Dune"],
+            "scream": ["Scream"],
+            "final-destination": ["Final Destination"],
+            "alien": ["Alien"],
+            "predator": ["Predator"],
+            "matrix": ["The Matrix"],
+            "terminator": ["Terminator"]
+        ]
+        return terms[franchiseID] ?? []
+    }
+
+
+
     /// A title-name hit is only a candidate, never proof of franchise
     /// membership. Require a full franchise title or a recognizable sequel
     /// continuation, and reject records older than the universe itself.
