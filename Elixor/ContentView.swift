@@ -325,15 +325,16 @@ struct ContentView: View {
                         LinearGradient(
                             stops: [
                                 .init(color: .black, location: 0),
-                                .init(color: .black.opacity(0.96), location: 0.34),
-                                .init(color: .black.opacity(0.72), location: 0.62),
-                                .init(color: .black.opacity(0.24), location: 0.86),
+                                .init(color: .black, location: 0.28),
+                                .init(color: .black.opacity(0.94), location: 0.48),
+                                .init(color: .black.opacity(0.72), location: 0.70),
+                                .init(color: .black.opacity(0.30), location: 0.90),
                                 .init(color: .clear, location: 1)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: 190)
+                        .frame(height: 210)
                         .offset(y: -60)
                         .ignoresSafeArea(edges: .top)
                         .allowsHitTesting(false)
@@ -374,7 +375,12 @@ struct ContentView: View {
                     }.buttonStyle(.plain)
                 }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12).background(background)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).clipped()
+        }
+        // Do not clip the Amethyst toolbar to its own safe-area height.
+        // Its fixed top gradient intentionally extends above the toolbar and
+        // behind the status bar; clipping here creates the visible horizontal
+        // seam and exposes the scrolling hero through the status-bar region.
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var violetNavigationRail: some View {
