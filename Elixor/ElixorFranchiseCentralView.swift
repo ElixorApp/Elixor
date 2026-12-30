@@ -286,11 +286,26 @@ struct ElixorFranchiseCentralView: View {
                 // Studios company relationship instead.
                 found = try await TMDBService.shared.fetchMarvelFranchiseTitles()
             } else {
-                var matches: [TMDBTitle] = []
-                for alias in franchise.searchAliases {
-                    matches.append(contentsOf: try await TMDBService.shared.searchTitles(alias))
+                // First load TMDB's actual franchise collection parts. These
+                // records establish movie membership through TMDB's collection
+                // relationship instead of relying on a title prefix.
+                var verifiedCollectionParts: [TMDBTitle] = []
+                for collectionQuery in ElixorFranchiseCatalog.collectionSearchTerms(for: franchise.id) {
+                    verifiedCollectionParts.append(contentsOf: try await TMDBService.shared.fetchCollectionParts(matching: collectionQuery))
                 }
-                found = matches.filter { ElixorFranchiseCatalog.matches($0, franchise: franchise) }
+
+                // Search all configured aliases across several TMDB pages for
+                // TV adaptations and titles that do not belong to a movie
+                // collection. Text matching is restricted to this candidate
+                // pool and never overrides the collection-backed records.
+                var candidates: [TMDBTitle] = []
+                for alias in franchise.searchAliases {
+                    candidates.append(contentsOf: try await TMDBService.shared.searchFranchiseCandidates(alias))
+                }
+                let verifiedSearchMatches = candidates.filter {
+                    ElixorFranchiseCatalog.matches($0, franchise: franchise)
+                }
+                found = verifiedCollectionParts + verifiedSearchMatches
             }
             var seen = Set<String>()
             let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
