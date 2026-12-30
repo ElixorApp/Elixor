@@ -821,7 +821,8 @@ struct ElixorDiscoveryView: View {
                             Image(systemName: "square.grid.2x2")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                .frame(width: 38, height: 25, alignment: .center)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 25, alignment: .center)
                                 .offset(y: -1)
                                 .contentShape(Rectangle())
                         }
