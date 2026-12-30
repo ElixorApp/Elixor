@@ -4,6 +4,8 @@ import SwiftUI
 /// optional local runtime; no cloud inference or paid API is used.
 struct ElixorGuideView: View {
     var compactPresentation: Bool = false
+    var onComposerFocusChange: ((Bool) -> Void)? = nil
+    @FocusState private var isComposerFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var theme = ElixorThemeManager.shared
     @ObservedObject private var history = WatchHistoryStore.shared
@@ -85,6 +87,10 @@ struct ElixorGuideView: View {
                 .lineLimit(1...4)
                 .padding(12)
                 .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14))
+                .focused($isComposerFocused)
+                .onChange(of: isComposerFocused) { focused in
+                    onComposerFocusChange?(focused)
+                }
             Button { send() } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 14, weight: .bold))
@@ -97,6 +103,76 @@ struct ElixorGuideView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(compactPresentation ? Color.black.opacity(0.72) : palette.background)
+    }
+
+    @ViewBuilder
+    private func guideMessageBubble(_ message: (String, Bool), index: Int) -> some View {
+        Group {
+            if message.1 {
+                Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.primaryText)
+                    .padding(13)
+                    .background(palette.accent.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else if let castPayload = castCardPayloads[index] {
+                castResponseCard(castPayload, responseIndex: index)
+            } else if let titleCards = recommendationCardPayloads[index] {
+                VStack(spacing: 12) {
+                    ForEach(titleCards) { title in
+                        recommendationResponseCard(title)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Group {
+                    if message.0.contains("\n- ") || message.0.contains("\n1. ") {
+                        VStack(alignment: .leading, spacing: 9) {
+                            ForEach(Array(message.0.components(separatedBy: "\n").enumerated()), id: \.offset) { item in
+                                let line = item.element
+                                if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    EmptyView()
+                                } else if line.hasPrefix("- ") {
+                                    HStack(alignment: .top, spacing: 9) {
+                                        Circle().fill(palette.accent).frame(width: 6, height: 6).padding(.top, 7)
+                                        Text((try? AttributedString(markdown: String(line.dropFirst(2)))) ?? AttributedString(String(line.dropFirst(2))))
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(palette.primaryText)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                } else if let range = line.range(of: #"^\d+\.\s*"#, options: .regularExpression) {
+                                    HStack(alignment: .top, spacing: 9) {
+                                        Text(String(line[..<range.upperBound]).trimmingCharacters(in: .whitespaces))
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(palette.accent)
+                                        Text((try? AttributedString(markdown: String(line[range.upperBound...]))) ?? AttributedString(String(line[range.upperBound...])))
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(palette.primaryText)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                } else {
+                                    Text((try? AttributedString(markdown: line)) ?? AttributedString(line))
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(palette.primaryText)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(15)
+                    } else {
+                        Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
+                            .font(.system(size: 15))
+                            .foregroundStyle(palette.primaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(13)
+                    }
+                }
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.separator.opacity(0.8), lineWidth: 1))
+            }
+                            }
+                            .frame(maxWidth: message.1 ? nil : .infinity, alignment: message.1 ? .trailing : .leading)
     }
 
     var body: some View {
@@ -135,79 +211,18 @@ struct ElixorGuideView: View {
                     Text(model.inferenceStatus).font(.system(size: 9)).foregroundStyle(palette.accent)
                     if model.isDownloading { ProgressView(value: model.progress).tint(palette.accent) }
                     ForEach(Array(messages.enumerated()), id: \.offset) { index, message in
-                        HStack {
-                            if message.1 { Spacer(minLength: 35) }
-                            Group {
-                                if message.1 {
-                                    Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
-                                        .font(.system(size: 15))
-                                        .foregroundStyle(palette.primaryText)
-                                        .padding(13)
-                                        .background(palette.accent.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                } else if let castPayload = castCardPayloads[index] {
-                                    castResponseCard(castPayload, responseIndex: index)
-                                } else if let titleCards = recommendationCardPayloads[index] {
-                                    VStack(spacing: 12) {
-                                        ForEach(titleCards) { title in
-                                            recommendationResponseCard(title)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                } else {
-                                    Group {
-                                        if message.0.contains("\n- ") || message.0.contains("\n1. ") {
-                                            VStack(alignment: .leading, spacing: 9) {
-                                                ForEach(Array(message.0.components(separatedBy: "\n").enumerated()), id: \.offset) { item in
-                                                    let line = item.element
-                                                    if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                                                        EmptyView()
-                                                    } else if line.hasPrefix("- ") {
-                                                        HStack(alignment: .top, spacing: 9) {
-                                                            Circle().fill(palette.accent).frame(width: 6, height: 6).padding(.top, 7)
-                                                            Text((try? AttributedString(markdown: String(line.dropFirst(2)))) ?? AttributedString(String(line.dropFirst(2))))
-                                                                .font(.system(size: 14))
-                                                                .foregroundStyle(palette.primaryText)
-                                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                        }
-                                                    } else if let range = line.range(of: #"^\d+\.\s*"#, options: .regularExpression) {
-                                                        HStack(alignment: .top, spacing: 9) {
-                                                            Text(String(line[..<range.upperBound]).trimmingCharacters(in: .whitespaces))
-                                                                .font(.system(size: 13, weight: .semibold))
-                                                                .foregroundStyle(palette.accent)
-                                                            Text((try? AttributedString(markdown: String(line[range.upperBound...]))) ?? AttributedString(String(line[range.upperBound...])))
-                                                                .font(.system(size: 14))
-                                                                .foregroundStyle(palette.primaryText)
-                                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                        }
-                                                    } else {
-                                                        Text((try? AttributedString(markdown: line)) ?? AttributedString(line))
-                                                            .font(.system(size: 13))
-                                                            .foregroundStyle(palette.primaryText)
-                                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                                    }
-                                                }
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(15)
-                                        } else {
-                                            Text((try? AttributedString(markdown: message.0)) ?? AttributedString(message.0))
-                                                .font(.system(size: 15))
-                                                .foregroundStyle(palette.primaryText)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                .padding(13)
-                                        }
-                                    }
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(palette.separator.opacity(0.8), lineWidth: 1))
+                        Group {
+                            if message.1 {
+                                HStack(spacing: 0) {
+                                    Spacer(minLength: 35)
+                                    guideMessageBubble(message, index: index)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            } else {
+                                guideMessageBubble(message, index: index)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .frame(maxWidth: message.1 ? nil : .infinity, alignment: message.1 ? .trailing : .leading)
-                            if !message.1 { Spacer(minLength: 0) }
                         }
-                        // Incoming Assistant rows must claim the full available
-                        // conversation width; otherwise SwiftUI sizes the HStack
-                        // to its content and exposes the underlying Discovery view.
                         .frame(maxWidth: .infinity, alignment: message.1 ? .trailing : .leading)
                     }
                     Color.clear.frame(height: 1).id("guide-conversation-bottom")
