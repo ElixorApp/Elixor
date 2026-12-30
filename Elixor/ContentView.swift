@@ -117,9 +117,9 @@ struct ContentView: View {
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 .offset(x: isVioletCinema && isVioletRailOpen ? min(viewport.size.width * 0.68, 270) : 0)
-                .scaleEffect(isVioletCinema && isVioletRailOpen ? 0.965 : 1, anchor: .trailing)
-                // Avoid a moving drop shadow: it creates a dark vertical seam
-                // where the scaled content meets the navigation rail.
+                // The rail is an overlay. Translate the page horizontally without
+                // scaling it: scaling also compresses the hero vertically and
+                // makes its top edge visibly dip whenever the rail opens.
                 .zIndex(1)
                 .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
 
@@ -261,7 +261,7 @@ struct ContentView: View {
                     Button {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isVioletRailOpen.toggle() }
                     } label: {
-                        Image(systemName: "rectangle.split.3x1").font(.system(size: 16, weight: .medium))
+                        Image(systemName: "rectangle.split.2x1").font(.system(size: 16, weight: .medium))
                             .foregroundStyle(theme.palette.primaryText).frame(width: 36, height: 36)
                             .background(theme.palette.surface, in: Circle())
                             .overlay(Circle().stroke(theme.palette.separator, lineWidth: 1))
