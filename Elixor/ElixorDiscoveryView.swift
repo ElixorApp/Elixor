@@ -828,8 +828,7 @@ struct ElixorDiscoveryView: View {
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 25, alignment: .center)
-                                .offset(y: -1)
+                                .frame(height: 26, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
