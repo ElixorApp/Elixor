@@ -250,10 +250,9 @@ struct ContentView: View {
                     Button {
                         isVioletRailOpen = false; showingGuideOverlay = true
                     } label: {
-                        Image(systemName: "sparkles").font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(theme.palette.accent).frame(width: 36, height: 36)
-                            .background(theme.palette.accent.opacity(0.12), in: Circle())
-                            .overlay(Circle().stroke(theme.palette.accent.opacity(0.3), lineWidth: 1))
+                        Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white).frame(width: 36, height: 36)
+                            .background(theme.palette.accent, in: Circle())
                     }.buttonStyle(.plain).accessibilityLabel("Open Elixor Assistant")
                     HStack(spacing: 7) {
                         Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
@@ -274,8 +273,9 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 11)
                     .frame(height: 36)
-                    .background(theme.palette.surface, in: Capsule())
-                    .overlay(Capsule().stroke(theme.palette.separator, lineWidth: 1))
+                    // Solid deep-amethyst search surface, not a translucent overlay.
+                    .background(theme.palette.elevatedSurface, in: Capsule())
+                    .overlay(Capsule().stroke(theme.palette.accent.opacity(0.24), lineWidth: 1))
                     .frame(maxWidth: .infinity)
                     Menu {
                         Section("Switch profile") {
@@ -297,7 +297,30 @@ struct ContentView: View {
                             .foregroundStyle(theme.palette.secondaryText).frame(width: 32, height: 36)
                     }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
-                .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9).background(isVioletCinema && selectedTab == "Home" ? Color.clear : background)
+                .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9)
+                .background(alignment: .top) {
+                    if isVioletCinema && selectedTab == "Home" {
+                        // Fixed black-to-clear scrim: the top remains black while
+                        // Discovery artwork scrolls naturally underneath it.
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black.opacity(0.96), location: 0.34),
+                                .init(color: .black.opacity(0.72), location: 0.62),
+                                .init(color: .black.opacity(0.24), location: 0.86),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 190)
+                        .offset(y: -60)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                    } else {
+                        background
+                    }
+                }
             } else {
                 HStack(spacing: 10) {
                     Image("ElixorWordmark").resizable().scaledToFit()
