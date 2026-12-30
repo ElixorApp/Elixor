@@ -105,12 +105,26 @@ struct ElixorFranchiseCentralView: View {
                     } else {
                         Text("VERIFIED RELEASE ORDER").font(.system(size: 9, weight: .bold)).tracking(1.5).foregroundStyle(palette.accent)
                         ForEach(Array(ordered.enumerated()), id: \.offset) { index, titleName in
-                            HStack(spacing: 12) {
-                                Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
-                                Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
-                                Spacer()
-                                Image(systemName: "checkmark.seal.fill").font(.system(size: 10)).foregroundStyle(palette.accent)
-                            }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
+                            if let title = titles.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(titleName) == .orderedSame }) {
+                                NavigationLink {
+                                    ElixorTitleDetailView(title: title)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
+                                        Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(palette.accent)
+                                    }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
+                                    .contentShape(RoundedRectangle(cornerRadius: 10))
+                                }.buttonStyle(.plain)
+                            } else {
+                                HStack(spacing: 12) {
+                                    Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
+                                    Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.secondaryText)
+                                    Spacer()
+                                    Image(systemName: "checkmark.seal.fill").font(.system(size: 10)).foregroundStyle(palette.accent)
+                                }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
+                            }
                         }
                     }
                 }
@@ -123,25 +137,31 @@ struct ElixorFranchiseCentralView: View {
                     ForEach(titles.filter { title in
                         selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : selectedSection == "Watch Order" ? false : true
                     }) { title in
-                        HStack(spacing: 12) {
-                            AsyncImage(url: title.posterURL) { image in image.resizable().scaledToFill() }
-                                placeholder: { RoundedRectangle(cornerRadius: 8).fill(palette.elevatedSurface) }
-                                .frame(width: 62, height: 92).clipShape(RoundedRectangle(cornerRadius: 8))
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(title.displayTitle).font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(palette.primaryText)
-                                Text("\(title.isTV ? "TV SERIES" : "MOVIE")  ·  \(title.releaseYear)")
-                                    .font(.system(size: 8, weight: .bold)).tracking(1)
-                                    .foregroundStyle(palette.secondaryText)
-                                if !title.rating.isEmpty {
-                                    Label(title.rating, systemImage: "star.fill")
-                                        .font(.system(size: 10)).foregroundStyle(palette.accent)
+                        NavigationLink {
+                            ElixorTitleDetailView(title: title)
+                        } label: {
+                            HStack(spacing: 12) {
+                                AsyncImage(url: title.posterURL) { image in image.resizable().scaledToFill() }
+                                    placeholder: { RoundedRectangle(cornerRadius: 8).fill(palette.elevatedSurface) }
+                                    .frame(width: 62, height: 92).clipShape(RoundedRectangle(cornerRadius: 8))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(title.displayTitle).font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(palette.primaryText)
+                                    Text("\(title.isTV ? "TV SERIES" : "MOVIE")  ·  \(title.releaseYear)")
+                                        .font(.system(size: 8, weight: .bold)).tracking(1)
+                                        .foregroundStyle(palette.secondaryText)
+                                    if !title.rating.isEmpty {
+                                        Label(title.rating, systemImage: "star.fill")
+                                            .font(.system(size: 10)).foregroundStyle(palette.accent)
+                                    }
+                                    Text(title.overview ?? "").font(.system(size: 10))
+                                        .foregroundStyle(palette.secondaryText).lineLimit(2)
                                 }
-                                Text(title.overview ?? "").font(.system(size: 10))
-                                    .foregroundStyle(palette.secondaryText).lineLimit(2)
-                            }
-                            Spacer(minLength: 0)
-                        }.padding(10).background(palette.surface, in: RoundedRectangle(cornerRadius: 13))
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
+                            }.padding(10).background(palette.surface, in: RoundedRectangle(cornerRadius: 13))
+                            .contentShape(RoundedRectangle(cornerRadius: 13))
+                        }.buttonStyle(.plain)
                     }
                 }
             }.padding(18)
