@@ -129,6 +129,7 @@ struct TMDBVideo: Decodable, Identifiable {
 // MARK: - Full Title Details
 
 struct TMDBTitleDetails: Decodable {
+    let overview: String?
     let runtime: Int?
     let episode_run_time: [Int]?
     let genres: [TMDBGenre]?
