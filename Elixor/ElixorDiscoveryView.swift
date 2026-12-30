@@ -2079,9 +2079,13 @@ struct ElixorDiscoveryView: View {
                 .union(showOnAir.map(discoveryTitleKey))
         )
 
+        // The weekly editorial shelf and the ranked Top 10 are separate
+        // destinations. Exclude every ranked title here so the two shelves
+        // cannot repeat the same films simply because both feeds are weekly.
+        let topTenKeys = Set((topMovies + topShows).map(discoveryTitleKey))
         let weekly = unique(
-            movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows,
-            []
+            movieTrendingFeed + showTrendingFeed + nowPlayingMovies,
+            topTenKeys
         ).filter { !continueKeys.contains(discoveryTitleKey($0)) }
         let trending = unique(movieTrending + showTrending, [])
 
