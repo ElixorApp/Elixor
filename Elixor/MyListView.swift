@@ -381,7 +381,8 @@ private struct MyListCollectionView: View {
     let listID: UUID
     @State private var selectedFilter = "All"
 
-    private let accent = Color(red: 0.84, green: 0.70, blue: 0.43)
+    @ObservedObject private var theme = ElixorThemeManager.shared
+    private var accent: Color { theme.palette.accent }
     private let filters = ["All", "Movies", "Shows"]
 
     private var list: ElixorSavedList? { store.lists.first { $0.id == listID } }
