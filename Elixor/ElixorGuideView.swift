@@ -5,6 +5,7 @@ import SwiftUI
 struct ElixorGuideView: View {
     var compactPresentation: Bool = false
     var onComposerFocusChange: ((Bool) -> Void)? = nil
+    var onClose: (() -> Void)? = nil
     @FocusState private var isComposerFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var theme = ElixorThemeManager.shared
@@ -64,7 +65,13 @@ struct ElixorGuideView: View {
 
     private var guideHeader: some View {
         HStack(spacing: 12) {
-            Button { dismiss() } label: {
+            Button {
+                if compactPresentation {
+                    onClose?()
+                } else {
+                    dismiss()
+                }
+            } label: {
                 Image(systemName: compactPresentation ? "xmark" : "chevron.left").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.primaryText).frame(width: 38, height: 38).background(palette.surface, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel("Back")
