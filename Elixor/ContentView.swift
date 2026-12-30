@@ -12,6 +12,7 @@ struct ContentView: View {
     @Namespace private var navNamespace
     @State private var showingProfileChooser = false
     @State private var showingGuideOverlay = false
+    @State private var isGuideComposerFocused = false
     @State private var newProfileName = ""
     @State private var profileStatus = ""
     @State private var globalSearchText = ""
@@ -91,6 +92,9 @@ struct ContentView: View {
                             selectedScreen
                                 .id(selectedTab)
                                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+                                // Let the Discovery hero's artwork and top fade
+                                // continue behind the iOS status-bar safe area.
+                                .ignoresSafeArea(edges: .top)
                                 .frame(maxHeight: .infinity, alignment: .topLeading)
                             topBar
                                 .frame(width: viewport.size.width, alignment: .leading)
@@ -155,16 +159,23 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
         }
-        .sheet(isPresented: $showingGuideOverlay) {
-            ElixorGuideView(compactPresentation: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black.ignoresSafeArea())
-                // Keep the compact sheet's frame independent of keyboard safe-area changes.
-                // The composer remains in the sheet layout instead of promoting the sheet to full screen.
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .presentationDetents([.height(565)])
-                .presentationDragIndicator(.visible)
-                .modifier(GuideSheetEdgeToEdgeStyle())
+        .sheet(isPresented: $showingGuideOverlay, onDismiss: {
+            isGuideComposerFocused = false
+        }) {
+            ElixorGuideView(
+                compactPresentation: true,
+                onComposerFocusChange: { focused in
+                    isGuideComposerFocused = focused
+                }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
+            // Keep the compact Assistant visibly compact while typing. The shorter
+            // focused detent leaves room for the iOS keyboard and keeps the composer
+            // above it instead of letting the sheet appear to become fullscreen.
+            .presentationDetents([.height(isGuideComposerFocused ? 390 : 565)])
+            .presentationDragIndicator(.visible)
+            .modifier(GuideSheetEdgeToEdgeStyle())
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
