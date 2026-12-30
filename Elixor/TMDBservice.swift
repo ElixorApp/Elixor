@@ -637,9 +637,12 @@ final class TMDBService {
         let normalizedQuery = normalizeCollectionName(cleaned)
         let matchingCollections = response.results.filter {
             let name = normalizeCollectionName($0.name)
+            // Accept the exact searched collection name, or TMDB's common
+            // "<franchise> Collection" suffix. Do not accept arbitrary
+            // similarly-prefixed collections (e.g. an unrelated spin-off
+            // universe that happens to share the first word).
             return name == normalizedQuery ||
-                name.hasPrefix(normalizedQuery + " ") ||
-                name.hasPrefix(normalizedQuery + " collection")
+                name == normalizedQuery + " collection"
         }
         var parts: [TMDBTitle] = []
         for collection in matchingCollections.prefix(4) {
