@@ -789,7 +789,7 @@ struct ElixorDiscoveryView: View {
 
                     // Category navigation is stacked below the hero actions,
                     // so the controls never collide with the tab labels.
-                    HStack(spacing: 0) {
+                    HStack(alignment: .center, spacing: 0) {
                         ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
                             let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                             Button {
@@ -821,7 +821,8 @@ struct ElixorDiscoveryView: View {
                             Image(systemName: "square.grid.2x2")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                .frame(width: 38, height: 34)
+                                .frame(width: 38, height: 25, alignment: .center)
+                                .offset(y: -1)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
