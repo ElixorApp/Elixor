@@ -47,14 +47,20 @@ private struct DiscoveryScrollBounceDisabler: UIViewRepresentable {
 
     private static func firstScrollView(in root: UIView) -> UIScrollView? {
         var queue = root.subviews
+        var candidates: [UIScrollView] = []
         while !queue.isEmpty {
             let candidate = queue.removeFirst()
             if let scrollView = candidate as? UIScrollView {
-                return scrollView
+                candidates.append(scrollView)
             }
             queue.append(contentsOf: candidate.subviews)
         }
-        return nil
+        // Prefer the full-height vertical feed over nested horizontal shelves.
+        // Returning the first scroll view can accidentally disable bounce on a
+        // poster carousel while leaving Discovery itself rubber-banding.
+        return candidates
+            .filter { $0.bounds.height > $0.bounds.width * 0.45 }
+            .max { $0.bounds.height < $1.bounds.height }
     }
 }
 
