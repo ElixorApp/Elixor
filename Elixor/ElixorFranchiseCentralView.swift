@@ -10,6 +10,7 @@ struct ElixorFranchiseCentralView: View {
     @State private var errorMessage: String?
     @State private var artwork: [String: URL] = [:]
     @State private var selectedSection = "Overview"
+    @State private var titleToOpen: TMDBTitle?
 
     private var palette: ElixorThemePalette { theme.palette }
 
@@ -61,6 +62,9 @@ struct ElixorFranchiseCentralView: View {
             }
         }
         .task { await preloadFeaturedArtwork() }
+        .fullScreenCover(item: $titleToOpen) { title in
+            ElixorTitleDetailView(title: title)
+        }
     }
 
     private func franchiseDetail(_ franchise: ElixorFranchise) -> some View {
@@ -92,8 +96,12 @@ struct ElixorFranchiseCentralView: View {
                         }.buttonStyle(.plain)
                     }
                 }.padding(.vertical, 4)
+                if selectedSection == "Overview" {
+                    overviewSummary(for: franchise)
+                }
                 HStack {
-                    Text("FRANCHISE LIBRARY").font(.system(size: 9, weight: .bold)).tracking(1.8)
+                    Text(selectedSection == "Overview" ? "START HERE" : selectedSection == "Watch Order" ? "WATCH ORDER" : selectedSection == "Movies" ? "MOVIES" : "TV SHOWS")
+                        .font(.system(size: 9, weight: .bold)).tracking(1.8)
                     Spacer()
                     if loading { ProgressView().tint(palette.accent) }
                 }.foregroundStyle(palette.accent)
@@ -105,26 +113,18 @@ struct ElixorFranchiseCentralView: View {
                     } else {
                         Text("VERIFIED RELEASE ORDER").font(.system(size: 9, weight: .bold)).tracking(1.5).foregroundStyle(palette.accent)
                         ForEach(Array(ordered.enumerated()), id: \.offset) { index, titleName in
-                            if let title = titles.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(titleName) == .orderedSame }) {
-                                NavigationLink {
-                                    ElixorTitleDetailView(title: title)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
-                                        Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
-                                        Spacer()
-                                        Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(palette.accent)
-                                    }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
-                                    .contentShape(RoundedRectangle(cornerRadius: 10))
-                                }.buttonStyle(.plain)
-                            } else {
+                            Button {
+                                Task { await openWatchOrderTitle(titleName) }
+                            } label: {
                                 HStack(spacing: 12) {
                                     Text(String(format: "%02d", index + 1)).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(palette.accent)
-                                    Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.secondaryText)
+                                    Text(titleName).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
                                     Spacer()
-                                    Image(systemName: "checkmark.seal.fill").font(.system(size: 10)).foregroundStyle(palette.accent)
+                                    Text("Details").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
+                                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
                                 }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
-                            }
+                                .contentShape(RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -135,11 +135,9 @@ struct ElixorFranchiseCentralView: View {
                 }
                 LazyVStack(spacing: 10) {
                     ForEach(titles.filter { title in
-                        selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : selectedSection == "Watch Order" ? false : true
+                        selectedSection == "Movies" ? !title.isTV : selectedSection == "TV Shows" ? title.isTV : false
                     }) { title in
-                        NavigationLink {
-                            ElixorTitleDetailView(title: title)
-                        } label: {
+                        Button { titleToOpen = title } label: {
                             HStack(spacing: 12) {
                                 AsyncImage(url: title.posterURL) { image in image.resizable().scaledToFill() }
                                     placeholder: { RoundedRectangle(cornerRadius: 8).fill(palette.elevatedSurface) }
@@ -158,7 +156,10 @@ struct ElixorFranchiseCentralView: View {
                                         .foregroundStyle(palette.secondaryText).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
+                                VStack(spacing: 4) {
+                                    Image(systemName: "info.circle").font(.system(size: 14))
+                                    Text("Details").font(.system(size: 9, weight: .semibold))
+                                }.foregroundStyle(palette.accent)
                             }.padding(10).background(palette.surface, in: RoundedRectangle(cornerRadius: 13))
                             .contentShape(RoundedRectangle(cornerRadius: 13))
                         }.buttonStyle(.plain)
@@ -166,6 +167,78 @@ struct ElixorFranchiseCentralView: View {
                 }
             }.padding(18)
         }.task(id: franchise.id) { await load(franchise) }
+    }
+
+    private func overviewSummary(for franchise: ElixorFranchise) -> some View {
+        let movieCount = titles.filter { !$0.isTV }.count
+        let showCount = titles.filter { $0.isTV }.count
+        let startingTitle = ElixorFranchiseCatalog.verifiedWatchOrder(for: franchise.id).first.flatMap { name in
+            titles.first { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }
+        } ?? titles.first
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                countTile(value: movieCount, label: "MOVIES")
+                countTile(value: showCount, label: "TV SHOWS")
+                countTile(value: titles.count, label: "TOTAL")
+            }
+            if let startingTitle {
+                Button { titleToOpen = startingTitle } label: {
+                    HStack(spacing: 12) {
+                        AsyncImage(url: startingTitle.posterURL) { image in image.resizable().scaledToFill() }
+                            placeholder: { RoundedRectangle(cornerRadius: 8).fill(palette.elevatedSurface) }
+                            .frame(width: 54, height: 80).clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("SUGGESTED STARTING POINT").font(.system(size: 8, weight: .bold)).tracking(1).foregroundStyle(palette.accent)
+                            Text(startingTitle.displayTitle).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette.primaryText)
+                            Text("\(startingTitle.releaseYear) · \(startingTitle.isTV ? "TV series" : "Movie")")
+                                .font(.system(size: 10)).foregroundStyle(palette.secondaryText)
+                        }
+                        Spacer()
+                        Text("Details").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.accent)
+                    }.padding(11).background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(.plain)
+            }
+            HStack(spacing: 10) {
+                Button { selectedSection = "Movies" } label: {
+                    Label("Browse Movies", systemImage: "film").font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(12)
+                        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain).foregroundStyle(palette.primaryText)
+                Button { selectedSection = "TV Shows" } label: {
+                    Label("Browse Shows", systemImage: "tv").font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(12)
+                        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain).foregroundStyle(palette.primaryText)
+            }
+        }
+    }
+
+    private func countTile(value: Int, label: String) -> some View {
+        VStack(spacing: 5) {
+            Text(String(value)).font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(palette.primaryText)
+            Text(label).font(.system(size: 8, weight: .bold)).tracking(1).foregroundStyle(palette.secondaryText)
+        }.frame(maxWidth: .infinity).padding(.vertical, 13)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 11))
+    }
+
+    @MainActor private func openWatchOrderTitle(_ name: String) async {
+        if let existing = titles.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            titleToOpen = existing
+            return
+        }
+        do {
+            let results = try await TMDBService.shared.searchTitles(name)
+            let exact = results.filter { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            guard exact.count == 1, let match = exact.first else {
+                errorMessage = exact.isEmpty
+                    ? "TMDB could not find \(name) yet. This watch-order entry is not available to open."
+                    : "TMDB returned multiple versions of \(name). We need to verify the correct one before opening it."
+                return
+            }
+            titleToOpen = match
+        } catch {
+            errorMessage = "Could not load \(name): \(error.localizedDescription)"
+        }
     }
 
     /// Populate collection-card art before a universe is opened. Previously
