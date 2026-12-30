@@ -123,6 +123,44 @@ struct ContentView: View {
                 .zIndex(1)
                 .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isVioletRailOpen)
 
+                if showingGuideOverlay {
+                    Color.black.opacity(0.48)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if !isGuideComposerFocused {
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+                                    showingGuideOverlay = false
+                                }
+                            }
+                        }
+                        .zIndex(4)
+
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        ElixorGuideView(
+                            compactPresentation: true,
+                            onComposerFocusChange: { focused in
+                                isGuideComposerFocused = focused
+                            }
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: isGuideComposerFocused ? 390 : 565)
+                        .background(Color.black)
+                        .clipShape(UnevenRoundedRectangle(
+                            topLeadingRadius: 26,
+                            bottomLeadingRadius: 0,
+                            bottomTrailingRadius: 0,
+                            topTrailingRadius: 26,
+                            style: .continuous
+                        ))
+                    }
+                    .frame(width: viewport.size.width, height: viewport.size.height)
+                    .ignoresSafeArea(edges: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(5)
+                }
+
                 if isVioletCinema && isVioletRailOpen {
                     let railWidth = min(viewport.size.width * 0.68, 270)
                     LinearGradient(
@@ -158,24 +196,6 @@ struct ContentView: View {
         .tint(accent)
         .fullScreenCover(isPresented: $showingProfileChooser) {
             profileChooser
-        }
-        .sheet(isPresented: $showingGuideOverlay, onDismiss: {
-            isGuideComposerFocused = false
-        }) {
-            ElixorGuideView(
-                compactPresentation: true,
-                onComposerFocusChange: { focused in
-                    isGuideComposerFocused = focused
-                }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black.ignoresSafeArea())
-            // Keep the compact Assistant visibly compact while typing. The shorter
-            // focused detent leaves room for the iOS keyboard and keeps the composer
-            // above it instead of letting the sheet appear to become fullscreen.
-            .presentationDetents([.height(isGuideComposerFocused ? 390 : 565)])
-            .presentationDragIndicator(.visible)
-            .modifier(GuideSheetEdgeToEdgeStyle())
         }
         .onChange(of: profiles.activeProfileID) { _ in
             WatchHistoryStore.shared.syncProfile()
@@ -251,8 +271,9 @@ struct ContentView: View {
                         isVioletRailOpen = false; showingGuideOverlay = true
                     } label: {
                         Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white).frame(width: 36, height: 36)
-                            .background(theme.palette.accent, in: Circle())
+                            .foregroundStyle(theme.palette.accent).frame(width: 36, height: 36)
+                            .background(theme.palette.elevatedSurface, in: Circle())
+                            .overlay(Circle().stroke(theme.palette.accent.opacity(0.30), lineWidth: 1))
                     }.buttonStyle(.plain).accessibilityLabel("Open Elixor Assistant")
                     HStack(spacing: 7) {
                         Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
@@ -361,11 +382,21 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Image("ElixorAmethystLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 48, height: 48)
-                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    if let logoPath = Bundle.main.path(forResource: "ElixorAmethystLogo", ofType: "jpg"),
+                       let logoImage = UIImage(contentsOfFile: logoPath) {
+                        Image(uiImage: logoImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 54, height: 54)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .accessibilityLabel("Elixor Amethyst app icon")
+                    } else {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 25, weight: .medium))
+                            .foregroundStyle(theme.palette.accent)
+                            .frame(width: 54, height: 54)
+                            .background(theme.palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
                     Text("ELIXOR").font(.system(size: 11, weight: .bold)).tracking(2.4).foregroundStyle(theme.palette.primaryText)
                     Text("AMETHYST").font(.system(size: 7, weight: .bold)).tracking(1.1).foregroundStyle(theme.palette.accent)
                 }
