@@ -71,7 +71,7 @@ struct ElixorFranchiseCentralView: View {
                                       value.translation.width > 90,
                                       abs(value.translation.height) < 80 else { return }
                                 withAnimation(.easeOut(duration: 0.22)) {
-                                    selected = nil
+                                    self.selected = nil
                                     titles = []
                                     errorMessage = nil
                                 }

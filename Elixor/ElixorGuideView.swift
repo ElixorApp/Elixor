@@ -1080,9 +1080,11 @@ struct ElixorGuideView: View {
                             ) { current, page in
                                 current.intersection(Set(page.map { "\($0.mediaType):\($0.id)" }))
                             }
-                            let genreMatches = first.filter {
-                                commonIDs.contains("\($0.mediaType):\($0.id)") &&
-                                intent.genreIDs.allSatisfy { ($0.genre_ids ?? []).contains($0) }
+                            let genreMatches = first.filter { title in
+                                commonIDs.contains("\(title.mediaType):\(title.id)") &&
+                                intent.genreIDs.allSatisfy { genreID in
+                                    (title.genre_ids ?? []).contains(genreID)
+                                }
                             }
                             if hasRequiredSource {
                                 let genreIDs = Set(genreMatches.map { "\($0.mediaType):\($0.id)" })
@@ -1121,7 +1123,7 @@ struct ElixorGuideView: View {
                         weight: { history.recommendationWeight(for: $0) },
                         limit: 8
                     )
-                    selections = Array(ranked.prefix(intent.count))
+                    let selections = Array(ranked.prefix(intent.count))
                     guard !selections.isEmpty else {
                         let answer = "I couldn't find a good recommendation right now. Try again in a moment."
                         messages[responseIndex] = (answer, false)
