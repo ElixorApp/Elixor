@@ -185,12 +185,114 @@ struct ElixorFranchiseCatalog {
         .init(id: "avatar-last-airbender", name: "Avatar: The Last Airbender", summary: "The Four Nations and the stories of the Avatar cycle.", searchAliases: ["avatar the last airbender", "the legend of korra"], sortOrder: 33)
     ]
 }
+/// Structured, model-extracted intent for a recommendation request.
+/// The model interprets language; this value is only accepted after strict validation.
+struct ElixorRecommendationIntent: Decodable {
+    let mediaType: String?
+    let franchise: String?
+    let subject: String?
+    let genres: [String]
+    let year: Int?
+    let count: Int
+    let unsupportedConstraints: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case mediaType, franchise, subject, genres, year, count, unsupportedConstraints
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        mediaType = try values.decodeIfPresent(String.self, forKey: .mediaType)
+        franchise = try values.decodeIfPresent(String.self, forKey: .franchise)
+        subject = try values.decodeIfPresent(String.self, forKey: .subject)
+        genres = try values.decodeIfPresent([String].self, forKey: .genres) ?? []
+        year = try values.decodeIfPresent(Int.self, forKey: .year)
+        count = try values.decodeIfPresent(Int.self, forKey: .count) ?? 1
+        unsupportedConstraints = try values.decodeIfPresent([String].self, forKey: .unsupportedConstraints) ?? []
+    }
+
+    private init(mediaType: String?, franchise: String?, subject: String?, genres: [String],
+                 year: Int?, count: Int, unsupportedConstraints: [String]) {
+        self.mediaType = mediaType
+        self.franchise = franchise
+        self.subject = subject
+        self.genres = genres
+        self.year = year
+        self.count = count
+        self.unsupportedConstraints = unsupportedConstraints
+    }
+
+    static func decode(from response: String) -> ElixorRecommendationIntent? {
+        let candidates = [response]
+        for candidate in candidates {
+            guard let first = candidate.firstIndex(of: "{"),
+                  let last = candidate.lastIndex(of: "}"),
+                  first <= last else { continue }
+            let json = String(candidate[first...last])
+            guard let data = json.data(using: .utf8),
+                  let value = try? JSONDecoder().decode(Self.self, from: data) else { continue }
+            let media = value.mediaType?.lowercased()
+            guard media == nil || media == "movie" || media == "tv" else { continue }
+            return Self(
+                mediaType: media,
+                franchise: value.franchise?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+                subject: value.subject?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+                genres: Array(value.genres.prefix(5)),
+                year: value.year,
+                count: min(5, max(1, value.count)),
+                unsupportedConstraints: Array(value.unsupportedConstraints.prefix(5))
+            )
+        }
+        return nil
+    }
+
+    static func fallback(for request: String) -> ElixorRecommendationIntent {
+        let genreIDs = ElixorIntelligence.recommendationGenreIDs(in: request, mediaType: "movie")
+        let names: [Int: String] = [
+            28:"action",12:"adventure",16:"animation",35:"comedy",80:"crime",
+            99:"documentary",18:"drama",10751:"family",14:"fantasy",36:"history",
+            27:"horror",10402:"music",9648:"mystery",10749:"romance",878:"science fiction",
+            53:"thriller",10752:"war",37:"western"
+        ]
+        let lower = request.lowercased()
+        let awardTerms = ["oscar", "academy award", "award-winning", "award winning", "nominated", "nominee"]
+        let unsupported = awardTerms.contains(where: { lower.contains($0) }) ? ["award nominations or wins"] : []
+        var subject = request
+        let removals = ["recommend me", "recommend", "suggest me", "suggest", "find me", "show me",
+                        "a movie", "a film", "a show", "a tv show", "movies", "films", "shows",
+                        "movie", "film", "tv", "series", "something", "that is", "that's", "with"]
+        for phrase in removals {
+            subject = subject.replacingOccurrences(of: phrase, with: "", options: [.caseInsensitive, .diacriticInsensitive])
+        }
+        subject = subject.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let resolvedSubject = subject.isEmpty ? nil : subject
+        return Self(mediaType: lower.contains("show") || lower.contains("series") ? "tv" : "movie",
+                    franchise: nil, subject: resolvedSubject, genres: genreIDs.compactMap { names[$0] },
+                    year: nil, count: 1, unsupportedConstraints: unsupported)
+    }
+
+    var genreIDs: [Int] {
+        let aliases: [(Int, [String])] = [
+            (28,["action","action-packed"]),(12,["adventure"]),(16,["animation","animated","anime"]),
+            (35,["comedy","funny","humor"]),(80,["crime"]),(99,["documentary"]),
+            (18,["drama"]),(10751,["family","kids"]),(14,["fantasy"]),(36,["history","historical"]),
+            (27,["horror","scary","slasher"]),(10402,["music","musical"]),(9648,["mystery"]),
+            (10749,["romance","romantic"]),(878,["science fiction","sci-fi"]),(53,["thriller","suspense"]),
+            (10752,["war"]),(37,["western"])
+        ]
+        return Array(Set(genres.compactMap { requested in
+            aliases.first { _, terms in terms.contains(where: { requested.localizedCaseInsensitiveContains($0) }) }?.0
+        })).sorted()
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
 /// Deterministic recommendations that remain available when Elixor Guide's
 /// optional on-device model has not been downloaded.
 enum ElixorIntelligence {
-    /// Maps natural-language genre descriptions to TMDB genre IDs.
-    /// Multiple requested genres are treated as constraints (intersection),
-    /// so "funny thriller" must satisfy both rather than either one.
     static func recommendationGenreIDs(in request: String, mediaType: String) -> [Int] {
         let text = request.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         let aliases: [(Int, [String])] = [
@@ -198,25 +300,15 @@ enum ElixorIntelligence {
             (12, ["adventure", "adventurous", "quest"]),
             (16, ["animation", "animated", "cartoon", "anime"]),
             (35, ["comedy", "funny", "hilarious", "laugh", "feel good", "feel-good"]),
-            (80, ["crime", "gangster", "heist"]),
-            (99, ["documentary", "true story", "real life", "nonfiction"]),
-            (18, ["drama", "emotional", "heartbreaking"]),
-            (10751, ["family", "family-friendly", "for kids", "kids movie"]),
-            (14, ["fantasy", "magical", "mythical"]),
-            (36, ["history", "historical"]),
+            (80, ["crime", "gangster", "heist"]), (99, ["documentary", "true story", "real life", "nonfiction"]),
+            (18, ["drama", "emotional", "heartbreaking"]), (10751, ["family", "family-friendly", "for kids", "kids movie"]),
+            (14, ["fantasy", "magical", "mythical"]), (36, ["history", "historical"]),
             (27, ["horror", "scary", "frightening", "terrifying", "creepy", "slasher", "haunted"]),
-            (10402, ["music", "musical", "concert"]),
-            (9648, ["mystery", "whodunit", "detective"]),
-            (10749, ["romance", "romantic", "love story"]),
-            (878, ["sci-fi", "science fiction", "space", "futuristic"]),
-            (53, ["thriller", "suspense", "edge of your seat"]),
-            (10752, ["war", "military"]),
-            (37, ["western", "cowboy"])
+            (10402, ["music", "musical", "concert"]), (9648, ["mystery", "whodunit", "detective"]),
+            (10749, ["romance", "romantic", "love story"]), (878, ["sci-fi", "science fiction", "space", "futuristic"]),
+            (53, ["thriller", "suspense", "edge of your seat"]), (10752, ["war", "military"]), (37, ["western", "cowboy"])
         ]
-        let ids = aliases.compactMap { id, words in
-            words.contains(where: { text.contains($0) }) ? id : nil
-        }
-        return Array(NSOrderedSet(array: ids)) as? [Int] ?? ids
+        return aliases.compactMap { id, words in words.contains(where: { text.contains($0) }) ? id : nil }
     }
 
     static func rank(
@@ -231,7 +323,6 @@ enum ElixorIntelligence {
             return Array(candidates.filter { !watched.contains("\($0.mediaType):\($0.id)") }
                 .sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }.prefix(limit))
         }
-
         let seedGenres = seeds.reduce(into: [Int: Double]()) { result, title in
             for genre in title.genre_ids ?? [] { result[genre, default: 0] += 1 }
         }
@@ -245,9 +336,7 @@ enum ElixorIntelligence {
                 let personalization = min(1.0, genreScore / Double(max(1, seeds.count)))
                 return (title, (personalization * 0.55 + popularity * 0.20 + rating * 0.25) * weight(title))
             }
-            .sorted { $0.1 > $1.1 }
-            .prefix(max(0, limit))
-            .map(\.0)
+            .sorted { $0.1 > $1.1 }.prefix(max(0, limit)).map(\.0)
     }
 
     static func matchingFranchises(for query: String) -> [ElixorFranchise] {

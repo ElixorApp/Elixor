@@ -1023,39 +1023,47 @@ struct ElixorGuideView: View {
             Task { @MainActor in
                 defer { isGenerating = false }
                 do {
-                    let mediaType: String? = value.localizedCaseInsensitiveContains("movie") || value.localizedCaseInsensitiveContains("film")
-                        ? "movie"
-                        : (value.localizedCaseInsensitiveContains("show") || value.localizedCaseInsensitiveContains("series") || value.localizedCaseInsensitiveContains("tv")
-                            ? "tv" : nil)
-                    let targetMedia = mediaType ?? "movie"
-                    let selections: [TMDBTitle]
-                    let normalizedRequest = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                    let requestedGenres = ElixorIntelligence.recommendationGenreIDs(in: value, mediaType: targetMedia)
-                    let franchiseQueries: [(String, [String])] = [
-                        ("pokemon", ["pokemon", "pokémon"]),
-                        ("sonic", ["sonic the hedgehog", "sonic"]),
-                        ("mario", ["super mario", "mario"]),
-                        ("star wars", ["star wars"]),
-                        ("harry potter", ["harry potter", "wizarding world"]),
-                        ("lord of the rings", ["lord of the rings", "the hobbit", "middle earth"]),
-                        ("marvel", ["marvel", "avengers", "x-men", "spider-man"]),
-                        ("dc", ["batman", "superman", "wonder woman", "dc"])
-                    ]
-                    let requestedFranchise = franchiseQueries.first { normalizedRequest.contains($0.0) }
+                    // Gemma performs general-purpose intent extraction: no hard-coded franchise
+                    // allowlist. Its output is treated as untrusted until decoded and validated.
+                    let extractionPrompt = """
+                    Extract the user's movie/TV recommendation request into ONLY one JSON object.
+                    Schema (mediaType must be JSON null, "movie", or "tv"; never the string "null"):
+                    {"mediaType":null,"franchise":null,"subject":"named entity or null","genres":[],"year":null,"count":1,"unsupportedConstraints":[]}
+                    Understand arbitrary franchises, anime, characters, studios, moods, compound genres,
+                    release periods, languages, awards, and conversational phrasing. Preserve every
+                    requested constraint. Use canonical genre names such as Horror, Comedy, Thriller,
+                    Action, Animation, Documentary, Romance, Mystery, Science Fiction, Family, Crime,
+                    Fantasy, Drama, History, Music, War, Western, Adventure.
+                    Do not invent metadata. Put constraints that cannot be verified from TMDB title
+                    metadata (for example Oscar nominations/wins) in unsupportedConstraints.
+                    Return JSON only. User request: \(value)
+                    """
+                    let intent: ElixorRecommendationIntent
+                    do {
+                        let rawIntent = try await model.generateResponse(to: extractionPrompt)
+                        intent = ElixorRecommendationIntent.decode(from: rawIntent)
+                            ?? ElixorRecommendationIntent.fallback(for: value)
+                    } catch {
+                        intent = ElixorRecommendationIntent.fallback(for: value)
+                    }
+                    if !intent.unsupportedConstraints.isEmpty {
+                        let constraints = intent.unsupportedConstraints.joined(separator: ", ")
+                        let answer = "I understand what you're looking for, but I can't verify \(constraints) with the metadata currently connected to Elixor. I don't want to recommend something and pretend it meets that requirement."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    let targetMedia = intent.mediaType ?? "movie"
                     var candidatePool: [TMDBTitle] = []
-                    if let requestedFranchise {
-                        let results = try await TMDBService.shared.searchTitles(requestedFranchise.0)
-                        candidatePool = results.filter { title in
-                            let titleText = title.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                            return requestedFranchise.1.contains(where: { titleText.contains($0) }) &&
-                                (mediaType == nil || title.mediaType == mediaType)
-                        }
-                    } else if !requestedGenres.isEmpty {
-                        // Fetch each requested genre, then intersect by stable TMDB ID.
-                        // This makes compound prompts such as "funny thriller"
-                        // enforce every requested category.
+                    var hasRequiredSource = false
+                    if let query = intent.franchise ?? intent.subject, !query.isEmpty {
+                        let matches = try await TMDBService.shared.searchTitles(query)
+                        candidatePool = matches.filter { intent.mediaType == nil || $0.mediaType == intent.mediaType }
+                        hasRequiredSource = !candidatePool.isEmpty
+                    }
+                    if !intent.genreIDs.isEmpty {
                         let pages = try await withThrowingTaskGroup(of: [TMDBTitle].self) { group in
-                            for genreID in requestedGenres {
+                            for genreID in intent.genreIDs {
                                 group.addTask {
                                     try await TMDBService.shared.fetchByGenrePage(
                                         genreID, mediaType: targetMedia, page: 1
@@ -1072,14 +1080,35 @@ struct ElixorGuideView: View {
                             ) { current, page in
                                 current.intersection(Set(page.map { "\($0.mediaType):\($0.id)" }))
                             }
-                            candidatePool = first.filter {
+                            let genreMatches = first.filter {
                                 commonIDs.contains("\($0.mediaType):\($0.id)") &&
-                                requestedGenres.allSatisfy { ($0.genre_ids ?? []).contains($0) }
+                                intent.genreIDs.allSatisfy { ($0.genre_ids ?? []).contains($0) }
                             }
+                            if hasRequiredSource {
+                                let genreIDs = Set(genreMatches.map { "\($0.mediaType):\($0.id)" })
+                                candidatePool = candidatePool.filter {
+                                    genreIDs.contains("\($0.mediaType):\($0.id)")
+                                }
+                            } else {
+                                candidatePool = genreMatches
+                            }
+                            hasRequiredSource = true
                         }
-                    } else {
+                    }
+                    if !hasRequiredSource && intent.franchise == nil && intent.subject == nil {
                         candidatePool = try await TMDBService.shared.fetchTrending()
-                            .filter { mediaType == nil || $0.mediaType == mediaType }
+                            .filter { intent.mediaType == nil || $0.mediaType == intent.mediaType }
+                    }
+                    if let year = intent.year {
+                        candidatePool = candidatePool.filter { Int($0.releaseYear) == year }
+                    }
+                    // A named universe/topic plus genres is an intersection, never a
+                    // loose union. If metadata cannot verify it, do not silently relax it.
+                    guard hasRequiredSource else {
+                        let answer = "I couldn't verify enough matching titles for that exact request. Try rephrasing it or loosening one requirement."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
                     }
                     let eligible = candidatePool.filter {
                         $0.poster_path != nil &&
@@ -1092,29 +1121,23 @@ struct ElixorGuideView: View {
                         weight: { history.recommendationWeight(for: $0) },
                         limit: 8
                     )
-                    selections = Array(ranked.prefix(
-                        value.localizedCaseInsensitiveContains("list") ? 5 : 1
-                    ))
+                    selections = Array(ranked.prefix(intent.count))
                     guard !selections.isEmpty else {
                         let answer = "I couldn't find a good recommendation right now. Try again in a moment."
                         messages[responseIndex] = (answer, false)
                         appendTranscript("G:", answer)
                         return
                     }
-                    let wantsList = value.localizedCaseInsensitiveContains("list") ||
-                        value.localizedCaseInsensitiveContains("movies to try") ||
-                        value.localizedCaseInsensitiveContains("films to try") ||
-                        value.localizedCaseInsensitiveContains("shows to try") ||
-                        history.recentlyWatched.isEmpty
+                    let wantsList = intent.count > 1 || history.recentlyWatched.isEmpty
                     let pick = selections[0]
                     for title in selections {
                         recommendedTitleKeys.insert("\(title.mediaType)-\(title.id)")
                     }
                     lastRecommendationKey = "\(pick.mediaType)-\(pick.id)"
                     hasRecommendationContext = true
-                    let reason = !requestedGenres.isEmpty
+                    let reason = !intent.genres.isEmpty
                         ? "Matched to the genres you asked for."
-                        : requestedFranchise != nil
+                        : intent.franchise != nil
                             ? "Matched to the universe you requested."
                             : history.recentlyWatched.isEmpty
                                 ? "A popular pick to get you started."
