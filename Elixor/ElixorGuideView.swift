@@ -1027,78 +1027,74 @@ struct ElixorGuideView: View {
                         ? "movie"
                         : (value.localizedCaseInsensitiveContains("show") || value.localizedCaseInsensitiveContains("series") || value.localizedCaseInsensitiveContains("tv")
                             ? "tv" : nil)
+                    let targetMedia = mediaType ?? "movie"
                     let selections: [TMDBTitle]
-                    let asksForHorror = ["horror", "scary", "frightening", "terrifying", "creepy", "slasher"]
-                        .contains { value.localizedCaseInsensitiveContains($0) }
-                    if asksForHorror {
-                        // Explicit genre intent takes priority over general
-                        // trending and taste ranking. A comedy/crime title must
-                        // never be returned for a request for a scary movie.
-                        let horrorPage = try await TMDBService.shared.fetchByGenrePage(
-                            27,
-                            mediaType: mediaType ?? "movie",
-                            page: 1
-                        )
-                        let horrorTitles = horrorPage.results.filter {
-                            $0.genre_ids?.contains(27) == true &&
-                            $0.poster_path != nil &&
-                            !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)")
+                    let normalizedRequest = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    let requestedGenres = ElixorIntelligence.recommendationGenreIDs(in: value, mediaType: targetMedia)
+                    let franchiseQueries: [(String, [String])] = [
+                        ("pokemon", ["pokemon", "pokémon"]),
+                        ("sonic", ["sonic the hedgehog", "sonic"]),
+                        ("mario", ["super mario", "mario"]),
+                        ("star wars", ["star wars"]),
+                        ("harry potter", ["harry potter", "wizarding world"]),
+                        ("lord of the rings", ["lord of the rings", "the hobbit", "middle earth"]),
+                        ("marvel", ["marvel", "avengers", "x-men", "spider-man"]),
+                        ("dc", ["batman", "superman", "wonder woman", "dc"])
+                    ]
+                    let requestedFranchise = franchiseQueries.first { normalizedRequest.contains($0.0) }
+                    var candidatePool: [TMDBTitle] = []
+                    if let requestedFranchise {
+                        let results = try await TMDBService.shared.searchTitles(requestedFranchise.0)
+                        candidatePool = results.filter { title in
+                            let titleText = title.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                            return requestedFranchise.1.contains(where: { titleText.contains($0) }) &&
+                                (mediaType == nil || title.mediaType == mediaType)
                         }
-                        if history.recentlyWatched.isEmpty {
-                            selections = Array(horrorTitles.sorted {
-                                ($0.popularity ?? 0) > ($1.popularity ?? 0)
-                            }.prefix(1))
-                        } else {
-                            selections = Array(ElixorIntelligence.rank(
-                                candidates: horrorTitles,
-                                history: history.recentlyWatched,
-                                weight: { history.recommendationWeight(for: $0) },
-                                limit: 1
-                            ).prefix(1))
-                        }
-                    } else if history.recentlyWatched.isEmpty {
-                        // A new profile has no taste signal yet. Give it a small,
-                        // genuinely varied starter set rather than asking for genres.
-                        let genreIDs = mediaType == "tv"
-                            ? [10759, 35, 18, 10765, 80, 16]
-                            : [28, 35, 18, 878, 53, 16]
-                        let pools = try await withThrowingTaskGroup(of: [TMDBTitle].self) { group in
-                            for genreID in genreIDs {
+                    } else if !requestedGenres.isEmpty {
+                        // Fetch each requested genre, then intersect by stable TMDB ID.
+                        // This makes compound prompts such as "funny thriller"
+                        // enforce every requested category.
+                        let pages = try await withThrowingTaskGroup(of: [TMDBTitle].self) { group in
+                            for genreID in requestedGenres {
                                 group.addTask {
                                     try await TMDBService.shared.fetchByGenrePage(
-                                        genreID,
-                                        mediaType: mediaType ?? "movie",
-                                        page: 1
+                                        genreID, mediaType: targetMedia, page: 1
                                     ).results
                                 }
                             }
                             var results: [[TMDBTitle]] = []
-                            for try await pool in group { results.append(pool) }
+                            for try await page in group { results.append(page) }
                             return results
                         }
-                        var used = Set<String>()
-                        selections = Array(pools.compactMap { pool in
-                            pool.first(where: {
-                                $0.poster_path != nil &&
-                                !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
-                                used.insert("\($0.mediaType)-\($0.id)").inserted
-                            })
-                        }.prefix(4))
-                    } else {
-                        let candidates = try await TMDBService.shared.fetchTrending()
-                        let unseenCandidates = candidates.filter {
-                            !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
-                            lastRecommendationKey != "\($0.mediaType)-\($0.id)" &&
-                            (mediaType == nil || $0.mediaType == mediaType)
+                        if let first = pages.first {
+                            let commonIDs = pages.dropFirst().reduce(
+                                Set(first.map { "\($0.mediaType):\($0.id)" })
+                            ) { current, page in
+                                current.intersection(Set(page.map { "\($0.mediaType):\($0.id)" }))
+                            }
+                            candidatePool = first.filter {
+                                commonIDs.contains("\($0.mediaType):\($0.id)") &&
+                                requestedGenres.allSatisfy { ($0.genre_ids ?? []).contains($0) }
+                            }
                         }
-                        let ranked = ElixorIntelligence.rank(
-                            candidates: unseenCandidates,
-                            history: history.recentlyWatched,
-                            weight: { history.recommendationWeight(for: $0) },
-                            limit: 5
-                        )
-                        selections = Array(ranked.prefix(1))
+                    } else {
+                        candidatePool = try await TMDBService.shared.fetchTrending()
+                            .filter { mediaType == nil || $0.mediaType == mediaType }
                     }
+                    let eligible = candidatePool.filter {
+                        $0.poster_path != nil &&
+                        !recommendedTitleKeys.contains("\($0.mediaType)-\($0.id)") &&
+                        lastRecommendationKey != "\($0.mediaType)-\($0.id)"
+                    }
+                    let ranked = ElixorIntelligence.rank(
+                        candidates: eligible,
+                        history: history.recentlyWatched,
+                        weight: { history.recommendationWeight(for: $0) },
+                        limit: 8
+                    )
+                    selections = Array(ranked.prefix(
+                        value.localizedCaseInsensitiveContains("list") ? 5 : 1
+                    ))
                     guard !selections.isEmpty else {
                         let answer = "I couldn't find a good recommendation right now. Try again in a moment."
                         messages[responseIndex] = (answer, false)
@@ -1116,9 +1112,13 @@ struct ElixorGuideView: View {
                     }
                     lastRecommendationKey = "\(pick.mediaType)-\(pick.id)"
                     hasRecommendationContext = true
-                    let reason = history.recentlyWatched.isEmpty
-                        ? "Popular picks to get you started."
-                        : "Selected to fit the kinds of titles you've watched."
+                    let reason = !requestedGenres.isEmpty
+                        ? "Matched to the genres you asked for."
+                        : requestedFranchise != nil
+                            ? "Matched to the universe you requested."
+                            : history.recentlyWatched.isEmpty
+                                ? "A popular pick to get you started."
+                                : "Selected to fit the kinds of titles you've watched."
                     let answer: String
                     if wantsList {
                         let rows = selections.enumerated().map { index, title in

@@ -559,11 +559,19 @@ struct ElixorDiscoveryView: View {
 
     private var violetJournalHome: some View {
         let feature: TMDBTitle?
+        // The Discovery hero is a theatrical spotlight, not an upcoming-title
+        // billboard. Only TMDB's current now-playing feed is eligible, and the
+        // release-date guard prevents future projects (e.g. Shrek 5) appearing.
+        let today = Calendar.current.startOfDay(for: Date())
+        let theatricalNow = nowPlayingMovies.filter {
+            guard !$0.isTV, let releaseDate = $0.releaseDateValue else { return false }
+            return releaseDate <= today
+        }
         switch selectedHomeFilter {
-        case "Movies": feature = rotatedFeature(from: movieTrendingFeed + nowPlayingMovies + topMovies + moviePopularItems)
-        case "Shows": feature = rotatedFeature(from: showTrendingFeed + topShows + shows)
-        case "Anime": feature = rotatedFeature(from: animeTrending + animePopular + animeFilms)
-        default: feature = rotatedFeature(from: movieTrendingFeed + showTrendingFeed + nowPlayingMovies + topMovies + topShows + animeTrending + animePopular)
+        case "Movies", "For You": feature = rotatedFeature(from: theatricalNow)
+        case "Shows": feature = nil
+        case "Anime": feature = nil
+        default: feature = rotatedFeature(from: theatricalNow)
         }
         let weeklyTitles = amethystShelfSnapshot.weekly
         let topTen = Array(uniqueDiscoveryTitles(topMovies + topShows).prefix(10))

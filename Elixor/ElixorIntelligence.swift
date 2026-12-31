@@ -188,6 +188,37 @@ struct ElixorFranchiseCatalog {
 /// Deterministic recommendations that remain available when Elixor Guide's
 /// optional on-device model has not been downloaded.
 enum ElixorIntelligence {
+    /// Maps natural-language genre descriptions to TMDB genre IDs.
+    /// Multiple requested genres are treated as constraints (intersection),
+    /// so "funny thriller" must satisfy both rather than either one.
+    static func recommendationGenreIDs(in request: String, mediaType: String) -> [Int] {
+        let text = request.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let aliases: [(Int, [String])] = [
+            (28, ["action", "action-packed", "adrenaline"]),
+            (12, ["adventure", "adventurous", "quest"]),
+            (16, ["animation", "animated", "cartoon", "anime"]),
+            (35, ["comedy", "funny", "hilarious", "laugh", "feel good", "feel-good"]),
+            (80, ["crime", "gangster", "heist"]),
+            (99, ["documentary", "true story", "real life", "nonfiction"]),
+            (18, ["drama", "emotional", "heartbreaking"]),
+            (10751, ["family", "family-friendly", "for kids", "kids movie"]),
+            (14, ["fantasy", "magical", "mythical"]),
+            (36, ["history", "historical"]),
+            (27, ["horror", "scary", "frightening", "terrifying", "creepy", "slasher", "haunted"]),
+            (10402, ["music", "musical", "concert"]),
+            (9648, ["mystery", "whodunit", "detective"]),
+            (10749, ["romance", "romantic", "love story"]),
+            (878, ["sci-fi", "science fiction", "space", "futuristic"]),
+            (53, ["thriller", "suspense", "edge of your seat"]),
+            (10752, ["war", "military"]),
+            (37, ["western", "cowboy"])
+        ]
+        let ids = aliases.compactMap { id, words in
+            words.contains(where: { text.contains($0) }) ? id : nil
+        }
+        return Array(NSOrderedSet(array: ids)) as? [Int] ?? ids
+    }
+
     static func rank(
         candidates: [TMDBTitle],
         history: [ElixorWatchHistoryEntry],

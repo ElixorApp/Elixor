@@ -61,7 +61,22 @@ struct ElixorFranchiseCentralView: View {
             }
             if let selected {
                 franchiseDetail(selected)
+                    .background(palette.background.ignoresSafeArea())
                     .zIndex(1)
+                    .transition(.move(edge: .trailing))
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                            .onEnded { value in
+                                guard value.startLocation.x < 34,
+                                      value.translation.width > 90,
+                                      abs(value.translation.height) < 80 else { return }
+                                withAnimation(.easeOut(duration: 0.22)) {
+                                    selected = nil
+                                    titles = []
+                                    errorMessage = nil
+                                }
+                            }
+                    )
             }
         }
         .task { await preloadFeaturedArtwork() }
