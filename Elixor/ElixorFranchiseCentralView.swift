@@ -11,6 +11,7 @@ struct ElixorFranchiseCentralView: View {
     @State private var artwork: [String: URL] = [:]
     @State private var selectedSection = "Overview"
     @State private var titleToOpen: TMDBTitle?
+    @GestureState private var detailDragOffset: CGFloat = 0
 
     private var palette: ElixorThemePalette { theme.palette }
 
@@ -64,13 +65,23 @@ struct ElixorFranchiseCentralView: View {
                     .background(palette.background.ignoresSafeArea())
                     .zIndex(1)
                     .transition(.move(edge: .trailing))
+                    // The detail page tracks an edge swipe continuously instead
+                    // of waiting until the gesture ends to navigate back.
+                    .offset(x: max(0, detailDragOffset))
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                        DragGesture(minimumDistance: 8, coordinateSpace: .local)
+                            .updating($detailDragOffset) { value, state, transaction in
+                                let isEdgeSwipe = value.startLocation.x < 34
+                                let isHorizontal = abs(value.translation.width) > abs(value.translation.height)
+                                guard isEdgeSwipe, isHorizontal, value.translation.width > 0 else { return }
+                                state = value.translation.width
+                                transaction.animation = nil
+                            }
                             .onEnded { value in
-                                guard value.startLocation.x < 34,
-                                      value.translation.width > 90,
-                                      abs(value.translation.height) < 80 else { return }
-                                withAnimation(.easeOut(duration: 0.22)) {
+                                let isEdgeSwipe = value.startLocation.x < 34
+                                let isHorizontal = abs(value.translation.width) > abs(value.translation.height)
+                                guard isEdgeSwipe, isHorizontal, value.translation.width > 90 else { return }
+                                withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.88)) {
                                     self.selected = nil
                                     titles = []
                                     errorMessage = nil
