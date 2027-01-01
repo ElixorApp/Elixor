@@ -64,7 +64,7 @@ struct ElixorFranchiseCentralView: View {
                     .background(palette.background.ignoresSafeArea())
                     .zIndex(1)
                     .transition(.move(edge: .trailing))
-                    .highPriorityGesture(
+                    .simultaneousGesture(
                         DragGesture(minimumDistance: 24, coordinateSpace: .local)
                             .onEnded { value in
                                 guard value.startLocation.x < 34,
