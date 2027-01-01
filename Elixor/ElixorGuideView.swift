@@ -1018,7 +1018,6 @@ struct ElixorGuideView: View {
             let responseIndex = messages.count - 1
             // Keep the first displayed recommendation as the active conversational
             // title so follow-ups such as "What's the cast?" resolve to this pick.
-            savedActiveTitle = "\(selections[0].displayTitle)|\(selections[0].releaseYear)|\(selections[0].mediaType)"
             activeTitleStateInitialized = true
             prompt = ""
             isGenerating = true
@@ -1134,6 +1133,8 @@ struct ElixorGuideView: View {
                     }
                     let wantsList = intent.count > 1 || history.recentlyWatched.isEmpty
                     let pick = selections[0]
+                    savedActiveTitle = "\(pick.displayTitle)|\(pick.releaseYear)|\(pick.mediaType)"
+                    activeTitleStateInitialized = true
                     for title in selections {
                         recommendedTitleKeys.insert("\(title.mediaType)-\(title.id)")
                     }
