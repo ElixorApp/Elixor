@@ -1018,7 +1018,6 @@ struct ElixorGuideView: View {
             let responseIndex = messages.count - 1
             // Keep the first displayed recommendation as the active conversational
             // title so follow-ups such as "What's the cast?" resolve to this pick.
-            activeTitleStateInitialized = true
             prompt = ""
             isGenerating = true
             Task { @MainActor in
