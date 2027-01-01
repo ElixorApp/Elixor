@@ -1094,7 +1094,11 @@ struct ElixorGuideView: View {
                             } else {
                                 candidatePool = genreMatches
                             }
-                            hasRequiredSource = true
+                            // A genre-only request (e.g. "recommend a romantic movie")
+                            // is a valid source when TMDB returns matching titles. The
+                            // previous flag was only set by title search, so valid genre
+                            // results were discarded by the verification guard below.
+                            hasRequiredSource = !candidatePool.isEmpty
                         }
                     }
                     if !hasRequiredSource && intent.franchise == nil && intent.subject == nil {
