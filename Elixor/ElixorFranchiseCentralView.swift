@@ -68,26 +68,34 @@ struct ElixorFranchiseCentralView: View {
                     // The detail page tracks an edge swipe continuously instead
                     // of waiting until the gesture ends to navigate back.
                     .offset(x: max(0, detailDragOffset))
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 8, coordinateSpace: .local)
-                            .updating($detailDragOffset) { value, state, transaction in
-                                let isEdgeSwipe = value.startLocation.x < 34
-                                let isHorizontal = abs(value.translation.width) > abs(value.translation.height)
-                                guard isEdgeSwipe, isHorizontal, value.translation.width > 0 else { return }
-                                state = value.translation.width
-                                transaction.animation = nil
-                            }
-                            .onEnded { value in
-                                let isEdgeSwipe = value.startLocation.x < 34
-                                let isHorizontal = abs(value.translation.width) > abs(value.translation.height)
-                                guard isEdgeSwipe, isHorizontal, value.translation.width > 90 else { return }
-                                withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.88)) {
-                                    self.selected = nil
-                                    titles = []
-                                    errorMessage = nil
-                                }
-                            }
-                    )
+                    // Keep the back recognizer on a narrow leading-edge hit area.
+                    // A simultaneous gesture across the entire ScrollView lets
+                    // vertical scrolling compete with the horizontal pop gesture,
+                    // producing diagonal drift and delayed finger tracking.
+                    .overlay(alignment: .leading) {
+                        Rectangle()
+                            .fill(.clear)
+                            .frame(width: 30)
+                            .contentShape(Rectangle())
+                            .highPriorityGesture(
+                                DragGesture(minimumDistance: 8, coordinateSpace: .local)
+                                    .updating($detailDragOffset) { value, state, transaction in
+                                        guard value.translation.width > 0,
+                                              abs(value.translation.width) > abs(value.translation.height) else { return }
+                                        state = value.translation.width
+                                        transaction.animation = nil
+                                    }
+                                    .onEnded { value in
+                                        guard value.translation.width > 90,
+                                              abs(value.translation.width) > abs(value.translation.height) else { return }
+                                        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.92)) {
+                                            self.selected = nil
+                                            titles = []
+                                            errorMessage = nil
+                                        }
+                                    }
+                            )
+                    }
             }
         }
         .task { await preloadFeaturedArtwork() }
