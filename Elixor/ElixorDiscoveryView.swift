@@ -654,7 +654,10 @@ struct ElixorDiscoveryView: View {
     }
 
     private func rotatedFeature(from candidates: [TMDBTitle]) -> TMDBTitle? {
-        let eligible = uniqueDiscoveryTitles(candidates).filter { $0.backdropURL != nil || $0.posterURL != nil }
+        // A cinematic hero needs landscape artwork. Falling back to a portrait
+        // poster and scaling it to fill the full-width hero crops the subject
+        // unpredictably, so only select titles with a verified TMDB backdrop.
+        let eligible = uniqueDiscoveryTitles(candidates).filter { $0.backdropURL != nil }
         guard !eligible.isEmpty else { return nil }
         return eligible[amethystRotationDay % eligible.count]
     }
@@ -847,7 +850,7 @@ struct ElixorDiscoveryView: View {
                             Image(systemName: "square.grid.2x2")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                .frame(width: 44, height: 44, alignment: .center)
+                                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
