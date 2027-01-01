@@ -818,44 +818,48 @@ struct ElixorDiscoveryView: View {
 
                     // Category navigation is stacked below the hero actions,
                     // so the controls never collide with the tab labels.
-                    HStack(alignment: .center, spacing: 0) {
-                        ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
-                            let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
+                    GeometryReader { categoryGeometry in
+                        let slotWidth = categoryGeometry.size.width / 5
+                        HStack(spacing: 0) {
+                            ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
+                                let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        selectedHomeFilter = filter == "All" ? "For You" : filter
+                                        selectedGenre = nil
+                                    }
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        Text(filter)
+                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                            .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                            .lineLimit(1)
+                                        Capsule()
+                                            .fill(selected ? accent : .clear)
+                                            .frame(height: 2)
+                                    }
+                                    .frame(width: slotWidth, height: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
                             Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedHomeFilter = filter == "All" ? "For You" : filter
-                                    selectedGenre = nil
-                                }
+                                selectedGenre = nil
+                                categoryMediaType = "movie"
+                                showCategoriesScreen = true
                             } label: {
-                                VStack(spacing: 8) {
-                                    Text(filter)
-                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                        .foregroundStyle(selected ? .white : .white.opacity(0.68))
-                                        .lineLimit(1)
-                                    Capsule()
-                                        .fill(selected ? accent : .clear)
-                                        .frame(height: 2)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .contentShape(Rectangle())
+                                Image(systemName: "square.grid.2x2")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
+                                    .frame(width: slotWidth, height: 44, alignment: .center)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Categories")
                         }
-
-                        Button {
-                            selectedGenre = nil
-                            categoryMediaType = "movie"
-                            showCategoriesScreen = true
-                        } label: {
-                            Image(systemName: "square.grid.2x2")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: .center)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Categories")
                     }
+                    .frame(height: 44)
                     .padding(.top, 10)
                     .padding(.bottom, 12)
                     .overlay(alignment: .bottom) {
