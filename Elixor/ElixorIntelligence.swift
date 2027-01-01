@@ -265,7 +265,10 @@ struct ElixorRecommendationIntent: Decodable {
             subject = subject.replacingOccurrences(of: phrase, with: "", options: [.caseInsensitive, .diacriticInsensitive])
         }
         subject = subject.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        let resolvedSubject = subject.isEmpty ? nil : subject
+        // Genre-only requests must not turn the genre adjective into a
+        // title-search constraint ("romantic movie" -> search for a title named
+        // "romantic"). Genre metadata is the source of truth for these requests.
+        let resolvedSubject = genreIDs.isEmpty && !subject.isEmpty ? subject : nil
         return Self(mediaType: lower.contains("show") || lower.contains("series") ? "tv" : "movie",
                     franchise: nil, subject: resolvedSubject, genres: genreIDs.compactMap { names[$0] },
                     year: nil, count: 1, unsupportedConstraints: unsupported)
