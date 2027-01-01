@@ -771,6 +771,8 @@ struct ElixorGuideView: View {
             .lowercased()
         if cleaned == "what do you recommend" || cleaned == "what would you recommend" ||
             cleaned.contains("what do you recommend") || cleaned.contains("recommend something") ||
+            cleaned.contains("what should i watch") || cleaned.contains("what should we watch") ||
+            (cleaned.contains("to watch") && !ElixorIntelligence.recommendationGenreIDs(in: raw, mediaType: "movie").isEmpty) ||
             cleaned.contains("surprise me") || cleaned.contains("list of movies") ||
             cleaned.contains("list of films") || cleaned.contains("list of shows") ||
             cleaned.contains("movies to try") || cleaned.contains("films to try") ||
@@ -1104,6 +1106,8 @@ struct ElixorGuideView: View {
                     if !hasRequiredSource && intent.franchise == nil && intent.subject == nil {
                         candidatePool = try await TMDBService.shared.fetchTrending()
                             .filter { intent.mediaType == nil || $0.mediaType == intent.mediaType }
+                        // Trending is a verified fallback for open-ended prompts.
+                        hasRequiredSource = !candidatePool.isEmpty
                     }
                     if let year = intent.year {
                         candidatePool = candidatePool.filter { Int($0.releaseYear) == year }
