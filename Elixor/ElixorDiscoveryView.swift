@@ -568,10 +568,22 @@ struct ElixorDiscoveryView: View {
             return releaseDate <= today
         }
         switch selectedHomeFilter {
-        case "Movies", "For You": feature = rotatedFeature(from: theatricalNow)
-        case "Shows": feature = nil
-        case "Anime": feature = nil
-        default: feature = rotatedFeature(from: theatricalNow)
+        case "Movies", "For You":
+            feature = rotatedFeature(from: theatricalNow)
+        case "Shows":
+            // Keep the cinematic hero on every media landing page.
+            feature = rotatedFeature(from: uniqueDiscoveryTitles(
+                amethystShelfSnapshot.showTrending + showTrendingFeed + shows +
+                topShows + amethystShelfSnapshot.showPopular + amethystShelfSnapshot.showOnAir
+            ))
+        case "Anime":
+            // Use the dedicated anime feeds so this page never starts abruptly at a poster shelf.
+            feature = rotatedFeature(from: uniqueDiscoveryTitles(
+                animeTrending + animePopular + animeTopRated + animeAiring +
+                animeFilms + genreResults
+            ))
+        default:
+            feature = rotatedFeature(from: theatricalNow)
         }
         let weeklyTitles = amethystShelfSnapshot.weekly
         let topTen = Array(uniqueDiscoveryTitles(topMovies + topShows).prefix(10))
@@ -835,8 +847,7 @@ struct ElixorDiscoveryView: View {
                             Image(systemName: "square.grid.2x2")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 26, alignment: .center)
+                                .frame(width: 44, height: 44, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

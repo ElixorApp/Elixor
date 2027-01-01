@@ -1016,7 +1016,9 @@ struct ElixorGuideView: View {
         if isRecommendationRequest(value) && !referencesSpecificTitle(value) {
             messages.append(("Finding a recommendation for you…", false))
             let responseIndex = messages.count - 1
-            savedActiveTitle = ""
+            // Keep the first displayed recommendation as the active conversational
+            // title so follow-ups such as "What's the cast?" resolve to this pick.
+            savedActiveTitle = "\(selections[0].displayTitle)|\(selections[0].releaseYear)|\(selections[0].mediaType)"
             activeTitleStateInitialized = true
             prompt = ""
             isGenerating = true
