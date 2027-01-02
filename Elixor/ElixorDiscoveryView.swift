@@ -720,16 +720,19 @@ struct ElixorDiscoveryView: View {
             ZStack(alignment: .bottomLeading) {
                 GeometryReader { proxy in
                     Group {
-                        if let url = item.backdropURL ?? item.posterURL {
+                        if let url = item.backdropURL {
                             AsyncImage(url: url) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() }
-                                else { featuredPlaceholder }
+                                if let image = phase.image {
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } else { featuredPlaceholder }
                             }
                         } else { featuredPlaceholder }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
                 }
+                .frame(height: 360)
+                .frame(maxHeight: .infinity, alignment: .top)
 
                 LinearGradient(
                     stops: [
@@ -849,9 +852,11 @@ struct ElixorDiscoveryView: View {
                                 categoryMediaType = "movie"
                                 showCategoriesScreen = true
                             } label: {
-                                Image(systemName: "square.grid.2x2")
-                                    .font(.system(size: 16, weight: .medium))
+                                Text("Categories")
+                                    .font(.system(size: 12, weight: isCategoryBrowserActive ? .semibold : .medium))
                                     .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                     .frame(width: slotWidth, height: 44, alignment: .center)
                                     .contentShape(Rectangle())
                             }
@@ -871,7 +876,7 @@ struct ElixorDiscoveryView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 18)
             }
-            .frame(height: 540)
+            .frame(height: 540, alignment: .top)
             .clipped()
         }
         .frame(maxWidth: .infinity)
