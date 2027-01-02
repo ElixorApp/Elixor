@@ -258,8 +258,13 @@ struct ElixorRecommendationIntent: Decodable {
             "suspense", "war", "western", "science fiction", "sci-fi", "reality", "news", "talk",
             "soap", "action & adventure", "sci-fi & fantasy", "war & politics"]
         let subjectIsGenreOnly = subject.map { candidate in
-            genreTerms.contains { candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-                .compare($0, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+            let normalized = candidate.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                .replacingOccurrences(of: #"\\b(movie|movies|film|films|show|shows|series|tv|something|anything|good|great|a|an|the)\\b"#,
+                                      with: " ", options: .regularExpression)
+                .replacingOccurrences(of: #"[^a-z0-9&+ -]+"#, with: " ", options: .regularExpression)
+                .split(whereSeparator: \\.isWhitespace).joined(separator: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return genreTerms.contains { normalized.compare($0, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
         } ?? false
         let resolvedSubject = subjectIsGenreOnly && !mergedIDs.isEmpty ? nil : subject
         let fallbackMedia = request.localizedCaseInsensitiveContains("show") ||
