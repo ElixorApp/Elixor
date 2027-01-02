@@ -821,49 +821,49 @@ struct ElixorDiscoveryView: View {
 
                     // Category navigation is stacked below the hero actions,
                     // so the controls never collide with the tab labels.
-                    GeometryReader { categoryGeometry in
-                        let slotWidth = categoryGeometry.size.width / 5
-                        HStack(spacing: 0) {
-                            ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
-                                let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        selectedHomeFilter = filter == "All" ? "For You" : filter
-                                        selectedGenre = nil
-                                    }
-                                } label: {
-                                    VStack(spacing: 8) {
-                                        Text(filter)
-                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                            .foregroundStyle(selected ? .white : .white.opacity(0.68))
-                                            .lineLimit(1)
-                                        Capsule()
-                                            .fill(selected ? accent : .clear)
-                                            .frame(height: 2)
-                                    }
-                                    .frame(width: slotWidth, height: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-
+                    HStack(spacing: 0) {
+                        ForEach(["All", "Movies", "Shows", "Anime"], id: \.self) { filter in
+                            let selected = (filter == "All" && selectedHomeFilter == "For You") || selectedHomeFilter == filter
                             Button {
-                                selectedGenre = nil
-                                categoryMediaType = "movie"
-                                showCategoriesScreen = true
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    selectedHomeFilter = filter == "All" ? "For You" : filter
+                                    selectedGenre = nil
+                                }
                             } label: {
-                                Text("Categories")
-                                    .font(.system(size: 12, weight: isCategoryBrowserActive ? .semibold : .medium))
-                                    .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .frame(width: slotWidth, height: 44, alignment: .center)
-                                    .contentShape(Rectangle())
+                                VStack(spacing: 8) {
+                                    Text(filter)
+                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                        .lineLimit(1)
+                                    Capsule()
+                                        .fill(selected ? accent : .clear)
+                                        .frame(height: 2)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Categories")
                         }
+
+                        Button {
+                            selectedGenre = nil
+                            categoryMediaType = "movie"
+                            showCategoriesScreen = true
+                        } label: {
+                            Text("Categories")
+                                .font(.system(size: 12, weight: isCategoryBrowserActive ? .semibold : .medium))
+                                .foregroundStyle(isCategoryBrowserActive ? accent : .white.opacity(0.68))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .frame(height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Categories")
                     }
+                    .frame(maxWidth: .infinity)
                     .frame(height: 44)
                     .padding(.top, 10)
                     .padding(.bottom, 12)
