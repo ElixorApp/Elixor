@@ -1043,14 +1043,18 @@ struct ElixorGuideView: View {
                     metadata (for example Oscar nominations/wins) in unsupportedConstraints.
                     Return JSON only. User request: \(value)
                     """
-                    let intent: ElixorRecommendationIntent
+                    let extractedIntent: ElixorRecommendationIntent
                     do {
                         let rawIntent = try await model.generateResponse(to: extractionPrompt)
-                        intent = ElixorRecommendationIntent.decode(from: rawIntent)
+                        extractedIntent = ElixorRecommendationIntent.decode(from: rawIntent)
                             ?? ElixorRecommendationIntent.fallback(for: value)
                     } catch {
-                        intent = ElixorRecommendationIntent.fallback(for: value)
+                        extractedIntent = ElixorRecommendationIntent.fallback(for: value)
                     }
+                    // Always reconcile model output with deterministic signals in
+                    // the original request. An incomplete JSON extraction must not
+                    // turn a clear genre such as romance into an empty title search.
+                    let intent = extractedIntent.incorporatingRequestSignals(value)
                     if !intent.unsupportedConstraints.isEmpty {
                         let constraints = intent.unsupportedConstraints.joined(separator: ", ")
                         let answer = "I understand what you're looking for, but I can't verify \(constraints) with the metadata currently connected to Elixor. I don't want to recommend something and pretend it meets that requirement."
