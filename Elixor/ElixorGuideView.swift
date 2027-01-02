@@ -729,7 +729,10 @@ struct ElixorGuideView: View {
             "cast", "the cast", "main cast", "the main cast", "show me the main cast",
             "list the main cast", "who's in it", "who is in it", "who's in that",
             "who is in that", "who else is in it", "who else is in that",
-            "what about the main cast", "what about the cast"
+            "what about the main cast", "what about the cast",
+            "what is the main cast", "what's the main cast",
+            "what is the cast", "what's the cast",
+            "who is the main cast", "who's the main cast"
         ]
         if full.contains(normalized) { return (lastDiscussedMovieTitle(), true) }
         if main.contains(normalized) { return (lastDiscussedMovieTitle(), false) }
@@ -1380,6 +1383,46 @@ struct ElixorGuideView: View {
                     model.recordVerifiedTurn(user: value, assistant: answer)
                 } catch {
                     let answer = "I couldn't retrieve verified cast credits for \(castTitle) right now. Please try again. (\(error.localizedDescription))"
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                }
+            }
+            return
+        }
+
+        // When Guide asks for a missing title (for example, after "What is the main cast?"),
+        // interpret the user's next bare title as the clarification, not as a prompt for Gemma.
+        let previousAssistantMessage = messages.last(where: { !$0.1 })?.0.lowercased() ?? ""
+        let isAnsweringTitleClarification =
+            previousAssistantMessage.contains("specify which movie") ||
+            previousAssistantMessage.contains("which movie or tv show") ||
+            previousAssistantMessage.contains("which movie or show") ||
+            previousAssistantMessage.contains("need a title to verify") ||
+            previousAssistantMessage.contains("which movie or show are you asking about")
+        if isAnsweringTitleClarification,
+           !value.isEmpty,
+           value.range(of: #"(?i)^(?:play|watch|open|find|show me)\\b"#, options: .regularExpression) == nil {
+            messages.append(("Checking \\(value) in TMDB…", false))
+            let responseIndex = messages.count - 1
+            prompt = ""
+            isGenerating = true
+            Task { @MainActor in
+                defer { isGenerating = false }
+                do {
+                    guard let title = try await resolveExactTitle(value) else {
+                        let answer = "I couldn't verify an exact TMDB match for \\(value). Please include its release year."
+                        messages[responseIndex] = (answer, false)
+                        appendTranscript("G:", answer)
+                        return
+                    }
+                    savedActiveTitle = "\\(title.displayTitle)|\\(title.releaseYear)|\\(title.mediaType)"
+                    activeTitleStateInitialized = true
+                    let answer = "Got it — **\\(title.displayTitle) (\\(title.releaseYear))**. What would you like to know?"
+                    messages[responseIndex] = (answer, false)
+                    appendTranscript("G:", answer)
+                    model.recordVerifiedTurn(user: value, assistant: answer)
+                } catch {
+                    let answer = "I couldn't verify that title in TMDB right now. Please try again."
                     messages[responseIndex] = (answer, false)
                     appendTranscript("G:", answer)
                 }
