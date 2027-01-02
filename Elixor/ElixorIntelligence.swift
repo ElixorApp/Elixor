@@ -259,10 +259,10 @@ struct ElixorRecommendationIntent: Decodable {
             "soap", "action & adventure", "sci-fi & fantasy", "war & politics"]
         let subjectIsGenreOnly = subject.map { candidate in
             let normalized = candidate.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                .replacingOccurrences(of: #"\\b(movie|movies|film|films|show|shows|series|tv|something|anything|good|great|a|an|the)\\b"#,
+                .replacingOccurrences(of: #"\b(movie|movies|film|films|show|shows|series|tv|something|anything|good|great|a|an|the)\b"#,
                                       with: " ", options: .regularExpression)
                 .replacingOccurrences(of: #"[^a-z0-9&+ -]+"#, with: " ", options: .regularExpression)
-                .split(whereSeparator: \\.isWhitespace).joined(separator: " ")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return genreTerms.contains { normalized.compare($0, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
         } ?? false
