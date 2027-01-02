@@ -246,6 +246,35 @@ struct ElixorRecommendationIntent: Decodable {
         return nil
     }
 
+    /// Merge deterministic signals from the user's wording with Gemma's
+    /// extraction. Gemma can omit an obvious category or mislabel it as a
+    /// title-search subject (e.g. "romance movie" -> subject "romance").
+    func incorporatingRequestSignals(_ request: String) -> ElixorRecommendationIntent {
+        let lexicalIDs = ElixorIntelligence.recommendationGenreIDs(in: request, mediaType: mediaType ?? "movie")
+        let mergedIDs = Array(Set(genreIDs + lexicalIDs)).sorted()
+        let genreTerms = ["action", "adventure", "animation", "animated", "anime", "comedy", "funny",
+            "crime", "documentary", "drama", "family", "kids", "fantasy", "history", "historical",
+            "horror", "scary", "music", "musical", "mystery", "romance", "romantic", "thriller",
+            "suspense", "war", "western", "science fiction", "sci-fi", "reality", "news", "talk",
+            "soap", "action & adventure", "sci-fi & fantasy", "war & politics"]
+        let subjectIsGenreOnly = subject.map { candidate in
+            genreTerms.contains { candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                .compare($0, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        } ?? false
+        let resolvedSubject = subjectIsGenreOnly && !mergedIDs.isEmpty ? nil : subject
+        let fallbackMedia = request.localizedCaseInsensitiveContains("show") ||
+            request.localizedCaseInsensitiveContains("series") ||
+            request.localizedCaseInsensitiveContains(" tv") ? "tv" : "movie"
+        let names: [Int: String] = [28:"Action",12:"Adventure",16:"Animation",35:"Comedy",80:"Crime",
+            99:"Documentary",18:"Drama",10751:"Family",14:"Fantasy",36:"History",27:"Horror",
+            10402:"Music",9648:"Mystery",10749:"Romance",878:"Science Fiction",53:"Thriller",
+            10752:"War",37:"Western",10759:"Action & Adventure",10762:"Kids",10763:"News",
+            10764:"Reality",10765:"Sci-Fi & Fantasy",10766:"Soap",10767:"Talk",10768:"War & Politics"]
+        let mergedGenres = Array(Set(genres + mergedIDs.compactMap { names[$0] })).sorted()
+        return Self(mediaType: mediaType ?? fallbackMedia, franchise: franchise, subject: resolvedSubject,
+            genres: mergedGenres, year: year, count: count, unsupportedConstraints: unsupportedConstraints)
+    }
+
     static func fallback(for request: String) -> ElixorRecommendationIntent {
         let genreIDs = ElixorIntelligence.recommendationGenreIDs(in: request, mediaType: "movie")
         let names: [Int: String] = [
@@ -309,7 +338,14 @@ enum ElixorIntelligence {
             (27, ["horror", "scary", "frightening", "terrifying", "creepy", "slasher", "haunted"]),
             (10402, ["music", "musical", "concert"]), (9648, ["mystery", "whodunit", "detective"]),
             (10749, ["romance", "romantic", "love story"]), (878, ["sci-fi", "science fiction", "space", "futuristic"]),
-            (53, ["thriller", "suspense", "edge of your seat"]), (10752, ["war", "military"]), (37, ["western", "cowboy"])
+            (53, ["thriller", "suspense", "edge of your seat"]), (10752, ["war", "military"]), (37, ["western", "cowboy"]),
+            (10759, ["action & adventure", "action adventure"]),
+            (10762, ["kids", "children's", "children"]),
+            (10763, ["news", "current affairs"]),
+            (10764, ["reality", "reality tv", "unscripted"]),
+            (10765, ["sci-fi & fantasy", "science fiction and fantasy"]),
+            (10766, ["soap", "soap opera"]), (10767, ["talk", "talk show", "talk shows"]),
+            (10768, ["war & politics", "war and politics", "political drama"])
         ]
         return aliases.compactMap { id, words in words.contains(where: { text.contains($0) }) ? id : nil }
     }
